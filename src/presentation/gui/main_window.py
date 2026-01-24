@@ -1,0 +1,187 @@
+"""Main window."""
+import customtkinter as ctk
+from typing import Optional
+from src.presentation.gui.components.status_indicator import StatusIndicator
+from src.presentation.gui.components.recognition_log import RecognitionLog
+from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
+from src.presentation.gui.dialogs.settings_dialog import SettingsDialog
+from src.presentation.controllers.main_window_controller import MainWindowController
+from src.domain.entities.recognition_result import RecognitionResult
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class MainWindow(ctk.CTk):
+    """Главное окно приложения."""
+    
+    def __init__(self, controller: MainWindowController, **kwargs):
+        """Инициализация главного окна.
+        
+        Args:
+            controller: Контроллер главного окна.
+            **kwargs: Дополнительные параметры для CTk.
+        """
+        super().__init__(**kwargs)
+        
+        self._controller = controller
+        self._controller.set_recognition_callback(self._on_recognition)
+        self._controller.set_level_callback(self._on_audio_level)
+        
+        self.title("Mech-Comm - Голосовое управление")
+        self.geometry("900x700")
+        
+        # Настройка темы
+        ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("blue")
+        
+        # Основной контейнер
+        main_frame = ctk.CTkFrame(self)
+        main_frame.pack(fill="both", expand=True, padx=20, pady=20)
+        
+        # Заголовок
+        title_label = ctk.CTkLabel(
+            main_frame,
+            text="Голосовое управление для игр",
+            font=ctk.CTkFont(size=24, weight="bold")
+        )
+        title_label.pack(pady=(20, 30))
+        
+        # Индикатор статуса
+        self._status_indicator = StatusIndicator(main_frame)
+        self._status_indicator.pack(pady=10, fill="x", padx=20)
+        
+        # Индикатор уровня записи
+        self._audio_level_indicator = AudioLevelIndicator(main_frame)
+        self._audio_level_indicator.pack(pady=10, fill="x", padx=20)
+        
+        # Кнопка управления микрофоном
+        self._toggle_button = ctk.CTkButton(
+            main_frame,
+            text="Включить микрофон",
+            command=self._on_toggle_clicked,
+            width=200,
+            height=40,
+            font=ctk.CTkFont(size=14, weight="bold")
+        )
+        self._toggle_button.pack(pady=20)
+        
+        # Кнопка настроек
+        settings_button = ctk.CTkButton(
+            main_frame,
+            text="Настройки",
+            command=self._on_settings_clicked,
+            width=150,
+            height=35,
+            fg_color="gray"
+        )
+        settings_button.pack(pady=10)
+        
+        # Журнал распознанных текстов
+        self._recognition_log = RecognitionLog(
+            main_frame,
+            max_entries=100
+        )
+        self._recognition_log.pack(fill="both", expand=True, padx=20, pady=20)
+        
+        # Обновляем UI при старте
+        self._update_ui()
+    
+    def _on_toggle_clicked(self) -> None:
+        """Обработчик нажатия кнопки переключения микрофона."""
+        try:
+            is_listening = self._controller.toggle_listening()
+            self._update_ui()
+        except Exception as e:
+            logger.error(f"Error toggling listening: {e}", exc_info=True)
+            self._status_indicator.set_error()
+            # Показываем сообщение об ошибке
+            self._show_error("Ошибка при управлении микрофоном", str(e))
+    
+    def _on_settings_clicked(self) -> None:
+        """Обработчик нажатия кнопки настроек."""
+        try:
+            devices = self._controller.get_audio_devices()
+            current_device = self._controller.get_current_device_index()
+            
+            dialog = SettingsDialog(
+                self,
+                devices=devices,
+                current_device_index=current_device,
+                on_save=self._on_settings_saved
+            )
+            dialog.focus()
+        except Exception as e:
+            logger.error(f"Error opening settings: {e}", exc_info=True)
+            self._show_error("Ошибка открытия настроек", str(e))
+    
+    def _on_settings_saved(self, device_index: Optional[int]) -> None:
+        """Обработчик сохранения настроек.
+        
+        Args:
+            device_index: Индекс выбранного устройства.
+        """
+        try:
+            self._controller.save_audio_device(device_index)
+            logger.info(f"Settings saved: device_index={device_index}")
+        except Exception as e:
+            logger.error(f"Error saving settings: {e}", exc_info=True)
+            self._show_error("Ошибка сохранения настроек", str(e))
+    
+    def _on_recognition(self, result: RecognitionResult) -> None:
+        """Обработчик результатов распознавания.
+        
+        Args:
+            result: Результат распознавания.
+        """
+        # Обновляем UI в главном потоке
+        self.after(0, lambda: self._recognition_log.add_entry(result))
+    
+    def _on_audio_level(self, level: float) -> None:
+        """Обработчик уровня громкости аудио.
+        
+        Args:
+            level: Уровень громкости от 0.0 до 1.0+.
+        """
+        # Обновляем UI в главном потоке
+        self.after(0, lambda: self._audio_level_indicator.update_level(level))
+    
+    def _update_ui(self) -> None:
+        """Обновить UI в соответствии с текущим состоянием."""
+        is_listening = self._controller.is_listening()
+        
+        if is_listening:
+            self._toggle_button.configure(text="Выключить микрофон")
+            self._status_indicator.set_listening()
+        else:
+            self._toggle_button.configure(text="Включить микрофон")
+            self._status_indicator.set_stopped()
+            self._audio_level_indicator.reset()
+    
+    def _show_error(self, title: str, message: str) -> None:
+        """Показать сообщение об ошибке.
+        
+        Args:
+            title: Заголовок сообщения.
+            message: Текст сообщения.
+        """
+        dialog = ctk.CTkToplevel(self)
+        dialog.title(title)
+        dialog.geometry("400x150")
+        dialog.transient(self)
+        dialog.grab_set()
+        
+        label = ctk.CTkLabel(
+            dialog,
+            text=message,
+            wraplength=350
+        )
+        label.pack(pady=20, padx=20)
+        
+        button = ctk.CTkButton(
+            dialog,
+            text="OK",
+            command=dialog.destroy,
+            width=100
+        )
+        button.pack(pady=10)

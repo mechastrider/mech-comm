@@ -1,0 +1,156 @@
+"""Main window controller."""
+from typing import Optional
+from src.application.use_cases.start_listening_use_case import StartListeningUseCase
+from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
+from src.application.interfaces.audio_capture import AudioCapture
+from src.application.interfaces.stt_engine import STTEngine
+from src.domain.entities.recognition_result import RecognitionResult
+from src.domain.repositories.config_repository import ConfigRepository
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class MainWindowController:
+    """Контроллер главного окна."""
+    
+    def __init__(
+        self,
+        start_listening_use_case: StartListeningUseCase,
+        stop_listening_use_case: StopListeningUseCase,
+        audio_capture: AudioCapture,
+        stt_engine: STTEngine,
+        config_repository: ConfigRepository
+    ):
+        """Инициализация контроллера.
+        
+        Args:
+            start_listening_use_case: Use case для начала прослушивания.
+            stop_listening_use_case: Use case для остановки прослушивания.
+            audio_capture: Интерфейс захвата аудио.
+            stt_engine: STT движок.
+            config_repository: Репозиторий конфигурации.
+        """
+        self._start_listening_use_case = start_listening_use_case
+        self._stop_listening_use_case = stop_listening_use_case
+        self._audio_capture = audio_capture
+        self._stt_engine = stt_engine
+        self._config_repository = config_repository
+        
+        self._is_listening = False
+        self._recognition_callback: Optional[callable] = None
+        self._level_callback: Optional[callable] = None
+    
+    def set_recognition_callback(self, callback: callable) -> None:
+        """Установить callback для результатов распознавания.
+        
+        Args:
+            callback: Функция обратного вызова.
+        """
+        self._recognition_callback = callback
+    
+    def set_level_callback(self, callback: callable) -> None:
+        """Установить callback для уровня громкости аудио.
+        
+        Args:
+            callback: Функция обратного вызова с уровнем громкости (float).
+        """
+        self._level_callback = callback
+        # Устанавливаем callback в audio_capture
+        if hasattr(self._audio_capture, 'set_level_callback'):
+            self._audio_capture.set_level_callback(callback)
+    
+    def toggle_listening(self) -> bool:
+        """Переключить состояние прослушивания.
+        
+        Returns:
+            True если прослушивание активно, False иначе.
+        """
+        if self._is_listening:
+            self.stop_listening()
+        else:
+            self.start_listening()
+        
+        return self._is_listening
+    
+    def start_listening(self) -> None:
+        """Начать прослушивание."""
+        if self._is_listening:
+            return
+        
+        try:
+            # Создаем use case с правильным callback
+            start_use_case = StartListeningUseCase(
+                self._audio_capture,
+                self._stt_engine,
+                self._on_recognition
+            )
+            start_use_case.execute()
+            
+            self._is_listening = True
+            logger.info("Started listening")
+        except Exception as e:
+            logger.error(f"Error starting listening: {e}", exc_info=True)
+            self._is_listening = False
+            raise
+    
+    def stop_listening(self) -> None:
+        """Остановить прослушивание."""
+        if not self._is_listening:
+            return
+        
+        try:
+            self._stop_listening_use_case.execute()
+            self._is_listening = False
+            logger.info("Stopped listening")
+        except Exception as e:
+            logger.error(f"Error stopping listening: {e}", exc_info=True)
+            raise
+    
+    def is_listening(self) -> bool:
+        """Проверить, активно ли прослушивание.
+        
+        Returns:
+            True если прослушивание активно, False иначе.
+        """
+        return self._is_listening
+    
+    def get_audio_devices(self):
+        """Получить список аудио устройств.
+        
+        Returns:
+            Список доступных устройств.
+        """
+        return self._audio_capture.get_devices()
+    
+    def get_current_device_index(self) -> Optional[int]:
+        """Получить текущий индекс устройства.
+        
+        Returns:
+            Индекс устройства или None.
+        """
+        return self._config_repository.get_audio_device()
+    
+    def save_audio_device(self, device_index: Optional[int]) -> None:
+        """Сохранить индекс аудио устройства.
+        
+        Args:
+            device_index: Индекс устройства или None.
+        """
+        self._config_repository.save_audio_device(device_index)
+        
+        # Обновляем устройство в audio capture
+        if not self._is_listening:
+            self._audio_capture.set_device(device_index)
+    
+    def _on_recognition(self, result: RecognitionResult) -> None:
+        """Обработчик результатов распознавания.
+        
+        Args:
+            result: Результат распознавания.
+        """
+        if self._recognition_callback:
+            try:
+                self._recognition_callback(result)
+            except Exception as e:
+                logger.error(f"Error in recognition callback: {e}", exc_info=True)
