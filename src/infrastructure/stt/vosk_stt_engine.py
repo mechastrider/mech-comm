@@ -167,6 +167,34 @@ class VoskSTTEngine:
                 self._audio_queue.pop(0)
             self._audio_queue.append(audio_data)
     
+    def finalize_utterance(self) -> None:
+        """Принудительно завершить текущую фразу и получить финальный результат.
+        
+        Используется когда VAD определил конец речи, но Vosk ещё не вернул
+        финальный результат. Вызывает FinalResult() и сбрасывает распознаватель.
+        """
+        if not self._is_streaming or not self._recognizer:
+            return
+        
+        try:
+            # Получаем финальный результат для накопленного аудио
+            final_result_json = json.loads(self._recognizer.FinalResult())
+            result = self._parse_result(final_result_json, is_final=True)
+            
+            if result.text and self._callback:
+                logger.info(f"Распознано (VAD finalize): '{result.text}' | Слова: {result.words}")
+                self._callback(result)
+            
+            # Создаём новый распознаватель для следующей фразы
+            self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
+            self._recognizer.SetWords(True)
+            if self._partial_words:
+                self._recognizer.SetPartialWords(True)
+            
+            logger.debug("Utterance finalized, recognizer reset")
+        except Exception as e:
+            logger.error(f"Error finalizing utterance: {e}", exc_info=True)
+    
     def _streaming_loop(self) -> None:
         """Основной цикл потокового распознавания."""
         while not self._stop_event.is_set():

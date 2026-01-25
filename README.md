@@ -50,6 +50,11 @@ python main.py
 
 Подробное описание всех параметров конфигурации доступно в файле [CONFIG.md](CONFIG.md).
 
+## Архитектура
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — общая архитектура приложения
+- [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
+
 ## Лицензия
 
 См. файл [LICENSE](LICENSE)

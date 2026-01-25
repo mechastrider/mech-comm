@@ -6,11 +6,18 @@ audio:
   threshold: 0.05  # Пороговое значение уровня звука для определения начала речи (0.0-1.0)
   min_silence_duration: 0.5  # Минимальная длительность тишины (сек) для сброса состояния речи
 stt:
-  model_path: ./models/vosk-model-ru-0.42
+  model_path: ./models/vosk-model-small-ru-0.22
   language: ru
   processing_delay: 0.01
   partial_words: true
   max_queue_size: 10
+vad:
+  enabled: true  # Включить детекцию голосовой активности
+  threshold: 0.5  # Порог вероятности речи (0.0-1.0), выше = меньше ложных срабатываний
+  min_speech_duration_ms: 250  # Минимальная длительность речи для фильтрации шумов
+  min_silence_duration_ms: 300  # Минимальная длительность тишины для определения конца речи
+  speech_pad_ms: 30  # Padding вокруг сегментов речи
+  pre_buffer_duration_ms: 300  # Pre-buffer для захвата начала речи (мс)
 gui:
   theme: dark
   window_size:

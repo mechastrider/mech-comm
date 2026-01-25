@@ -14,5 +14,10 @@ pynput>=1.7.6
 # Speech recognition
 vosk>=0.3.45
 
+# Voice Activity Detection (VAD) - Silero VAD
+# Примечание: torch может быть установлен с GPU поддержкой (torch+cu118) для ускорения
+torch>=2.0.0
+torchaudio>=2.0.0
+
 # Примечание: Предупреждения о конфликтах зависимостей (torchvision, gradio и т.д.)
 # не влияют на работу этого приложения, так как эти пакеты не используются.

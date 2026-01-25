@@ -1,9 +1,13 @@
 """Main window controller."""
-from typing import Optional
+from typing import Optional, Callable
 from src.application.use_cases.start_listening_use_case import StartListeningUseCase
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.application.interfaces.audio_capture import AudioCapture
 from src.application.interfaces.stt_engine import STTEngine
+from src.application.interfaces.voice_activity_detector import (
+    VoiceActivityDetector,
+    SpeechState
+)
 from src.domain.entities.recognition_result import RecognitionResult
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.metrics.metrics_collector import MetricsCollector
@@ -22,7 +26,8 @@ class MainWindowController:
         audio_capture: AudioCapture,
         stt_engine: STTEngine,
         config_repository: ConfigRepository,
-        metrics_collector: Optional[MetricsCollector] = None
+        metrics_collector: Optional[MetricsCollector] = None,
+        vad: Optional[VoiceActivityDetector] = None
     ):
         """Инициализация контроллера.
         
@@ -33,6 +38,7 @@ class MainWindowController:
             stt_engine: STT движок.
             config_repository: Репозиторий конфигурации.
             metrics_collector: Сборщик метрик (опционально).
+            vad: Детектор голосовой активности (опционально).
         """
         self._start_listening_use_case = start_listening_use_case
         self._stop_listening_use_case = stop_listening_use_case
@@ -40,11 +46,13 @@ class MainWindowController:
         self._stt_engine = stt_engine
         self._config_repository = config_repository
         self._metrics_collector = metrics_collector
+        self._vad = vad
         
         self._is_listening = False
         self._recognition_callback: Optional[callable] = None
         self._level_callback: Optional[callable] = None
         self._metrics_callback: Optional[callable] = None
+        self._vad_state_callback: Optional[Callable[[SpeechState], None]] = None
     
     def set_recognition_callback(self, callback: callable) -> None:
         """Установить callback для результатов распознавания.
@@ -89,6 +97,40 @@ class MainWindowController:
         """
         self._metrics_callback = callback
     
+    def set_vad_state_callback(self, callback: Optional[Callable[[SpeechState], None]]) -> None:
+        """Установить callback для изменения состояния VAD.
+        
+        Args:
+            callback: Функция обратного вызова с состоянием SpeechState.
+                     None для отключения уведомлений.
+        """
+        self._vad_state_callback = callback
+        
+        # Устанавливаем callback в VAD
+        if self._vad:
+            self._vad.set_state_callback(self._on_vad_state_change)
+            logger.debug("VAD state callback set")
+    
+    def _on_vad_state_change(self, state: SpeechState) -> None:
+        """Внутренний обработчик изменения состояния VAD.
+        
+        Args:
+            state: Новое состояние VAD.
+        """
+        if self._vad_state_callback:
+            try:
+                self._vad_state_callback(state)
+            except Exception as e:
+                logger.error(f"Error in VAD state callback: {e}", exc_info=True)
+    
+    def has_vad(self) -> bool:
+        """Проверить, доступен ли VAD.
+        
+        Returns:
+            True если VAD инициализирован, False иначе.
+        """
+        return self._vad is not None
+    
     def toggle_listening(self) -> bool:
         """Переключить состояние прослушивания.
         
@@ -108,16 +150,17 @@ class MainWindowController:
             return
         
         try:
-            # Создаем use case с правильным callback
+            # Создаем use case с VAD (если доступен)
             start_use_case = StartListeningUseCase(
                 self._audio_capture,
                 self._stt_engine,
-                self._on_recognition
+                self._on_recognition,
+                vad=self._vad
             )
             start_use_case.execute()
             
             self._is_listening = True
-            logger.info("Started listening")
+            logger.info(f"Started listening (VAD={'enabled' if self._vad else 'disabled'})")
         except Exception as e:
             logger.error(f"Error starting listening: {e}", exc_info=True)
             self._is_listening = False
@@ -135,6 +178,13 @@ class MainWindowController:
             # Сбрасываем метрики при остановке
             if self._metrics_collector:
                 self._metrics_collector.reset()
+            
+            # Сбрасываем VAD и уведомляем GUI
+            if self._vad:
+                self._vad.reset()
+                # Уведомляем GUI что VAD перешёл в состояние тишины
+                if self._vad_state_callback:
+                    self._vad_state_callback(SpeechState.SILENCE)
             
             logger.info("Stopped listening")
         except Exception as e:

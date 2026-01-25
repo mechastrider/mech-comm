@@ -5,10 +5,12 @@ from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
 from src.presentation.gui.components.recognition_metrics_display import RecognitionMetricsDisplay
+from src.presentation.gui.components.vad_indicator import VADIndicator
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
+from src.application.interfaces.voice_activity_detector import SpeechState
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,6 +33,10 @@ class MainWindow(ctk.CTk):
         self._controller.set_level_callback(self._on_audio_level)
         self._controller.set_metrics_callback(self._on_metrics)
         
+        # Устанавливаем VAD callback если VAD доступен
+        if self._controller.has_vad():
+            self._controller.set_vad_state_callback(self._on_vad_state)
+        
         self.title("Mech-Comm - Голосовое управление")
         self.geometry("900x700")
         
@@ -50,9 +56,20 @@ class MainWindow(ctk.CTk):
         )
         title_label.pack(pady=(20, 30))
         
+        # Фрейм для индикаторов статуса (горизонтальное расположение)
+        indicators_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        indicators_frame.pack(pady=10, fill="x", padx=20)
+        
         # Индикатор статуса
-        self._status_indicator = StatusIndicator(main_frame)
-        self._status_indicator.pack(pady=10, fill="x", padx=20)
+        self._status_indicator = StatusIndicator(indicators_frame)
+        self._status_indicator.pack(side="left", padx=(0, 20))
+        
+        # Индикатор VAD (если доступен)
+        self._vad_indicator: Optional[VADIndicator] = None
+        if self._controller.has_vad():
+            self._vad_indicator = VADIndicator(indicators_frame)
+            self._vad_indicator.pack(side="left", padx=(0, 20))
+            self._vad_indicator.set_disabled()  # Отключён до начала прослушивания
         
         # Индикатор уровня записи
         self._audio_level_indicator = AudioLevelIndicator(main_frame)
@@ -162,6 +179,16 @@ class MainWindow(ctk.CTk):
         # Обновляем UI в главном потоке
         self.after(0, lambda: self._metrics_display.update_metrics(metrics))
     
+    def _on_vad_state(self, state: SpeechState) -> None:
+        """Обработчик изменения состояния VAD.
+        
+        Args:
+            state: Новое состояние VAD.
+        """
+        # Обновляем UI в главном потоке
+        if self._vad_indicator:
+            self.after(0, lambda: self._vad_indicator.set_state(state))
+    
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""
         is_listening = self._controller.is_listening()
@@ -169,11 +196,17 @@ class MainWindow(ctk.CTk):
         if is_listening:
             self._toggle_button.configure(text="Выключить микрофон")
             self._status_indicator.set_listening()
+            # Сбрасываем VAD индикатор в состояние тишины при старте
+            if self._vad_indicator:
+                self._vad_indicator.set_state(SpeechState.SILENCE)
         else:
             self._toggle_button.configure(text="Включить микрофон")
             self._status_indicator.set_stopped()
             self._audio_level_indicator.reset()
             self._metrics_display.reset()
+            # Отключаем VAD индикатор
+            if self._vad_indicator:
+                self._vad_indicator.set_disabled()
     
     def _show_error(self, title: str, message: str) -> None:
         """Показать сообщение об ошибке.

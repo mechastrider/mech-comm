@@ -76,6 +76,28 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     logger.info(f"Using Vosk STT engine with model: {model_path}")
     logger.info(f"STT parameters: processing_delay={processing_delay}s, partial_words={partial_words}, max_queue_size={max_queue_size}")
     
+    # Создание VAD (Voice Activity Detection)
+    vad = None
+    vad_config = config.get('vad', {})
+    if vad_config.get('enabled', True):
+        try:
+            from src.infrastructure.vad.silero_vad import SileroVoiceActivityDetector
+            vad = SileroVoiceActivityDetector(
+                threshold=vad_config.get('threshold', 0.5),
+                sample_rate=sample_rate,
+                min_speech_duration_ms=vad_config.get('min_speech_duration_ms', 250),
+                min_silence_duration_ms=vad_config.get('min_silence_duration_ms', 300),
+                speech_pad_ms=vad_config.get('speech_pad_ms', 30),
+                pre_buffer_duration_ms=vad_config.get('pre_buffer_duration_ms', 300)
+            )
+            logger.info(f"VAD enabled: Silero VAD (threshold={vad_config.get('threshold', 0.5)}, pre_buffer={vad_config.get('pre_buffer_duration_ms', 300)}ms)")
+        except ImportError as e:
+            logger.warning(f"VAD disabled: PyTorch not installed ({e})")
+        except Exception as e:
+            logger.warning(f"VAD disabled: Failed to initialize ({e})")
+    else:
+        logger.info("VAD disabled by configuration")
+    
     # Создание use cases
     # Временный callback для StartListeningUseCase (будет заменен в контроллере)
     def dummy_callback(result):
@@ -85,12 +107,14 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     start_listening_use_case = StartListeningUseCase(
         audio_capture=audio_capture,
         stt_engine=stt_engine,
-        recognition_callback=dummy_callback
+        recognition_callback=dummy_callback,
+        vad=vad
     )
     
     stop_listening_use_case = StopListeningUseCase(
         audio_capture=audio_capture,
-        stt_engine=stt_engine
+        stt_engine=stt_engine,
+        vad=vad
     )
     
     # Создание сборщика метрик
@@ -105,7 +129,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
         audio_capture=audio_capture,
         stt_engine=stt_engine,
         config_repository=config_repository,
-        metrics_collector=metrics_collector
+        metrics_collector=metrics_collector,
+        vad=vad
     )
     
     logger.info("Dependencies initialized successfully")
