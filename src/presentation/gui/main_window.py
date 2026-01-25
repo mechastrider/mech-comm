@@ -32,10 +32,7 @@ class MainWindow(ctk.CTk):
         self._controller.set_recognition_callback(self._on_recognition)
         self._controller.set_level_callback(self._on_audio_level)
         self._controller.set_metrics_callback(self._on_metrics)
-        
-        # Устанавливаем VAD callback если VAD доступен
-        if self._controller.has_vad():
-            self._controller.set_vad_state_callback(self._on_vad_state)
+        self._controller.set_vad_state_callback(self._on_vad_state)
         
         self.title("Mech-Comm - Голосовое управление")
         self.geometry("900x700")
@@ -64,12 +61,10 @@ class MainWindow(ctk.CTk):
         self._status_indicator = StatusIndicator(indicators_frame)
         self._status_indicator.pack(side="left", padx=(0, 20))
         
-        # Индикатор VAD (если доступен)
-        self._vad_indicator: Optional[VADIndicator] = None
-        if self._controller.has_vad():
-            self._vad_indicator = VADIndicator(indicators_frame)
-            self._vad_indicator.pack(side="left", padx=(0, 20))
-            self._vad_indicator.set_disabled()  # Отключён до начала прослушивания
+        # Индикатор VAD
+        self._vad_indicator = VADIndicator(indicators_frame)
+        self._vad_indicator.pack(side="left", padx=(0, 20))
+        self._vad_indicator.set_disabled()  # Отключён до начала прослушивания
         
         # Индикатор уровня записи
         self._audio_level_indicator = AudioLevelIndicator(main_frame)
@@ -186,8 +181,7 @@ class MainWindow(ctk.CTk):
             state: Новое состояние VAD.
         """
         # Обновляем UI в главном потоке
-        if self._vad_indicator:
-            self.after(0, lambda: self._vad_indicator.set_state(state))
+        self.after(0, lambda: self._vad_indicator.set_state(state))
     
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""
@@ -197,16 +191,14 @@ class MainWindow(ctk.CTk):
             self._toggle_button.configure(text="Выключить микрофон")
             self._status_indicator.set_listening()
             # Сбрасываем VAD индикатор в состояние тишины при старте
-            if self._vad_indicator:
-                self._vad_indicator.set_state(SpeechState.SILENCE)
+            self._vad_indicator.set_state(SpeechState.SILENCE)
         else:
             self._toggle_button.configure(text="Включить микрофон")
             self._status_indicator.set_stopped()
             self._audio_level_indicator.reset()
             self._metrics_display.reset()
             # Отключаем VAD индикатор
-            if self._vad_indicator:
-                self._vad_indicator.set_disabled()
+            self._vad_indicator.set_disabled()
     
     def _show_error(self, title: str, message: str) -> None:
         """Показать сообщение об ошибке.

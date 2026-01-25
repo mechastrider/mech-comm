@@ -46,8 +46,6 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     sample_rate = audio_config.get('sample_rate', 16000)
     channels = audio_config.get('channels', 1)
     chunk_size = audio_config.get('chunk_size', 4096)
-    threshold = audio_config.get('threshold', 0.1)
-    min_silence_duration = audio_config.get('min_silence_duration', 0.5)
     device_index = config_repository.get_audio_device()
     
     # Создание аудио захвата
@@ -76,27 +74,26 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     logger.info(f"Using Vosk STT engine with model: {model_path}")
     logger.info(f"STT parameters: processing_delay={processing_delay}s, partial_words={partial_words}, max_queue_size={max_queue_size}")
     
-    # Создание VAD (Voice Activity Detection)
-    vad = None
+    # Создание VAD (Voice Activity Detection) - ОБЯЗАТЕЛЬНЫЙ компонент
     vad_config = config.get('vad', {})
-    if vad_config.get('enabled', True):
-        try:
-            from src.infrastructure.vad.silero_vad import SileroVoiceActivityDetector
-            vad = SileroVoiceActivityDetector(
-                threshold=vad_config.get('threshold', 0.5),
-                sample_rate=sample_rate,
-                min_speech_duration_ms=vad_config.get('min_speech_duration_ms', 250),
-                min_silence_duration_ms=vad_config.get('min_silence_duration_ms', 300),
-                speech_pad_ms=vad_config.get('speech_pad_ms', 30),
-                pre_buffer_duration_ms=vad_config.get('pre_buffer_duration_ms', 300)
-            )
-            logger.info(f"VAD enabled: Silero VAD (threshold={vad_config.get('threshold', 0.5)}, pre_buffer={vad_config.get('pre_buffer_duration_ms', 300)}ms)")
-        except ImportError as e:
-            logger.warning(f"VAD disabled: PyTorch not installed ({e})")
-        except Exception as e:
-            logger.warning(f"VAD disabled: Failed to initialize ({e})")
-    else:
-        logger.info("VAD disabled by configuration")
+    try:
+        from src.infrastructure.vad.silero_vad import SileroVoiceActivityDetector
+        vad = SileroVoiceActivityDetector(
+            threshold=vad_config.get('threshold', 0.5),
+            sample_rate=sample_rate,
+            min_speech_duration_ms=vad_config.get('min_speech_duration_ms', 250),
+            min_silence_duration_ms=vad_config.get('min_silence_duration_ms', 300),
+            speech_pad_ms=vad_config.get('speech_pad_ms', 30),
+            pre_buffer_duration_ms=vad_config.get('pre_buffer_duration_ms', 300)
+        )
+        logger.info(f"VAD initialized: Silero VAD (threshold={vad_config.get('threshold', 0.5)}, pre_buffer={vad_config.get('pre_buffer_duration_ms', 300)}ms)")
+    except ImportError as e:
+        logger.critical(f"VAD initialization failed: PyTorch not installed ({e})")
+        logger.critical("Install PyTorch: pip install torch torchaudio")
+        raise RuntimeError(f"VAD is required but PyTorch is not installed: {e}")
+    except Exception as e:
+        logger.critical(f"VAD initialization failed: {e}")
+        raise RuntimeError(f"VAD initialization failed: {e}")
     
     # Создание use cases
     # Временный callback для StartListeningUseCase (будет заменен в контроллере)
@@ -117,10 +114,10 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
         vad=vad
     )
     
-    # Создание сборщика метрик
+    # Создание сборщика метрик (привязан к VAD событиям)
     from src.infrastructure.metrics.metrics_collector import MetricsCollector
-    metrics_collector = MetricsCollector(threshold=threshold, min_silence_duration=min_silence_duration)
-    logger.info(f"Metrics collector initialized with threshold={threshold}, min_silence_duration={min_silence_duration}s")
+    metrics_collector = MetricsCollector()
+    logger.info("Metrics collector initialized (VAD-based)")
     
     # Создание контроллера
     controller = MainWindowController(
@@ -129,8 +126,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
         audio_capture=audio_capture,
         stt_engine=stt_engine,
         config_repository=config_repository,
-        metrics_collector=metrics_collector,
-        vad=vad
+        vad=vad,
+        metrics_collector=metrics_collector
     )
     
     logger.info("Dependencies initialized successfully")

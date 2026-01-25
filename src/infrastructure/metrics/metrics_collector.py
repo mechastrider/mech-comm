@@ -1,4 +1,4 @@
-"""Metrics collector for speech recognition."""
+"""Metrics collector for VAD-based speech recognition."""
 import time
 from typing import Optional
 from dataclasses import dataclass
@@ -9,95 +9,93 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class RecognitionMetrics:
-    """Метрики распознавания речи."""
+    """Метрики распознавания речи на основе VAD.
     
-    latency_ms: float  # Задержка в миллисекундах
-    speech_start_time: float  # Время начала речи (perf_counter)
-    recognition_time: float  # Время получения результата (perf_counter)
+    Attributes:
+        latency_from_start_ms: Задержка от SPEECH_START до результата распознавания (мс).
+        latency_from_end_ms: Задержка от SPEECH_END до результата распознавания (мс).
+        speech_start_time: Время начала речи (perf_counter).
+        speech_end_time: Время конца речи (perf_counter).
+        recognition_time: Время получения результата (perf_counter).
+    """
+    
+    latency_from_start_ms: float  # От SPEECH_START до результата
+    latency_from_end_ms: float    # От SPEECH_END до результата
+    speech_start_time: float      # Время SPEECH_START (perf_counter)
+    speech_end_time: float        # Время SPEECH_END (perf_counter)
+    recognition_time: float       # Время получения результата (perf_counter)
 
 
 class MetricsCollector:
-    """Сборщик метрик для распознавания речи."""
+    """Сборщик метрик распознавания речи на основе VAD событий.
     
-    def __init__(self, threshold: float = 0.1, min_silence_duration: float = 0.5):
-        """Инициализация сборщика метрик.
-        
-        Args:
-            threshold: Пороговое значение уровня звука для определения начала речи.
-            min_silence_duration: Минимальная длительность тишины (сек) для сброса состояния речи.
-                                 Предотвращает перезапись времени начала при кратковременных падениях уровня.
-        """
-        self._threshold = threshold
-        self._min_silence_duration = min_silence_duration
+    Метрики привязаны к событиям VAD:
+    - SPEECH_START: начало речи
+    - SPEECH_END: конец речи
+    
+    Измеряемые метрики:
+    - latency_from_start_ms: от начала речи до результата распознавания
+    - latency_from_end_ms: от конца речи до результата распознавания
+    """
+    
+    def __init__(self):
+        """Инициализация сборщика метрик."""
         self._speech_start_time: Optional[float] = None
-        self._is_speaking = False
-        self._silence_start_time: Optional[float] = None
+        self._speech_end_time: Optional[float] = None
     
-    def on_audio_level(self, level: float) -> None:
-        """Обработать уровень звука.
-        
-        Args:
-            level: Уровень звука от 0.0 до 1.0+.
-        """
-        current_time = time.perf_counter()
-        
-        if not self._is_speaking:
-            # Не говорим - проверяем начало речи
-            if level >= self._threshold:
-                # Начало речи - превышен порог
-                self._speech_start_time = current_time
-                self._is_speaking = True
-                self._silence_start_time = None
-                logger.info(f"Speech started (level={level:.3f}, threshold={self._threshold})")
-        else:
-            # Говорим - проверяем конец речи
-            if level < self._threshold * 0.5:
-                # Уровень упал ниже половины порога - начинаем отсчет тишины
-                if self._silence_start_time is None:
-                    self._silence_start_time = current_time
-                
-                # Проверяем, достаточно ли долго тишина
-                silence_duration = current_time - self._silence_start_time
-                if silence_duration >= self._min_silence_duration:
-                    # Тишина достаточно долгая - считаем речь законченной
-                    self._is_speaking = False
-                    self._silence_start_time = None
-                    logger.debug(f"Speech ended (level={level:.3f}, silence_duration={silence_duration:.2f}s)")
-                    # НЕ сбрасываем _speech_start_time, чтобы можно было измерить задержку
-            else:
-                # Уровень снова поднялся - сбрасываем отсчет тишины
-                self._silence_start_time = None
+    def on_speech_start(self) -> None:
+        """Обработать событие начала речи (SPEECH_START от VAD)."""
+        self._speech_start_time = time.perf_counter()
+        self._speech_end_time = None  # Сбрасываем время конца для новой фразы
+        logger.debug(f"Metrics: speech started at {self._speech_start_time:.3f}")
+    
+    def on_speech_end(self) -> None:
+        """Обработать событие конца речи (SPEECH_END от VAD)."""
+        self._speech_end_time = time.perf_counter()
+        logger.debug(f"Metrics: speech ended at {self._speech_end_time:.3f}")
     
     def measure_latency(self) -> Optional[RecognitionMetrics]:
-        """Измерить задержку распознавания.
+        """Измерить задержки распознавания.
+        
+        Вызывается при получении финального результата распознавания.
         
         Returns:
-            Метрики распознавания или None, если речь не была начата.
+            Метрики распознавания или None, если нет данных для измерения.
         """
         if self._speech_start_time is None:
-            logger.debug("measure_latency called but speech_start_time is None")
+            logger.debug("measure_latency: speech_start_time is None")
+            return None
+        
+        if self._speech_end_time is None:
+            logger.debug("measure_latency: speech_end_time is None")
             return None
         
         recognition_time = time.perf_counter()
-        latency_seconds = recognition_time - self._speech_start_time
-        latency_ms = latency_seconds * 1000.0
+        
+        latency_from_start = (recognition_time - self._speech_start_time) * 1000.0
+        latency_from_end = (recognition_time - self._speech_end_time) * 1000.0
         
         metrics = RecognitionMetrics(
-            latency_ms=latency_ms,
+            latency_from_start_ms=latency_from_start,
+            latency_from_end_ms=latency_from_end,
             speech_start_time=self._speech_start_time,
+            speech_end_time=self._speech_end_time,
             recognition_time=recognition_time
         )
         
-        logger.debug(f"Measured latency: {latency_ms:.2f} ms")
+        logger.debug(
+            f"Measured latency: from_start={latency_from_start:.1f}ms, "
+            f"from_end={latency_from_end:.1f}ms"
+        )
         
-        # Сбрасываем время начала для следующего измерения
+        # Сбрасываем состояние для следующей фразы
         self._speech_start_time = None
-        self._is_speaking = False
+        self._speech_end_time = None
         
         return metrics
     
     def reset(self) -> None:
         """Сбросить состояние сборщика метрик."""
         self._speech_start_time = None
-        self._is_speaking = False
-        self._silence_start_time = None
+        self._speech_end_time = None
+        logger.debug("Metrics collector reset")

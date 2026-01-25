@@ -26,8 +26,8 @@ class MainWindowController:
         audio_capture: AudioCapture,
         stt_engine: STTEngine,
         config_repository: ConfigRepository,
-        metrics_collector: Optional[MetricsCollector] = None,
-        vad: Optional[VoiceActivityDetector] = None
+        vad: VoiceActivityDetector,
+        metrics_collector: Optional[MetricsCollector] = None
     ):
         """Инициализация контроллера.
         
@@ -37,16 +37,16 @@ class MainWindowController:
             audio_capture: Интерфейс захвата аудио.
             stt_engine: STT движок.
             config_repository: Репозиторий конфигурации.
+            vad: Детектор голосовой активности (обязателен).
             metrics_collector: Сборщик метрик (опционально).
-            vad: Детектор голосовой активности (опционально).
         """
         self._start_listening_use_case = start_listening_use_case
         self._stop_listening_use_case = stop_listening_use_case
         self._audio_capture = audio_capture
         self._stt_engine = stt_engine
         self._config_repository = config_repository
-        self._metrics_collector = metrics_collector
         self._vad = vad
+        self._metrics_collector = metrics_collector
         
         self._is_listening = False
         self._recognition_callback: Optional[callable] = None
@@ -70,22 +70,10 @@ class MainWindowController:
         """
         self._level_callback = callback
         
-        # Создаем комбинированный callback для уровня и метрик
-        def combined_level_callback(level: float) -> None:
-            # Передаем уровень в GUI
-            if self._level_callback:
-                self._level_callback(level)
-            
-            # Передаем уровень в metrics collector
-            if self._metrics_collector:
-                self._metrics_collector.on_audio_level(level)
-            else:
-                logger.warning("Metrics collector is None in combined_level_callback")
-        
-        # Устанавливаем комбинированный callback в audio_capture
+        # Устанавливаем callback в audio_capture
         if hasattr(self._audio_capture, 'set_level_callback'):
-            self._audio_capture.set_level_callback(combined_level_callback)
-            logger.debug(f"Level callback set, metrics_collector={'present' if self._metrics_collector else 'None'}")
+            self._audio_capture.set_level_callback(callback)
+            logger.debug("Level callback set")
         else:
             logger.warning("Audio capture does not support set_level_callback")
     
@@ -107,29 +95,30 @@ class MainWindowController:
         self._vad_state_callback = callback
         
         # Устанавливаем callback в VAD
-        if self._vad:
-            self._vad.set_state_callback(self._on_vad_state_change)
-            logger.debug("VAD state callback set")
+        self._vad.set_state_callback(self._on_vad_state_change)
+        logger.debug("VAD state callback set")
     
     def _on_vad_state_change(self, state: SpeechState) -> None:
         """Внутренний обработчик изменения состояния VAD.
         
+        Передаёт события в MetricsCollector и в GUI.
+        
         Args:
             state: Новое состояние VAD.
         """
+        # Передаём события в MetricsCollector
+        if self._metrics_collector:
+            if state == SpeechState.SPEECH_START:
+                self._metrics_collector.on_speech_start()
+            elif state == SpeechState.SPEECH_END:
+                self._metrics_collector.on_speech_end()
+        
+        # Передаём в GUI
         if self._vad_state_callback:
             try:
                 self._vad_state_callback(state)
             except Exception as e:
                 logger.error(f"Error in VAD state callback: {e}", exc_info=True)
-    
-    def has_vad(self) -> bool:
-        """Проверить, доступен ли VAD.
-        
-        Returns:
-            True если VAD инициализирован, False иначе.
-        """
-        return self._vad is not None
     
     def toggle_listening(self) -> bool:
         """Переключить состояние прослушивания.
@@ -150,7 +139,7 @@ class MainWindowController:
             return
         
         try:
-            # Создаем use case с VAD (если доступен)
+            # Создаем use case с VAD
             start_use_case = StartListeningUseCase(
                 self._audio_capture,
                 self._stt_engine,
@@ -160,7 +149,7 @@ class MainWindowController:
             start_use_case.execute()
             
             self._is_listening = True
-            logger.info(f"Started listening (VAD={'enabled' if self._vad else 'disabled'})")
+            logger.info("Started listening with VAD")
         except Exception as e:
             logger.error(f"Error starting listening: {e}", exc_info=True)
             self._is_listening = False
@@ -180,11 +169,9 @@ class MainWindowController:
                 self._metrics_collector.reset()
             
             # Сбрасываем VAD и уведомляем GUI
-            if self._vad:
-                self._vad.reset()
-                # Уведомляем GUI что VAD перешёл в состояние тишины
-                if self._vad_state_callback:
-                    self._vad_state_callback(SpeechState.SILENCE)
+            self._vad.reset()
+            if self._vad_state_callback:
+                self._vad_state_callback(SpeechState.SILENCE)
             
             logger.info("Stopped listening")
         except Exception as e:
@@ -233,20 +220,23 @@ class MainWindowController:
         Args:
             result: Результат распознавания.
         """
-        logger.debug(f"Recognition result received: is_final={result.is_final}, text='{result.text}', has_metrics_collector={self._metrics_collector is not None}")
+        logger.debug(f"Recognition result: is_final={result.is_final}, text='{result.text}'")
         
-        # Измеряем задержку распознавания только для финальных результатов с текстом
+        # Измеряем метрики только для финальных результатов с текстом
         if self._metrics_collector and result.is_final and result.text.strip():
             metrics = self._metrics_collector.measure_latency()
             if metrics:
-                logger.info(f"Recognition latency: {metrics.latency_ms:.2f} ms (text: '{result.text}')")
+                logger.info(
+                    f"Recognition metrics: from_start={metrics.latency_from_start_ms:.0f}ms, "
+                    f"from_end={metrics.latency_from_end_ms:.0f}ms (text: '{result.text}')"
+                )
                 if self._metrics_callback:
                     try:
                         self._metrics_callback(metrics)
                     except Exception as e:
                         logger.error(f"Error in metrics callback: {e}", exc_info=True)
             else:
-                logger.warning(f"Final recognition result received but no metrics (text: '{result.text}', speech_start_time was None)")
+                logger.debug(f"No metrics for final result: '{result.text}'")
         
         if self._recognition_callback:
             try:
