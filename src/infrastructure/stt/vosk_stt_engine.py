@@ -235,7 +235,8 @@ class VoskSTTEngine:
             text=text,
             confidence=confidence,
             timestamp=datetime.now(),
-            words=words
+            words=words,
+            is_final=is_final
         )
     
     def is_streaming(self) -> bool:

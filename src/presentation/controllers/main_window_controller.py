@@ -6,6 +6,7 @@ from src.application.interfaces.audio_capture import AudioCapture
 from src.application.interfaces.stt_engine import STTEngine
 from src.domain.entities.recognition_result import RecognitionResult
 from src.domain.repositories.config_repository import ConfigRepository
+from src.infrastructure.metrics.metrics_collector import MetricsCollector
 import logging
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,8 @@ class MainWindowController:
         stop_listening_use_case: StopListeningUseCase,
         audio_capture: AudioCapture,
         stt_engine: STTEngine,
-        config_repository: ConfigRepository
+        config_repository: ConfigRepository,
+        metrics_collector: Optional[MetricsCollector] = None
     ):
         """Инициализация контроллера.
         
@@ -30,16 +32,19 @@ class MainWindowController:
             audio_capture: Интерфейс захвата аудио.
             stt_engine: STT движок.
             config_repository: Репозиторий конфигурации.
+            metrics_collector: Сборщик метрик (опционально).
         """
         self._start_listening_use_case = start_listening_use_case
         self._stop_listening_use_case = stop_listening_use_case
         self._audio_capture = audio_capture
         self._stt_engine = stt_engine
         self._config_repository = config_repository
+        self._metrics_collector = metrics_collector
         
         self._is_listening = False
         self._recognition_callback: Optional[callable] = None
         self._level_callback: Optional[callable] = None
+        self._metrics_callback: Optional[callable] = None
     
     def set_recognition_callback(self, callback: callable) -> None:
         """Установить callback для результатов распознавания.
@@ -56,9 +61,33 @@ class MainWindowController:
             callback: Функция обратного вызова с уровнем громкости (float).
         """
         self._level_callback = callback
-        # Устанавливаем callback в audio_capture
+        
+        # Создаем комбинированный callback для уровня и метрик
+        def combined_level_callback(level: float) -> None:
+            # Передаем уровень в GUI
+            if self._level_callback:
+                self._level_callback(level)
+            
+            # Передаем уровень в metrics collector
+            if self._metrics_collector:
+                self._metrics_collector.on_audio_level(level)
+            else:
+                logger.warning("Metrics collector is None in combined_level_callback")
+        
+        # Устанавливаем комбинированный callback в audio_capture
         if hasattr(self._audio_capture, 'set_level_callback'):
-            self._audio_capture.set_level_callback(callback)
+            self._audio_capture.set_level_callback(combined_level_callback)
+            logger.debug(f"Level callback set, metrics_collector={'present' if self._metrics_collector else 'None'}")
+        else:
+            logger.warning("Audio capture does not support set_level_callback")
+    
+    def set_metrics_callback(self, callback: callable) -> None:
+        """Установить callback для метрик распознавания.
+        
+        Args:
+            callback: Функция обратного вызова с метриками.
+        """
+        self._metrics_callback = callback
     
     def toggle_listening(self) -> bool:
         """Переключить состояние прослушивания.
@@ -102,6 +131,11 @@ class MainWindowController:
         try:
             self._stop_listening_use_case.execute()
             self._is_listening = False
+            
+            # Сбрасываем метрики при остановке
+            if self._metrics_collector:
+                self._metrics_collector.reset()
+            
             logger.info("Stopped listening")
         except Exception as e:
             logger.error(f"Error stopping listening: {e}", exc_info=True)
@@ -149,6 +183,21 @@ class MainWindowController:
         Args:
             result: Результат распознавания.
         """
+        logger.debug(f"Recognition result received: is_final={result.is_final}, text='{result.text}', has_metrics_collector={self._metrics_collector is not None}")
+        
+        # Измеряем задержку распознавания только для финальных результатов с текстом
+        if self._metrics_collector and result.is_final and result.text.strip():
+            metrics = self._metrics_collector.measure_latency()
+            if metrics:
+                logger.info(f"Recognition latency: {metrics.latency_ms:.2f} ms (text: '{result.text}')")
+                if self._metrics_callback:
+                    try:
+                        self._metrics_callback(metrics)
+                    except Exception as e:
+                        logger.error(f"Error in metrics callback: {e}", exc_info=True)
+            else:
+                logger.warning(f"Final recognition result received but no metrics (text: '{result.text}', speech_start_time was None)")
+        
         if self._recognition_callback:
             try:
                 self._recognition_callback(result)

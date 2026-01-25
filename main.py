@@ -46,6 +46,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     sample_rate = audio_config.get('sample_rate', 16000)
     channels = audio_config.get('channels', 1)
     chunk_size = audio_config.get('chunk_size', 4096)
+    threshold = audio_config.get('threshold', 0.1)
+    min_silence_duration = audio_config.get('min_silence_duration', 0.5)
     device_index = config_repository.get_audio_device()
     
     # Создание аудио захвата
@@ -91,13 +93,19 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
         stt_engine=stt_engine
     )
     
+    # Создание сборщика метрик
+    from src.infrastructure.metrics.metrics_collector import MetricsCollector
+    metrics_collector = MetricsCollector(threshold=threshold, min_silence_duration=min_silence_duration)
+    logger.info(f"Metrics collector initialized with threshold={threshold}, min_silence_duration={min_silence_duration}s")
+    
     # Создание контроллера
     controller = MainWindowController(
         start_listening_use_case=start_listening_use_case,
         stop_listening_use_case=stop_listening_use_case,
         audio_capture=audio_capture,
         stt_engine=stt_engine,
-        config_repository=config_repository
+        config_repository=config_repository,
+        metrics_collector=metrics_collector
     )
     
     logger.info("Dependencies initialized successfully")

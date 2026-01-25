@@ -4,9 +4,11 @@ from typing import Optional
 from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
+from src.presentation.gui.components.recognition_metrics_display import RecognitionMetricsDisplay
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
+from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
 import logging
 
 logger = logging.getLogger(__name__)
@@ -27,6 +29,7 @@ class MainWindow(ctk.CTk):
         self._controller = controller
         self._controller.set_recognition_callback(self._on_recognition)
         self._controller.set_level_callback(self._on_audio_level)
+        self._controller.set_metrics_callback(self._on_metrics)
         
         self.title("Mech-Comm - Голосовое управление")
         self.geometry("900x700")
@@ -54,6 +57,10 @@ class MainWindow(ctk.CTk):
         # Индикатор уровня записи
         self._audio_level_indicator = AudioLevelIndicator(main_frame)
         self._audio_level_indicator.pack(pady=10, fill="x", padx=20)
+        
+        # Метрики распознавания
+        self._metrics_display = RecognitionMetricsDisplay(main_frame)
+        self._metrics_display.pack(pady=5, fill="x", padx=20)
         
         # Кнопка управления микрофоном
         self._toggle_button = ctk.CTkButton(
@@ -146,6 +153,15 @@ class MainWindow(ctk.CTk):
         # Обновляем UI в главном потоке
         self.after(0, lambda: self._audio_level_indicator.update_level(level))
     
+    def _on_metrics(self, metrics: RecognitionMetrics) -> None:
+        """Обработчик метрик распознавания.
+        
+        Args:
+            metrics: Метрики распознавания.
+        """
+        # Обновляем UI в главном потоке
+        self.after(0, lambda: self._metrics_display.update_metrics(metrics))
+    
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""
         is_listening = self._controller.is_listening()
@@ -157,6 +173,7 @@ class MainWindow(ctk.CTk):
             self._toggle_button.configure(text="Включить микрофон")
             self._status_indicator.set_stopped()
             self._audio_level_indicator.reset()
+            self._metrics_display.reset()
     
     def _show_error(self, title: str, message: str) -> None:
         """Показать сообщение об ошибке.
