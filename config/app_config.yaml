@@ -1,7 +1,6 @@
 audio:
   sample_rate: 16000
   channels: 1
-  device_index: 3
   chunk_size: 1024
 stt:
   model_path: ./models/vosk-model-small-ru-0.22
@@ -15,6 +14,10 @@ vad:
   min_silence_duration_ms: 300  # Минимальная длительность тишины для определения конца речи
   speech_pad_ms: 30  # Padding вокруг сегментов речи
   pre_buffer_duration_ms: 300  # Pre-buffer для захвата начала речи (мс)
+command_analyzer:
+  similarity_threshold: 0.8  # Порог семантической близости (0.0-1.0)
+  embedding_model: paraphrase-multilingual-MiniLM-L12-v2  # Модель для эмбеддингов
+  commands_config_path: config/commands.json  # Путь к файлу команд
 gui:
   theme: dark
   window_size:

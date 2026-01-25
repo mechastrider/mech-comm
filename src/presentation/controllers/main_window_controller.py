@@ -4,11 +4,13 @@ from src.application.use_cases.start_listening_use_case import StartListeningUse
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.application.interfaces.audio_capture import AudioCapture
 from src.application.interfaces.stt_engine import STTEngine
+from src.application.interfaces.command_analyzer import CommandAnalyzer
 from src.application.interfaces.voice_activity_detector import (
     VoiceActivityDetector,
     SpeechState
 )
 from src.domain.entities.recognition_result import RecognitionResult
+from src.domain.entities.command import RecognizedCommand
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.metrics.metrics_collector import MetricsCollector
 from src.infrastructure.config.config_repository_impl import ConfigRepositoryImpl
@@ -28,6 +30,7 @@ class MainWindowController:
         stt_engine: STTEngine,
         config_repository: ConfigRepository,
         vad: VoiceActivityDetector,
+        command_analyzer: Optional[CommandAnalyzer] = None,
         metrics_collector: Optional[MetricsCollector] = None
     ):
         """Инициализация контроллера.
@@ -39,6 +42,7 @@ class MainWindowController:
             stt_engine: STT движок.
             config_repository: Репозиторий конфигурации.
             vad: Детектор голосовой активности (обязателен).
+            command_analyzer: Анализатор команд (опционально).
             metrics_collector: Сборщик метрик (опционально).
         """
         self._start_listening_use_case = start_listening_use_case
@@ -47,6 +51,7 @@ class MainWindowController:
         self._stt_engine = stt_engine
         self._config_repository = config_repository
         self._vad = vad
+        self._command_analyzer = command_analyzer
         self._metrics_collector = metrics_collector
         
         self._is_listening = False
@@ -54,6 +59,7 @@ class MainWindowController:
         self._level_callback: Optional[callable] = None
         self._metrics_callback: Optional[callable] = None
         self._vad_state_callback: Optional[Callable[[SpeechState], None]] = None
+        self._command_callback: Optional[Callable[[List[RecognizedCommand]], None]] = None
     
     def set_recognition_callback(self, callback: callable) -> None:
         """Установить callback для результатов распознавания.
@@ -85,6 +91,19 @@ class MainWindowController:
             callback: Функция обратного вызова с метриками.
         """
         self._metrics_callback = callback
+    
+    def set_command_callback(
+        self,
+        callback: Optional[Callable[[List[RecognizedCommand]], None]]
+    ) -> None:
+        """Установить callback для распознанных команд.
+        
+        Args:
+            callback: Функция обратного вызова со списком распознанных команд.
+                     None для отключения уведомлений.
+        """
+        self._command_callback = callback
+        logger.debug("Command callback set")
     
     def set_vad_state_callback(self, callback: Optional[Callable[[SpeechState], None]]) -> None:
         """Установить callback для изменения состояния VAD.
@@ -269,8 +288,30 @@ class MainWindowController:
             else:
                 logger.debug(f"No metrics for final result: '{result.text}'")
         
+        # Передаём результат распознавания в GUI
         if self._recognition_callback:
             try:
                 self._recognition_callback(result)
             except Exception as e:
                 logger.error(f"Error in recognition callback: {e}", exc_info=True)
+        
+        # Анализируем команды только для финальных результатов с словами
+        if self._command_analyzer and result.is_final and result.words:
+            try:
+                recognized_commands = self._command_analyzer.analyze(result.words)
+                
+                if recognized_commands:
+                    for cmd in recognized_commands:
+                        logger.info(
+                            f"Command recognized: {cmd.schema.name} "
+                            f"(matched: {cmd.matched_words}, confidence: {cmd.confidence:.3f})"
+                        )
+                    
+                    # Передаём команды в GUI
+                    if self._command_callback:
+                        try:
+                            self._command_callback(recognized_commands)
+                        except Exception as e:
+                            logger.error(f"Error in command callback: {e}", exc_info=True)
+            except Exception as e:
+                logger.error(f"Error analyzing commands: {e}", exc_info=True)

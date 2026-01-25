@@ -1,10 +1,16 @@
 """Recognition log component."""
+from datetime import datetime
+from typing import List
 import customtkinter as ctk
 from src.domain.entities.recognition_result import RecognitionResult
+from src.domain.entities.command import RecognizedCommand
 
 
 class RecognitionLog(ctk.CTkScrollableFrame):
     """Журнал распознанных текстов."""
+    
+    # Цвет для отображения распознанных команд
+    COMMAND_COLOR = "#00CC00"  # Зеленый
     
     def __init__(self, parent, max_entries: int = 100, **kwargs):
         """Инициализация журнала.
@@ -73,6 +79,52 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         """Прокрутить журнал вниз."""
         self._parent_canvas.update_idletasks()
         self._parent_canvas.yview_moveto(1.0)
+    
+    def add_command_entry(self, command: RecognizedCommand) -> None:
+        """Добавить запись о распознанной команде зеленым цветом.
+        
+        Args:
+            command: Распознанная команда.
+        """
+        time_str = datetime.now().strftime("%H:%M:%S")
+        
+        # Формируем текст записи
+        matched_words = ", ".join(command.matched_words)
+        entry_text = (
+            f"[{time_str}] [CMD] {command.schema.name}\n"
+            f"  Слова: [{matched_words}] "
+            f"(уверенность: {command.confidence:.2f})"
+        )
+        
+        # Создаем метку для записи с зеленым цветом
+        entry_label = ctk.CTkLabel(
+            self,
+            text=entry_text,
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color=self.COMMAND_COLOR,
+            anchor="w",
+            justify="left"
+        )
+        entry_label.pack(pady=2, padx=10, anchor="w", fill="x")
+        
+        self._entries.append(entry_label)
+        
+        # Ограничиваем количество записей
+        if len(self._entries) > self._max_entries:
+            old_entry = self._entries.pop(0)
+            old_entry.destroy()
+        
+        # Прокручиваем к последней записи
+        self.after(10, self._scroll_to_bottom)
+    
+    def add_commands(self, commands: List[RecognizedCommand]) -> None:
+        """Добавить несколько распознанных команд.
+        
+        Args:
+            commands: Список распознанных команд.
+        """
+        for command in commands:
+            self.add_command_entry(command)
     
     def clear(self) -> None:
         """Очистить журнал."""

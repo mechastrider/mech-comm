@@ -1,6 +1,6 @@
 """Main window."""
 import customtkinter as ctk
-from typing import Optional
+from typing import Optional, List
 from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
@@ -9,6 +9,7 @@ from src.presentation.gui.components.vad_indicator import VADIndicator
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
+from src.domain.entities.command import RecognizedCommand
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
 from src.application.interfaces.voice_activity_detector import SpeechState
 import logging
@@ -33,6 +34,7 @@ class MainWindow(ctk.CTk):
         self._controller.set_level_callback(self._on_audio_level)
         self._controller.set_metrics_callback(self._on_metrics)
         self._controller.set_vad_state_callback(self._on_vad_state)
+        self._controller.set_command_callback(self._on_commands)
         
         self.title("Mech-Comm - Голосовое управление")
         self.geometry("900x700")
@@ -190,6 +192,15 @@ class MainWindow(ctk.CTk):
         """
         # Обновляем UI в главном потоке
         self.after(0, lambda: self._vad_indicator.set_state(state))
+    
+    def _on_commands(self, commands: List[RecognizedCommand]) -> None:
+        """Обработчик распознанных команд.
+        
+        Args:
+            commands: Список распознанных команд.
+        """
+        # Обновляем UI в главном потоке - добавляем команды зеленым цветом
+        self.after(0, lambda: self._recognition_log.add_commands(commands))
     
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""

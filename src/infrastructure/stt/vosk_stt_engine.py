@@ -231,7 +231,12 @@ class VoskSTTEngine:
                         self._callback(result)
             
             except Exception as e:
-                logger.error(f"Error in streaming loop: {e}", exc_info=True)
+                # "Failed to process waveform" - известная проблема Vosk
+                # при некорректных аудио-данных, пропускаем без критической ошибки
+                if "Failed to process waveform" in str(e):
+                    logger.debug(f"Vosk waveform processing skipped: {e}")
+                else:
+                    logger.error(f"Error in streaming loop: {e}", exc_info=True)
     
     def _parse_result(self, result_json: dict, is_final: bool = False) -> RecognitionResult:
         """Парсить результат распознавания из JSON.

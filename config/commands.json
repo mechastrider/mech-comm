@@ -1,3 +1,81 @@
 {
-  "commands": {}
+  "commands": [
+    {
+      "name": "fire",
+      "keyword_variations": [
+        ["огонь"],
+        ["стреляй"],
+        ["атака"],
+        ["пли"]
+      ],
+      "action": {
+        "type": "key_press",
+        "key": "space"
+      }
+    },
+    {
+      "name": "reload",
+      "keyword_variations": [
+        ["перезарядка"],
+        ["перезаряди"],
+        ["патроны"]
+      ],
+      "action": {
+        "type": "key_press",
+        "key": "r"
+      }
+    },
+    {
+      "name": "boost",
+      "keyword_variations": [
+        ["ускорение"],
+        ["буст"],
+        ["турбо"],
+        ["форсаж"]
+      ],
+      "action": {
+        "type": "key_hold",
+        "key": "shift",
+        "duration_ms": 2000
+      }
+    },
+    {
+      "name": "jump",
+      "keyword_variations": [
+        ["прыжок"],
+        ["прыгай"],
+        ["вверх"]
+      ],
+      "action": {
+        "type": "key_press",
+        "key": "space"
+      }
+    },
+    {
+      "name": "crouch",
+      "keyword_variations": [
+        ["присесть"],
+        ["вниз"],
+        ["укрытие"]
+      ],
+      "action": {
+        "type": "key_hold",
+        "key": "ctrl",
+        "duration_ms": 1000
+      }
+    },
+    {
+      "name": "use",
+      "keyword_variations": [
+        ["использовать"],
+        ["взять"],
+        ["подобрать"],
+        ["активировать"]
+      ],
+      "action": {
+        "type": "key_press",
+        "key": "e"
+      }
+    }
+  ]
 }

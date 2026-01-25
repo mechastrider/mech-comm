@@ -142,6 +142,53 @@ def create_dependencies(
     metrics_collector = MetricsCollector()
     logger.info("Metrics collector initialized (VAD-based)")
     
+    # Создание анализатора команд
+    update_status("Инициализация анализатора команд...")
+    command_analyzer = None
+    
+    analyzer_config = config.get('command_analyzer', {})
+    commands_config_path = analyzer_config.get('commands_config_path', 'config/commands.json')
+    similarity_threshold = analyzer_config.get('similarity_threshold', 0.7)
+    embedding_model = analyzer_config.get('embedding_model', 'paraphrase-multilingual-MiniLM-L12-v2')
+    
+    try:
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+        from src.infrastructure.command.semantic_command_analyzer import SemanticCommandAnalyzer
+        from src.infrastructure.embeddings.embedding_service import EmbeddingService
+        
+        # Загружаем схемы команд
+        schema_repository = CommandSchemaRepository(config_path=commands_config_path)
+        schemas = schema_repository.get_schemas()
+        
+        if schemas:
+            update_status("Загрузка модели эмбеддингов...")
+            
+            # Создаём сервис эмбеддингов
+            embedding_service = EmbeddingService(
+                model_name=embedding_model,
+                cache_embeddings=True
+            )
+            
+            # Создаём анализатор команд
+            command_analyzer = SemanticCommandAnalyzer(
+                embedding_service=embedding_service,
+                schemas=schemas,
+                threshold=similarity_threshold
+            )
+            
+            logger.info(
+                f"Command analyzer initialized: {len(schemas)} commands, "
+                f"threshold={similarity_threshold}, model={embedding_model}"
+            )
+        else:
+            logger.warning("No command schemas found, command analyzer disabled")
+            
+    except FileNotFoundError as e:
+        logger.warning(f"Commands config not found, command analyzer disabled: {e}")
+    except Exception as e:
+        logger.warning(f"Failed to initialize command analyzer: {e}", exc_info=True)
+        logger.warning("Command analyzer disabled due to initialization error")
+    
     # Создание контроллера
     controller = MainWindowController(
         start_listening_use_case=start_listening_use_case,
@@ -150,6 +197,7 @@ def create_dependencies(
         stt_engine=stt_engine,
         config_repository=config_repository,
         vad=vad,
+        command_analyzer=command_analyzer,
         metrics_collector=metrics_collector
     )
     

@@ -19,5 +19,11 @@ vosk>=0.3.45
 torch>=2.0.0
 torchaudio>=2.0.0
 
+# Semantic embeddings for command matching
+sentence-transformers>=2.2.0
+
+# Testing
+pytest>=7.0.0
+
 # Примечание: Предупреждения о конфликтах зависимостей (torchvision, gradio и т.д.)
 # не влияют на работу этого приложения, так как эти пакеты не используются.

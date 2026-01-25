@@ -1,6 +1,7 @@
 """Empty command analyzer implementation (stub)."""
-from typing import Optional, List
+from typing import List
 from src.application.interfaces.command_analyzer import CommandAnalyzer
+from src.domain.entities.command import RecognizedCommand
 import logging
 
 logger = logging.getLogger(__name__)
@@ -9,18 +10,18 @@ logger = logging.getLogger(__name__)
 class EmptyCommandAnalyzer:
     """Пустая реализация анализатора команд (заглушка).
     
-    Всегда возвращает None, не выполняя никакого анализа.
+    Всегда возвращает пустой список, не выполняя никакого анализа.
     """
     
-    def analyze(self, words: List[str]) -> Optional[str]:
-        """Проанализировать список слов и извлечь команду.
+    def analyze(self, words: List[str]) -> List[RecognizedCommand]:
+        """Проанализировать список слов и извлечь команды.
         
         Args:
             words: Список распознанных слов.
         
         Returns:
-            Всегда возвращает None (заглушка).
+            Всегда возвращает пустой список (заглушка).
         """
         # Заглушка - ничего не делает
         logger.debug(f"EmptyCommandAnalyzer.analyze() called with words: {words}")
-        return None
+        return []
