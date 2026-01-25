@@ -6,7 +6,7 @@ from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
 from src.presentation.gui.components.recognition_metrics_display import RecognitionMetricsDisplay
 from src.presentation.gui.components.vad_indicator import VADIndicator
-from src.presentation.gui.dialogs.settings_dialog import SettingsDialog
+from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
@@ -122,11 +122,15 @@ class MainWindow(ctk.CTk):
         try:
             devices = self._controller.get_audio_devices()
             current_device = self._controller.get_current_device_index()
+            available_models = self._controller.get_available_models()
+            current_model_path = self._controller.get_current_model_path()
             
             dialog = SettingsDialog(
                 self,
                 devices=devices,
                 current_device_index=current_device,
+                available_models=available_models,
+                current_model_path=current_model_path,
                 on_save=self._on_settings_saved
             )
             dialog.focus()
@@ -134,15 +138,19 @@ class MainWindow(ctk.CTk):
             logger.error(f"Error opening settings: {e}", exc_info=True)
             self._show_error("Ошибка открытия настроек", str(e))
     
-    def _on_settings_saved(self, device_index: Optional[int]) -> None:
+    def _on_settings_saved(self, settings: SettingsData) -> None:
         """Обработчик сохранения настроек.
         
         Args:
-            device_index: Индекс выбранного устройства.
+            settings: Данные настроек.
         """
         try:
-            self._controller.save_audio_device(device_index)
-            logger.info(f"Settings saved: device_index={device_index}")
+            self._controller.save_audio_device(settings.device_index)
+            
+            if settings.model_path:
+                self._controller.save_stt_model_path(settings.model_path)
+            
+            logger.info(f"Settings saved: device_index={settings.device_index}, model_path={settings.model_path}")
         except Exception as e:
             logger.error(f"Error saving settings: {e}", exc_info=True)
             self._show_error("Ошибка сохранения настроек", str(e))

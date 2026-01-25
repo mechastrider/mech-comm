@@ -1,5 +1,5 @@
 """Main window controller."""
-from typing import Optional, Callable
+from typing import Optional, Callable, List
 from src.application.use_cases.start_listening_use_case import StartListeningUseCase
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.application.interfaces.audio_capture import AudioCapture
@@ -11,6 +11,7 @@ from src.application.interfaces.voice_activity_detector import (
 from src.domain.entities.recognition_result import RecognitionResult
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.metrics.metrics_collector import MetricsCollector
+from src.infrastructure.config.config_repository_impl import ConfigRepositoryImpl
 import logging
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,36 @@ class MainWindowController:
         # Обновляем устройство в audio capture
         if not self._is_listening:
             self._audio_capture.set_device(device_index)
+    
+    def get_available_models(self) -> List[str]:
+        """Получить список доступных моделей Vosk.
+        
+        Returns:
+            Список путей к моделям.
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            return self._config_repository.scan_vosk_models()
+        return []
+    
+    def get_current_model_path(self) -> str:
+        """Получить текущий путь к модели STT.
+        
+        Returns:
+            Путь к модели.
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            return self._config_repository.get_stt_model_path()
+        return ""
+    
+    def save_stt_model_path(self, model_path: str) -> None:
+        """Сохранить путь к модели STT.
+        
+        Args:
+            model_path: Путь к модели Vosk.
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            self._config_repository.save_stt_model_path(model_path)
+            logger.info(f"Saved STT model path: {model_path}")
     
     def _on_recognition(self, result: RecognitionResult) -> None:
         """Обработчик результатов распознавания.

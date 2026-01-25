@@ -68,3 +68,6 @@ venv.bak/
 
 # Application data
 app.log
+
+# User config overrides
+config/app_config.override.yaml

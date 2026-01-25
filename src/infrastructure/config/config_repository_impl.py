@@ -1,5 +1,6 @@
 """Config repository implementation."""
-from typing import Optional, Dict, Any
+from pathlib import Path
+from typing import Optional, Dict, Any, List
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.config.config_loader import ConfigLoader
 import logging
@@ -47,8 +48,90 @@ class ConfigRepositoryImpl:
             self._config['audio'] = {}
         
         self._config['audio']['device_index'] = device_index
-        self._config_loader.save(self._config)
+        
+        # Сохраняем только переопределение
+        self._config_loader.save_override({'audio': {'device_index': device_index}})
         logger.info(f"Saved audio device index: {device_index}")
+    
+    def get_stt_model_path(self) -> str:
+        """Получить путь к модели STT.
+        
+        Returns:
+            Путь к модели Vosk.
+        """
+        return self._config.get('stt', {}).get('model_path', './models/vosk-model-ru-0.22')
+    
+    def save_stt_model_path(self, model_path: str) -> None:
+        """Сохранить путь к модели STT.
+        
+        Args:
+            model_path: Путь к модели Vosk.
+        """
+        if 'stt' not in self._config:
+            self._config['stt'] = {}
+        
+        self._config['stt']['model_path'] = model_path
+        
+        # Сохраняем только переопределение
+        self._config_loader.save_override({'stt': {'model_path': model_path}})
+        logger.info(f"Saved STT model path: {model_path}")
+    
+    def scan_vosk_models(self, models_dir: str = "./models") -> List[str]:
+        """Сканировать директорию на наличие моделей Vosk.
+        
+        Ищет папки, начинающиеся с 'vosk-model-' и содержащие необходимые файлы.
+        
+        Args:
+            models_dir: Путь к директории с моделями.
+            
+        Returns:
+            Список путей к найденным моделям.
+        """
+        models_path = Path(models_dir)
+        found_models: List[str] = []
+        
+        if not models_path.exists():
+            logger.warning(f"Models directory not found: {models_dir}")
+            return found_models
+        
+        try:
+            for item in models_path.iterdir():
+                if item.is_dir() and item.name.startswith('vosk-model-'):
+                    # Проверяем наличие ключевых файлов/папок модели
+                    if self._is_valid_vosk_model(item):
+                        model_path = f"./{models_dir}/{item.name}" if not models_dir.startswith('./') else f"{models_dir}/{item.name}"
+                        # Нормализуем путь
+                        model_path = str(Path(model_path)).replace('\\', '/')
+                        if not model_path.startswith('./'):
+                            model_path = './' + model_path
+                        found_models.append(model_path)
+                        logger.debug(f"Found Vosk model: {item.name}")
+            
+            found_models.sort()
+            logger.info(f"Found {len(found_models)} Vosk models in {models_dir}")
+            
+        except Exception as e:
+            logger.error(f"Error scanning models directory: {e}", exc_info=True)
+        
+        return found_models
+    
+    def _is_valid_vosk_model(self, model_path: Path) -> bool:
+        """Проверить, является ли директория валидной моделью Vosk.
+        
+        Args:
+            model_path: Путь к директории модели.
+            
+        Returns:
+            True если директория содержит валидную модель Vosk.
+        """
+        # Проверяем наличие ключевых компонентов модели Vosk
+        required_items = ['conf', 'am', 'graph']
+        
+        for item in required_items:
+            if not (model_path / item).exists():
+                return False
+        
+        return True
     
     def get_all_config(self) -> Dict[str, Any]:
         """Получить всю конфигурацию.

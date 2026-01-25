@@ -23,21 +23,36 @@ from src.application.use_cases.start_listening_use_case import StartListeningUse
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.presentation.gui.main_window import MainWindow
+from src.presentation.gui.splash_screen import SplashScreen
 
 
-def create_dependencies(config_path: str = "config/app_config.yaml"):
+def create_dependencies(
+    base_config_path: str = "config/app_config.yaml",
+    override_config_path: str = "config/app_config.override.yaml",
+    status_callback=None
+):
     """Создать все зависимости приложения.
     
     Args:
-        config_path: Путь к файлу конфигурации.
+        base_config_path: Путь к базовому файлу конфигурации (настройки по умолчанию).
+        override_config_path: Путь к файлу переопределений (пользовательские настройки).
+        status_callback: Callback для обновления статуса загрузки.
     
     Returns:
         Кортеж с созданными зависимостями.
     """
-    logger.info("Initializing dependencies...")
+    def update_status(text):
+        if status_callback:
+            status_callback(text)
     
-    # Загрузка конфигурации
-    config_loader = ConfigLoader(config_path)
+    logger.info("Initializing dependencies...")
+    update_status("Загрузка конфигурации...")
+    
+    # Загрузка конфигурации с поддержкой переопределений
+    config_loader = ConfigLoader(
+        base_config_path=base_config_path,
+        override_config_path=override_config_path
+    )
     config_repository = ConfigRepositoryImpl(config_loader)
     config = config_repository.get_all_config()
     
@@ -47,6 +62,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     channels = audio_config.get('channels', 1)
     chunk_size = audio_config.get('chunk_size', 4096)
     device_index = config_repository.get_audio_device()
+    
+    update_status("Инициализация аудио...")
     
     # Создание аудио захвата
     audio_capture = MicrophoneCapture(
@@ -63,6 +80,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     partial_words = stt_config.get('partial_words', False)
     max_queue_size = stt_config.get('max_queue_size', 100)
     
+    update_status(f"Загрузка модели Vosk...")
+    
     from src.infrastructure.stt.vosk_stt_engine import VoskSTTEngine
     stt_engine = VoskSTTEngine(
         model_path=model_path,
@@ -73,6 +92,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     )
     logger.info(f"Using Vosk STT engine with model: {model_path}")
     logger.info(f"STT parameters: processing_delay={processing_delay}s, partial_words={partial_words}, max_queue_size={max_queue_size}")
+    
+    update_status("Инициализация VAD...")
     
     # Создание VAD (Voice Activity Detection) - ОБЯЗАТЕЛЬНЫЙ компонент
     vad_config = config.get('vad', {})
@@ -94,6 +115,8 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
     except Exception as e:
         logger.critical(f"VAD initialization failed: {e}")
         raise RuntimeError(f"VAD initialization failed: {e}")
+    
+    update_status("Создание компонентов...")
     
     # Создание use cases
     # Временный callback для StartListeningUseCase (будет заменен в контроллере)
@@ -137,11 +160,17 @@ def create_dependencies(config_path: str = "config/app_config.yaml"):
 
 def main():
     """Главная функция приложения."""
-    try:
-        logger.info("Starting Mech-Comm application...")
+    logger.info("Starting Mech-Comm application...")
+    
+    # Создание splash-экрана
+    splash = SplashScreen()
+    
+    def on_load_complete(result):
+        """Callback после успешной загрузки."""
+        controller, config = result
         
-        # Создание зависимостей
-        controller, config = create_dependencies()
+        # Закрываем splash-экран
+        splash.destroy()
         
         # Создание главного окна
         gui_config = config.get('gui', {})
@@ -153,14 +182,59 @@ def main():
         # Запуск приложения
         logger.info("Application started successfully")
         app.mainloop()
+    
+    def on_load_error(error_message):
+        """Callback при ошибке загрузки."""
+        logger.critical(f"Critical error during initialization: {error_message}")
+        splash.destroy()
         
+        # Показываем окно с ошибкой
+        import customtkinter as ctk
+        error_window = ctk.CTk()
+        error_window.title("Ошибка запуска")
+        error_window.geometry("500x200")
+        
+        ctk.CTkLabel(
+            error_window,
+            text="Ошибка инициализации",
+            font=ctk.CTkFont(size=18, weight="bold")
+        ).pack(pady=20)
+        
+        ctk.CTkLabel(
+            error_window,
+            text=error_message,
+            wraplength=450
+        ).pack(pady=10, padx=20)
+        
+        ctk.CTkButton(
+            error_window,
+            text="Закрыть",
+            command=lambda: sys.exit(1)
+        ).pack(pady=20)
+        
+        error_window.mainloop()
+    
+    def load_function():
+        """Функция загрузки зависимостей."""
+        return create_dependencies(
+            status_callback=lambda text: splash.after(0, lambda: splash.set_status(text))
+        )
+    
+    # Запускаем загрузку в фоновом потоке
+    splash.start_loading(
+        load_function=load_function,
+        on_complete=on_load_complete,
+        on_error=on_load_error
+    )
+    
+    # Запускаем главный цикл splash-экрана
+    try:
+        splash.mainloop()
     except KeyboardInterrupt:
         logger.info("Application interrupted by user")
     except Exception as e:
         logger.critical(f"Critical error: {e}", exc_info=True)
         sys.exit(1)
-    finally:
-        logger.info("Application stopped")
 
 
 if __name__ == "__main__":
