@@ -147,7 +147,10 @@ def create_dependencies(
     command_analyzer = None
     
     analyzer_config = config.get('command_analyzer', {})
-    commands_config_path = analyzer_config.get('commands_config_path', 'config/commands.json')
+    # Получаем имя файла пресета из конфига
+    commands_preset_name = analyzer_config.get('commands_default_preset', 'mw5mercs.default.json')
+    # Формируем полный путь к пресету (директория захардкожена)
+    commands_preset_path = f"./presets/{commands_preset_name}"
     similarity_threshold = analyzer_config.get('similarity_threshold', 0.7)
     embedding_model = analyzer_config.get('embedding_model', 'paraphrase-multilingual-MiniLM-L12-v2')
     
@@ -156,8 +159,8 @@ def create_dependencies(
         from src.infrastructure.command.semantic_command_analyzer import SemanticCommandAnalyzer
         from src.infrastructure.embeddings.embedding_service import EmbeddingService
         
-        # Загружаем схемы команд
-        schema_repository = CommandSchemaRepository(config_path=commands_config_path)
+        # Загружаем схемы команд из пресета
+        schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         schemas = schema_repository.get_schemas()
         
         if schemas:

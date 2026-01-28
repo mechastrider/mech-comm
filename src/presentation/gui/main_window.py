@@ -126,6 +126,8 @@ class MainWindow(ctk.CTk):
             current_device = self._controller.get_current_device_index()
             available_models = self._controller.get_available_models()
             current_model_path = self._controller.get_current_model_path()
+            available_presets = self._controller.get_available_presets()
+            current_preset_name = self._controller.get_current_preset_name()
             
             dialog = SettingsDialog(
                 self,
@@ -133,6 +135,8 @@ class MainWindow(ctk.CTk):
                 current_device_index=current_device,
                 available_models=available_models,
                 current_model_path=current_model_path,
+                available_presets=available_presets,
+                current_preset_path=current_preset_name,
                 on_save=self._on_settings_saved
             )
             dialog.focus()
@@ -152,7 +156,14 @@ class MainWindow(ctk.CTk):
             if settings.model_path:
                 self._controller.save_stt_model_path(settings.model_path)
             
-            logger.info(f"Settings saved: device_index={settings.device_index}, model_path={settings.model_path}")
+            if settings.commands_preset_path:
+                self._controller.save_commands_preset_name(settings.commands_preset_path)
+            
+            logger.info(
+                f"Settings saved: device_index={settings.device_index}, "
+                f"model_path={settings.model_path}, "
+                f"preset_path={settings.commands_preset_path}"
+            )
         except Exception as e:
             logger.error(f"Error saving settings: {e}", exc_info=True)
             self._show_error("Ошибка сохранения настроек", str(e))

@@ -1,6 +1,6 @@
 """Settings dialog."""
 import customtkinter as ctk
-from typing import Optional, Callable, List
+from typing import Optional, Callable, List, Tuple
 from dataclasses import dataclass
 from src.application.interfaces.audio_capture import AudioDevice
 
@@ -10,6 +10,7 @@ class SettingsData:
     """Данные настроек для сохранения."""
     device_index: Optional[int]
     model_path: Optional[str]
+    commands_preset_path: Optional[str] = None
 
 
 class SettingsDialog(ctk.CTkToplevel):
@@ -22,6 +23,8 @@ class SettingsDialog(ctk.CTkToplevel):
         current_device_index: Optional[int],
         available_models: List[str],
         current_model_path: str,
+            available_presets: List[Tuple[str, str]],
+            current_preset_path: str,  # Имя файла пресета (например, "mw5mercs.default.json")
         on_save: Callable[[SettingsData], None],
         **kwargs
     ):
@@ -33,6 +36,8 @@ class SettingsDialog(ctk.CTkToplevel):
             current_device_index: Текущий индекс выбранного устройства.
             available_models: Список доступных моделей Vosk.
             current_model_path: Текущий путь к модели.
+            available_presets: Список кортежей (preset_path, preset_title) для доступных пресетов.
+            current_preset_path: Текущий путь к активному пресету команд.
             on_save: Callback для сохранения настроек.
             **kwargs: Дополнительные параметры для CTkToplevel.
         """
@@ -42,9 +47,11 @@ class SettingsDialog(ctk.CTkToplevel):
         self._selected_device_index: Optional[int] = current_device_index
         self._selected_model_path: str = current_model_path
         self._available_models = available_models
+        self._available_presets = available_presets
+        self._selected_preset_path: str = current_preset_path
         
         self.title("Настройки")
-        self.geometry("550x450")
+        self.geometry("600x650")
         self.resizable(False, False)
         
         # Делаем окно модальным
@@ -52,7 +59,7 @@ class SettingsDialog(ctk.CTkToplevel):
         self.grab_set()
         
         # Основной контейнер с прокруткой
-        main_frame = ctk.CTkFrame(self)
+        main_frame = ctk.CTkScrollableFrame(self)
         main_frame.pack(fill="both", expand=True, padx=20, pady=20)
         
         # Заголовок
@@ -152,9 +159,45 @@ class SettingsDialog(ctk.CTkToplevel):
         )
         restart_note.pack(anchor="w", padx=20, pady=(2, 10))
         
+        # === Секция команд ===
+        commands_section_label = ctk.CTkLabel(
+            main_frame,
+            text="Команды",
+            font=ctk.CTkFont(size=14, weight="bold")
+        )
+        commands_section_label.pack(anchor="w", padx=20, pady=(20, 5))
+        
+        # Выбор пресета команд
+        preset_label = ctk.CTkLabel(
+            main_frame,
+            text="Профиль команд:",
+            font=ctk.CTkFont(size=12)
+        )
+        preset_label.pack(anchor="w", padx=20, pady=(5, 5))
+        
+        # Формируем список заголовков пресетов для отображения
+        preset_titles = [title for _, title in available_presets]
+        
+        # Находим текущий пресет в списке (сравниваем по имени файла)
+        current_preset_index = 0
+        for idx, (preset_name, _) in enumerate(available_presets):
+            if preset_name == current_preset_path:
+                current_preset_index = idx
+                break
+        
+        self._preset_combobox = ctk.CTkComboBox(
+            main_frame,
+            values=preset_titles,
+            command=self._on_preset_selected,
+            width=450
+        )
+        if preset_titles:
+            self._preset_combobox.set(preset_titles[current_preset_index])
+        self._preset_combobox.pack(padx=20, pady=5, fill="x")
+        
         # Кнопки (внизу окна, вне main_frame для гарантированной видимости)
         button_frame = ctk.CTkFrame(self, fg_color="transparent")
-        button_frame.pack(side="bottom", pady=15, fill="x")
+        button_frame.pack(side="bottom", pady=20, fill="x", padx=20)
         
         # Центрируем кнопки
         buttons_container = ctk.CTkFrame(button_frame, fg_color="transparent")
@@ -164,18 +207,20 @@ class SettingsDialog(ctk.CTkToplevel):
             buttons_container,
             text="Сохранить",
             command=self._on_save_clicked,
-            width=120
+            width=150,
+            height=35
         )
-        save_button.pack(side=ctk.LEFT, padx=10)
+        save_button.pack(side=ctk.LEFT, padx=15)
         
         cancel_button = ctk.CTkButton(
             buttons_container,
             text="Отмена",
             command=self._on_cancel_clicked,
-            width=120,
+            width=150,
+            height=35,
             fg_color="gray"
         )
-        cancel_button.pack(side=ctk.LEFT, padx=10)
+        cancel_button.pack(side=ctk.LEFT, padx=15)
     
     def _on_device_selected(self, choice: str) -> None:
         """Обработчик выбора устройства.
@@ -195,11 +240,24 @@ class SettingsDialog(ctk.CTkToplevel):
         """
         self._selected_model_path = choice
     
+    def _on_preset_selected(self, choice: str) -> None:
+        """Обработчик выбора пресета команд.
+        
+        Args:
+            choice: Выбранный заголовок пресета.
+        """
+        # Находим имя файла пресета по заголовку
+        for preset_name, preset_title in self._available_presets:
+            if preset_title == choice:
+                self._selected_preset_path = preset_name
+                break
+    
     def _on_save_clicked(self) -> None:
         """Обработчик нажатия кнопки Сохранить."""
         settings = SettingsData(
             device_index=self._selected_device_index,
-            model_path=self._selected_model_path
+            model_path=self._selected_model_path,
+            commands_preset_path=self._selected_preset_path
         )
         self._on_save(settings)
         self.destroy()

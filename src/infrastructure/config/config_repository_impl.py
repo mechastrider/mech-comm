@@ -1,9 +1,11 @@
 """Config repository implementation."""
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
+import json
+import logging
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.config.config_loader import ConfigLoader
-import logging
+from src.infrastructure.command.command_schema_repository import load_preset_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -150,3 +152,74 @@ class ConfigRepositoryImpl:
         self._config = config.copy()
         self._config_loader.save(self._config)
         logger.info("Config saved")
+    
+    def get_commands_default_preset(self) -> str:
+        """Получить имя файла активного пресета команд.
+        
+        Returns:
+            Имя файла пресета команд (например, "mw5mercs.default.json").
+        """
+        analyzer_config = self._config.get('command_analyzer', {})
+        preset_name = analyzer_config.get('commands_default_preset', 'mw5mercs.default.json')
+        return preset_name
+    
+    def save_commands_default_preset(self, preset_name: str) -> None:
+        """Сохранить имя файла активного пресета команд.
+        
+        Args:
+            preset_name: Имя файла пресета команд (например, "mw5mercs.default.json").
+        """
+        if 'command_analyzer' not in self._config:
+            self._config['command_analyzer'] = {}
+        
+        self._config['command_analyzer']['commands_default_preset'] = preset_name
+        
+        # Сохраняем только переопределение
+        self._config_loader.save_override({
+            'command_analyzer': {
+                'commands_default_preset': preset_name
+            }
+        })
+        logger.info(f"Saved commands default preset: {preset_name}")
+    
+    def scan_command_presets(self) -> List[Tuple[str, str]]:
+        """Сканировать директорию на наличие пресетов команд.
+        
+        Загружает метаданные каждого пресета (title) для отображения в UI.
+        Директория presets захардкожена.
+            
+        Returns:
+            Список кортежей (preset_name, preset_title) для доступных пресетов,
+            где preset_name - имя файла (например, "mw5mercs.default.json").
+        """
+        PRESETS_DIR = "./presets"
+        presets_path = Path(PRESETS_DIR)
+        found_presets: List[Tuple[str, str]] = []
+        
+        if not presets_path.exists():
+            logger.warning(f"Presets directory not found: {PRESETS_DIR}")
+            return found_presets
+        
+        try:
+            for preset_file in presets_path.glob("*.json"):
+                try:
+                    # Загружаем метаданные пресета
+                    _, preset_title = load_preset_metadata(str(preset_file))
+                    
+                    # Используем только имя файла
+                    preset_name = preset_file.name
+                    
+                    found_presets.append((preset_name, preset_title))
+                    logger.debug(f"Found preset: {preset_title} ({preset_name})")
+                except (FileNotFoundError, json.JSONDecodeError) as e:
+                    logger.warning(f"Skipping invalid preset file {preset_file}: {e}")
+                    continue
+            
+            # Сортируем по title для удобства отображения
+            found_presets.sort(key=lambda x: x[1])
+            logger.info(f"Found {len(found_presets)} command presets in {PRESETS_DIR}")
+            
+        except Exception as e:
+            logger.error(f"Error scanning presets directory: {e}", exc_info=True)
+        
+        return found_presets

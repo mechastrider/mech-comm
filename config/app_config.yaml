@@ -17,7 +17,7 @@ vad:
 command_analyzer:
   similarity_threshold: 0.8  # Порог семантической близости (0.0-1.0)
   embedding_model: paraphrase-multilingual-MiniLM-L12-v2  # Модель для эмбеддингов
-  commands_config_path: config/commands.json  # Путь к файлу команд
+  commands_default_preset: mw5mercs.default.json  # Имя файла пресета команд по умолчанию
 gui:
   theme: dark
   window_size:

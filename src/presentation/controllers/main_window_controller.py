@@ -1,5 +1,5 @@
 """Main window controller."""
-from typing import Optional, Callable, List
+from typing import Optional, Callable, List, Tuple
 from src.application.use_cases.start_listening_use_case import StartListeningUseCase
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.application.interfaces.audio_capture import AudioCapture
@@ -263,6 +263,42 @@ class MainWindowController:
         if isinstance(self._config_repository, ConfigRepositoryImpl):
             self._config_repository.save_stt_model_path(model_path)
             logger.info(f"Saved STT model path: {model_path}")
+    
+    def get_available_presets(self) -> List[Tuple[str, str]]:
+        """Получить список доступных пресетов команд.
+        
+        Returns:
+            Список кортежей (preset_path, preset_title).
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            return self._config_repository.scan_command_presets()
+        return []
+    
+    def get_current_preset_name(self) -> str:
+        """Получить текущее имя файла активного пресета команд.
+        
+        Returns:
+            Имя файла пресета (например, "mw5mercs.default.json").
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            return self._config_repository.get_commands_default_preset()
+        return "mw5mercs.default.json"
+    
+    def save_commands_preset_name(self, preset_name: str) -> None:
+        """Сохранить имя файла активного пресета команд.
+        
+        Args:
+            preset_name: Имя файла пресета команд (например, "mw5mercs.default.json").
+        """
+        if isinstance(self._config_repository, ConfigRepositoryImpl):
+            self._config_repository.save_commands_default_preset(preset_name)
+            logger.info(f"Saved commands preset name: {preset_name}")
+            
+            # Перезагружаем анализатор команд, если он есть
+            # Для этого нужно пересоздать CommandSchemaRepository и SemanticCommandAnalyzer
+            # Но у нас нет доступа к embedding_service здесь
+            # Поэтому просто логируем, что требуется перезапуск приложения
+            logger.warning("Command preset changed. Please restart the application for changes to take effect.")
     
     def _on_recognition(self, result: RecognitionResult) -> None:
         """Обработчик результатов распознавания.

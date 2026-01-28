@@ -2,7 +2,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 from src.domain.entities.command import (
     CommandSchema,
@@ -19,22 +19,61 @@ class CommandSchemaValidationError(Exception):
     pass
 
 
+def load_preset_metadata(preset_path: str) -> Tuple[str, str]:
+    """Загрузить метаданные пресета (путь и заголовок).
+    
+    Args:
+        preset_path: Относительный путь к файлу пресета (например, "presets/mw5mercs.default.json").
+    
+    Returns:
+        Кортеж (preset_path, preset_title), где preset_title извлекается из поля "title" JSON,
+        или имя файла без расширения как fallback.
+    
+    Raises:
+        FileNotFoundError: Если файл пресета не найден.
+        json.JSONDecodeError: Если файл содержит некорректный JSON.
+    """
+    preset_file = Path(preset_path)
+    
+    if not preset_file.exists():
+        logger.error(f"Preset file not found: {preset_path}")
+        raise FileNotFoundError(f"Preset file not found: {preset_path}")
+    
+    try:
+        with open(preset_file, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        # Извлекаем title, если есть, иначе используем имя файла без расширения
+        preset_title = data.get('title')
+        if not preset_title or not isinstance(preset_title, str):
+            # Fallback: имя файла без расширения
+            preset_title = preset_file.stem
+        
+        # Возвращаем путь как есть (может быть абсолютным или относительным)
+        # Нормализация пути будет выполнена в месте использования
+        return (str(preset_file), preset_title)
+    
+    except json.JSONDecodeError as e:
+        logger.error(f"Invalid JSON in preset file {preset_path}: {e}")
+        raise
+
+
 class CommandSchemaRepository:
     """Репозиторий для загрузки и управления схемами команд.
     
     Загружает команды из JSON-файла и преобразует их в доменные сущности.
     """
     
-    def __init__(self, config_path: str = "config/commands.json"):
+    def __init__(self, config_path: str = "presets/mw5mercs.default.json"):
         """Инициализация репозитория.
         
         Args:
-            config_path: Путь к JSON-файлу с командами.
+            config_path: Путь к JSON-файлу пресета с командами.
         """
         self._config_path = Path(config_path)
         self._schemas: Optional[List[CommandSchema]] = None
         
-        logger.info(f"CommandSchemaRepository initialized with config: {config_path}")
+        logger.info(f"CommandSchemaRepository initialized with preset: {config_path}")
     
     def get_schemas(self) -> List[CommandSchema]:
         """Получить список схем команд.
@@ -83,8 +122,11 @@ class CommandSchemaRepository:
     def _parse_schemas(self, data: Dict[str, Any]) -> List[CommandSchema]:
         """Парсить данные JSON в список схем.
         
+        Поддерживает формат пресета с полем "title" на верхнем уровне.
+        Поле "title" игнорируется при парсинге (используется только для UI).
+        
         Args:
-            data: Данные из JSON-файла.
+            data: Данные из JSON-файла пресета.
         
         Returns:
             Список схем команд.
@@ -92,8 +134,9 @@ class CommandSchemaRepository:
         Raises:
             CommandSchemaValidationError: При ошибке валидации.
         """
+        # Игнорируем поле "title" если оно есть (используется только для метаданных)
         if "commands" not in data:
-            raise CommandSchemaValidationError("Missing 'commands' key in config")
+            raise CommandSchemaValidationError("Missing 'commands' key in preset")
         
         commands_data = data["commands"]
         if not isinstance(commands_data, list):

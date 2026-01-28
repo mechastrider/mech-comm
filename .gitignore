@@ -73,3 +73,7 @@ app.log
 
 # User config overrides
 config/app_config.override.yaml
+
+# User presets (system presets *.default.json are tracked)
+presets/*.json
+!presets/*.default.json

@@ -462,3 +462,65 @@ class TestCommandSchemaRepository:
         keywords = repository.get_all_keywords()
         
         assert set(keywords) == {"слово1", "слово2", "слово3", "слово4"}
+    
+    def test_load_preset_with_title(self, tmp_path):
+        """Тест загрузки пресета с полем title."""
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+        
+        json_content = '''
+        {
+            "title": "Test Preset",
+            "commands": [
+                {
+                    "name": "test_cmd",
+                    "keyword_variations": [["тест"]],
+                    "action": {"type": "key_press", "key": "t"}
+                }
+            ]
+        }
+        '''
+        
+        preset_file = tmp_path / "test_preset.json"
+        preset_file.write_text(json_content, encoding='utf-8')
+        
+        repository = CommandSchemaRepository(config_path=str(preset_file))
+        schemas = repository.get_schemas()
+        
+        assert len(schemas) == 1
+        assert schemas[0].name == "test_cmd"
+    
+    def test_load_preset_metadata(self, tmp_path):
+        """Тест загрузки метаданных пресета."""
+        from src.infrastructure.command.command_schema_repository import load_preset_metadata
+        
+        json_content = '''
+        {
+            "title": "Custom Preset Title",
+            "commands": []
+        }
+        '''
+        
+        preset_file = tmp_path / "custom_preset.json"
+        preset_file.write_text(json_content, encoding='utf-8')
+        
+        preset_path, preset_title = load_preset_metadata(str(preset_file))
+        
+        assert preset_title == "Custom Preset Title"
+        assert str(preset_file) in preset_path or preset_file.name in preset_path
+    
+    def test_load_preset_metadata_fallback(self, tmp_path):
+        """Тест fallback на имя файла при отсутствии title."""
+        from src.infrastructure.command.command_schema_repository import load_preset_metadata
+        
+        json_content = '''
+        {
+            "commands": []
+        }
+        '''
+        
+        preset_file = tmp_path / "no_title_preset.json"
+        preset_file.write_text(json_content, encoding='utf-8')
+        
+        preset_path, preset_title = load_preset_metadata(str(preset_file))
+        
+        assert preset_title == "no_title_preset"
