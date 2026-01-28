@@ -6,3 +6,4 @@ from src.application.interfaces.voice_activity_detector import (
     VADResult,
     SpeechState
 )
+from src.application.interfaces.keyboard_simulator import KeyboardSimulator

@@ -2,6 +2,7 @@
 from typing import Optional, Callable, List, Tuple
 from src.application.use_cases.start_listening_use_case import StartListeningUseCase
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
+from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
 from src.application.interfaces.audio_capture import AudioCapture
 from src.application.interfaces.stt_engine import STTEngine
 from src.application.interfaces.command_analyzer import CommandAnalyzer
@@ -31,7 +32,8 @@ class MainWindowController:
         config_repository: ConfigRepository,
         vad: VoiceActivityDetector,
         command_analyzer: Optional[CommandAnalyzer] = None,
-        metrics_collector: Optional[MetricsCollector] = None
+        metrics_collector: Optional[MetricsCollector] = None,
+        execute_command_use_case: Optional[ExecuteCommandUseCase] = None
     ):
         """Инициализация контроллера.
         
@@ -44,6 +46,7 @@ class MainWindowController:
             vad: Детектор голосовой активности (обязателен).
             command_analyzer: Анализатор команд (опционально).
             metrics_collector: Сборщик метрик (опционально).
+            execute_command_use_case: Use case для выполнения команд (опционально).
         """
         self._start_listening_use_case = start_listening_use_case
         self._stop_listening_use_case = stop_listening_use_case
@@ -53,6 +56,7 @@ class MainWindowController:
         self._vad = vad
         self._command_analyzer = command_analyzer
         self._metrics_collector = metrics_collector
+        self._execute_command_use_case = execute_command_use_case
         
         self._is_listening = False
         self._recognition_callback: Optional[callable] = None
@@ -342,6 +346,17 @@ class MainWindowController:
                             f"Command recognized: {cmd.schema.name} "
                             f"(matched: {cmd.matched_words}, confidence: {cmd.confidence:.3f})"
                         )
+                    
+                    # Выполняем команды через use case
+                    if self._execute_command_use_case:
+                        for cmd in recognized_commands:
+                            try:
+                                self._execute_command_use_case.execute(cmd)
+                            except Exception as e:
+                                logger.error(
+                                    f"Error executing command '{cmd.schema.name}': {e}",
+                                    exc_info=True
+                                )
                     
                     # Передаём команды в GUI
                     if self._command_callback:

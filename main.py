@@ -192,6 +192,22 @@ def create_dependencies(
         logger.warning(f"Failed to initialize command analyzer: {e}", exc_info=True)
         logger.warning("Command analyzer disabled due to initialization error")
     
+    # Создание симулятора клавиатуры и use case для выполнения команд
+    update_status("Инициализация симулятора клавиатуры...")
+    execute_command_use_case = None
+    
+    try:
+        from src.infrastructure.keyboard import PynputKeyboardSimulator
+        from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
+        
+        keyboard_simulator = PynputKeyboardSimulator()
+        execute_command_use_case = ExecuteCommandUseCase(keyboard_simulator=keyboard_simulator)
+        
+        logger.info("Keyboard simulator and execute command use case initialized")
+    except Exception as e:
+        logger.warning(f"Failed to initialize keyboard simulator: {e}", exc_info=True)
+        logger.warning("Command execution will be disabled")
+    
     # Создание контроллера
     controller = MainWindowController(
         start_listening_use_case=start_listening_use_case,
@@ -201,7 +217,8 @@ def create_dependencies(
         config_repository=config_repository,
         vad=vad,
         command_analyzer=command_analyzer,
-        metrics_collector=metrics_collector
+        metrics_collector=metrics_collector,
+        execute_command_use_case=execute_command_use_case
     )
     
     logger.info("Dependencies initialized successfully")
