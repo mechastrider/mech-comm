@@ -15,7 +15,7 @@ vad:
   speech_pad_ms: 30  # Padding вокруг сегментов речи
   pre_buffer_duration_ms: 300  # Pre-buffer для захвата начала речи (мс)
 command_analyzer:
-  similarity_threshold: 0.8  # Порог семантической близости (0.0-1.0)
+  similarity_threshold: 0.9  # Порог семантической близости (0.0-1.0)
   embedding_model: paraphrase-multilingual-MiniLM-L12-v2  # Модель для эмбеддингов
   commands_default_preset: mw5mercs.default.json  # Имя файла пресета команд по умолчанию
 gui:
@@ -24,3 +24,10 @@ gui:
   - 900
   - 700
   recognition_log_max_entries: 100
+  command_popup:
+    enabled: true
+    display_ms: 2000
+    fade_ms: 250
+    alpha: 0.7
+    offset_x: 20
+    offset_y: 20

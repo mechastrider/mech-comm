@@ -91,6 +91,8 @@ mech-comm/
 - Создавайте кастомные исключения в domain слое
 - Логируйте ошибки с контекстом
 - Не подавляйте исключения без логирования
+- Настраивайте глобальный `sys.excepthook` для логирования необработанных исключений
+- Для Tkinter/CustomTkinter переопределяйте `report_callback_exception` в главном окне / splash-экране для перехвата и логирования ошибок callback'ов
 
 ## GUI Best Practices (CustomTkinter/PySide6)
 

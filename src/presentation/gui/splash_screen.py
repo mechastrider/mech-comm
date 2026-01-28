@@ -2,6 +2,10 @@
 import customtkinter as ctk
 from typing import Optional, Callable
 import threading
+import logging
+import traceback
+
+logger = logging.getLogger(__name__)
 
 
 class SplashScreen(ctk.CTk):
@@ -80,6 +84,17 @@ class SplashScreen(ctk.CTk):
         
         # Запуск анимации
         self._animate_dots()
+    
+    def report_callback_exception(self, exc_type, exc_value, exc_tb) -> None:  # type: ignore[override]
+        """Глобальный перехватчик ошибок Tkinter callback'ов для splash-экрана."""
+        try:
+            logger.error(
+                "Tkinter callback exception (splash)",
+                exc_info=(exc_type, exc_value, exc_tb),
+            )
+        except Exception:
+            # Не даём обработчику ошибок самоуничтожиться
+            pass
     
     def _animate_dots(self) -> None:
         """Анимация точек загрузки."""

@@ -1,11 +1,13 @@
 """Main window."""
 import customtkinter as ctk
+import traceback
 from typing import Optional, List
 from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
 from src.presentation.gui.components.recognition_metrics_display import RecognitionMetricsDisplay
 from src.presentation.gui.components.vad_indicator import VADIndicator
+from src.presentation.gui.components.command_popup import CommandPopup, CommandPopupConfig
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
@@ -42,6 +44,20 @@ class MainWindow(ctk.CTk):
         # Настройка темы
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
+
+        # Попап распознанной команды (поверх всех окон)
+        popup_cfg = self._controller.get_command_popup_config()
+        self._command_popup = CommandPopup(
+            parent=self,
+            config=CommandPopupConfig(
+                enabled=bool(popup_cfg.get("enabled", True)),
+                display_ms=int(popup_cfg.get("display_ms", 2000)),
+                fade_ms=int(popup_cfg.get("fade_ms", 250)),
+                alpha=float(popup_cfg.get("alpha", 0.9)),
+                offset_x=int(popup_cfg.get("offset_x", 20)),
+                offset_y=int(popup_cfg.get("offset_y", 20)),
+            ),
+        )
         
         # Основной контейнер
         main_frame = ctk.CTkFrame(self)
@@ -107,6 +123,23 @@ class MainWindow(ctk.CTk):
         
         # Обновляем UI при старте
         self._update_ui()
+    
+    def report_callback_exception(self, exc_type, exc_value, exc_tb) -> None:  # type: ignore[override]
+        """Глобальный перехватчик ошибок Tkinter callback'ов для главного окна.
+        
+        Tkinter по умолчанию печатает трассировку в stderr и продолжает работу.
+        Здесь мы логируем ошибку и показываем пользовательский диалог.
+        """
+        try:
+            logger.error(
+                "Tkinter callback exception",
+                exc_info=(exc_type, exc_value, exc_tb),
+            )
+            message = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+            self._show_error("Ошибка в обработчике интерфейса", message)
+        except Exception:
+            # Не даём обработчику ошибок самоуничтожиться
+            pass
     
     def _on_toggle_clicked(self) -> None:
         """Обработчик нажатия кнопки переключения микрофона."""
@@ -212,6 +245,11 @@ class MainWindow(ctk.CTk):
         """
         # Обновляем UI в главном потоке - добавляем команды зеленым цветом
         self.after(0, lambda: self._recognition_log.add_commands(commands))
+
+        # Попап с последней распознанной командой
+        if commands:
+            last_cmd = commands[-1]
+            self.after(0, lambda: self._command_popup.show_command(last_cmd.schema.name))
     
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""

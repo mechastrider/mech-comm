@@ -277,6 +277,19 @@ class MainWindowController:
         if isinstance(self._config_repository, ConfigRepositoryImpl):
             return self._config_repository.scan_command_presets()
         return []
+
+    def get_command_popup_config(self) -> dict:
+        """Получить конфиг попапа распознанной команды (GUI overlay).
+
+        Returns:
+            Словарь настроек из секции gui.command_popup.
+        """
+        try:
+            cfg = self._config_repository.get_all_config()
+            return cfg.get("gui", {}).get("command_popup", {}) or {}
+        except Exception as e:
+            logger.warning(f"Failed to read command_popup config: {e}", exc_info=True)
+            return {}
     
     def get_current_preset_name(self) -> str:
         """Получить текущее имя файла активного пресета команд.

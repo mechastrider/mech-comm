@@ -6,14 +6,32 @@ from pathlib import Path
 # Настройка логирования
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler('app.log', encoding='utf-8')
-    ]
+        logging.FileHandler("app.log", encoding="utf-8"),
+    ],
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _global_excepthook(exc_type, exc_value, exc_tb) -> None:
+    """Глобальный перехватчик необработанных исключений.
+
+    Логирует все исключения, которые не были пойманы вручную.
+    """
+    try:
+        logger.critical("Unhandled exception", exc_info=(exc_type, exc_value, exc_tb))
+    except Exception:
+        # В крайнем случае печатаем в stderr, чтобы ошибка не потерялась
+        import traceback as _tb
+
+        _tb.print_exception(exc_type, exc_value, exc_tb, file=sys.stderr)
+
+
+# Устанавливаем глобальный перехватчик сразу после настройки логирования
+sys.excepthook = _global_excepthook
 
 # Импорты после настройки логирования
 from src.infrastructure.config.config_loader import ConfigLoader
