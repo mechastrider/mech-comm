@@ -100,6 +100,7 @@ class TestSemanticCommandAnalyzerIntegration:
         (["атака"], ["fire"]),
         (["перезарядка"], ["reload"]),
         (["ускорение"], ["boost"]),
+        (["краше"], []),
         (["прыжок"], ["jump"]),
         
         # Несколько команд
