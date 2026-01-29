@@ -160,6 +160,8 @@ class CommandSchemaRepository:
     def _parse_command(self, data: Dict[str, Any]) -> CommandSchema:
         """Парсить одну команду из данных.
         
+        Ожидает формат с phrase_variations.
+        
         Args:
             data: Данные команды.
         
@@ -174,23 +176,34 @@ class CommandSchemaRepository:
         if not name or not isinstance(name, str):
             raise ValueError("Command name must be a non-empty string")
         
-        keyword_variations = data["keyword_variations"]
-        if not isinstance(keyword_variations, list) or not keyword_variations:
-            raise ValueError("keyword_variations must be a non-empty list")
+        raw_phrases = data["phrase_variations"]
+        if not isinstance(raw_phrases, list) or not raw_phrases:
+            raise ValueError("phrase_variations must be a non-empty list")
         
-        # Валидация вариаций
-        validated_variations: List[List[str]] = []
-        for variation in keyword_variations:
-            if not isinstance(variation, list) or not variation:
-                raise ValueError("Each keyword variation must be a non-empty list")
-            validated_variations.append([str(w).lower() for w in variation])
+        phrase_variations: List[str] = []
+        for phrase in raw_phrases:
+            if not isinstance(phrase, str) or not phrase.strip():
+                raise ValueError("Each phrase variation must be a non-empty string")
+            phrase_variations.append(phrase.lower().strip())
+        
+        negative_context: List[str] = []
+        if "negative_context" in data:
+            raw_negative = data["negative_context"]
+            if isinstance(raw_negative, list):
+                negative_context = [str(n).lower().strip() for n in raw_negative if n]
+        
+        priority = data.get("priority", 0)
+        if not isinstance(priority, int) or priority < 0:
+            raise ValueError("Priority must be a non-negative integer")
         
         action = self._parse_action(data["action"])
         
         return CommandSchema(
             name=name,
-            keyword_variations=validated_variations,
-            action=action
+            phrase_variations=phrase_variations,
+            action=action,
+            negative_context=negative_context,
+            priority=priority
         )
     
     def _parse_action(self, data: Dict[str, Any]) -> CommandAction:
@@ -221,19 +234,18 @@ class CommandSchemaRepository:
         else:
             raise ValueError(f"Unknown action type: {action_type}")
     
-    def get_all_keywords(self) -> List[str]:
-        """Получить все уникальные ключевые слова из всех команд.
+    def get_all_phrases(self) -> List[str]:
+        """Получить все уникальные фразовые вариации из всех команд.
         
         Полезно для предварительного вычисления эмбеддингов.
         
         Returns:
-            Список уникальных ключевых слов.
+            Список уникальных фраз.
         """
         schemas = self.get_schemas()
-        keywords: set = set()
+        phrases: set = set()
         
         for schema in schemas:
-            for variation in schema.keyword_variations:
-                keywords.update(variation)
+            phrases.update(schema.phrase_variations)
         
-        return list(keywords)
+        return list(phrases)

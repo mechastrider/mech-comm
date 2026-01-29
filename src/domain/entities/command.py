@@ -40,25 +40,29 @@ class CommandSchema:
     
     Attributes:
         name: Название команды для идентификации и логирования.
-        keyword_variations: Списки вариаций ключевых слов.
-            Каждый внутренний список - это набор слов, которые должны
-            присутствовать вместе для активации команды.
+        phrase_variations: Фразовые вариации команды (например, ["открыть огонь", "атаковать"]).
         action: Действие, которое выполняется при распознавании команды.
+        negative_context: Слова/фразы, при наличии которых команда не срабатывает.
+        priority: Приоритет команды при разрешении конфликтов (выше = важнее).
     """
     
     name: str
-    keyword_variations: List[List[str]]
+    phrase_variations: List[str]
     action: CommandAction
+    negative_context: List[str] = field(default_factory=list)
+    priority: int = 0
     
     def __post_init__(self) -> None:
         """Валидация после создания."""
         if not self.name:
             raise ValueError("Command name cannot be empty")
-        if not self.keyword_variations:
-            raise ValueError("Keyword variations cannot be empty")
-        for variation in self.keyword_variations:
-            if not variation:
-                raise ValueError("Each keyword variation must contain at least one word")
+        if not self.phrase_variations:
+            raise ValueError("phrase_variations must be provided")
+        for phrase in self.phrase_variations:
+            if not phrase or not str(phrase).strip():
+                raise ValueError("Each phrase variation must be a non-empty string")
+        if self.priority < 0:
+            raise ValueError("Priority must be non-negative")
 
 
 @dataclass

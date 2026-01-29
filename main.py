@@ -7,7 +7,7 @@ from pathlib import Path
 
 # Настройка логирования
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -190,12 +190,13 @@ def create_dependencies(
     commands_preset_name = analyzer_config.get('commands_default_preset', 'mw5mercs.default.json')
     # Формируем полный путь к пресету (директория захардкожена)
     commands_preset_path = f"./presets/{commands_preset_name}"
-    similarity_threshold = analyzer_config.get('similarity_threshold', 0.7)
+    similarity_threshold = analyzer_config.get('similarity_threshold', 0.75)
     embedding_model = analyzer_config.get('embedding_model', 'paraphrase-multilingual-MiniLM-L12-v2')
+    max_ngram_length = analyzer_config.get('max_ngram_length', 4)
     
     try:
         from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
-        from src.infrastructure.command.semantic_command_analyzer import SemanticCommandAnalyzer
+        from src.infrastructure.command.phrase_command_analyzer import PhraseCommandAnalyzer
         from src.infrastructure.embeddings.embedding_service import EmbeddingService
         
         # Загружаем схемы команд из пресета
@@ -211,16 +212,17 @@ def create_dependencies(
                 cache_embeddings=True
             )
             
-            # Создаём анализатор команд
-            command_analyzer = SemanticCommandAnalyzer(
+            # Создаём фразовый анализатор команд
+            command_analyzer = PhraseCommandAnalyzer(
                 embedding_service=embedding_service,
                 schemas=schemas,
-                threshold=similarity_threshold
+                threshold=similarity_threshold,
+                max_ngram_length=max_ngram_length
             )
             
             logger.info(
-                f"Command analyzer initialized: {len(schemas)} commands, "
-                f"threshold={similarity_threshold}, model={embedding_model}"
+                f"PhraseCommandAnalyzer initialized: {len(schemas)} commands, "
+                f"threshold={similarity_threshold}, max_ngram={max_ngram_length}, model={embedding_model}"
             )
         else:
             logger.warning("No command schemas found, command analyzer disabled")

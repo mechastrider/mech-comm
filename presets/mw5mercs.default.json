@@ -3,24 +3,65 @@
   "commands": [
     {
       "name": "fire",
-      "keyword_variations": [
-        ["огонь"],
-        ["стреляй"],
-        ["атака"],
-        ["пли"]
+      "phrase_variations": [
+        "огонь",
+        "открыть огонь",
+        "стреляй",
+        "атака",
+        "атаковать",
+        "пли",
+        "открой огонь"
       ],
+      "negative_context": ["прекратить", "отставить", "отмена", "стоп"],
+      "priority": 1,
       "action": {
         "type": "key_press",
         "key": "space"
       }
     },
     {
-      "name": "reload",
-      "keyword_variations": [
-        ["перезарядка"],
-        ["перезаряди"],
-        ["патроны"]
+      "name": "call_all",
+      "phrase_variations": [
+        "все ко мне",
+        "всему копью",
+        "команда ко мне",
+        "весь отряд",
+        "отряд ко мне",
+        "все сюда"
       ],
+      "negative_context": [],
+      "priority": 2,
+      "action": {
+        "type": "key_press",
+        "key": "f1"
+      }
+    },
+    {
+      "name": "attack_target",
+      "phrase_variations": [
+        "атаковать цель",
+        "атакуйте цель",
+        "атакуйте мою цель",
+        "бейте цель",
+        "огонь по цели"
+      ],
+      "negative_context": ["прекратить", "отставить"],
+      "priority": 3,
+      "action": {
+        "type": "key_press",
+        "key": "f2"
+      }
+    },
+    {
+      "name": "reload",
+      "phrase_variations": [
+        "перезарядка",
+        "перезаряди",
+        "патроны",
+        "перезарядить"
+      ],
+      "negative_context": [],
+      "priority": 0,
       "action": {
         "type": "key_press",
         "key": "r"
@@ -28,12 +69,16 @@
     },
     {
       "name": "boost",
-      "keyword_variations": [
-        ["ускорение"],
-        ["буст"],
-        ["турбо"],
-        ["форсаж"]
+      "phrase_variations": [
+        "ускорение",
+        "буст",
+        "турбо",
+        "форсаж",
+        "газу",
+        "быстрее"
       ],
+      "negative_context": ["стоп", "отмена"],
+      "priority": 0,
       "action": {
         "type": "key_hold",
         "key": "shift",
@@ -42,11 +87,14 @@
     },
     {
       "name": "jump",
-      "keyword_variations": [
-        ["прыжок"],
-        ["прыгай"],
-        ["вверх"]
+      "phrase_variations": [
+        "прыжок",
+        "прыгай",
+        "вверх",
+        "прыгнуть"
       ],
+      "negative_context": [],
+      "priority": 0,
       "action": {
         "type": "key_press",
         "key": "space"
@@ -54,11 +102,14 @@
     },
     {
       "name": "crouch",
-      "keyword_variations": [
-        ["присесть"],
-        ["вниз"],
-        ["укрытие"]
+      "phrase_variations": [
+        "присесть",
+        "вниз",
+        "укрытие",
+        "пригнись"
       ],
+      "negative_context": [],
+      "priority": 0,
       "action": {
         "type": "key_hold",
         "key": "ctrl",
@@ -67,15 +118,34 @@
     },
     {
       "name": "use",
-      "keyword_variations": [
-        ["использовать"],
-        ["взять"],
-        ["подобрать"],
-        ["активировать"]
+      "phrase_variations": [
+        "использовать",
+        "взять",
+        "подобрать",
+        "активировать",
+        "включить"
       ],
+      "negative_context": [],
+      "priority": 0,
       "action": {
         "type": "key_press",
         "key": "e"
+      }
+    },
+    {
+      "name": "stop",
+      "phrase_variations": [
+        "стоп",
+        "стой",
+        "остановись",
+        "прекратить огонь",
+        "отставить"
+      ],
+      "negative_context": [],
+      "priority": 5,
+      "action": {
+        "type": "key_press",
+        "key": "x"
       }
     }
   ]

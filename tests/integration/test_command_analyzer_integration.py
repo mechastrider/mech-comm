@@ -40,48 +40,34 @@ def command_schemas():
     return [
         CommandSchema(
             name="fire",
-            keyword_variations=[
-                ["огонь"],
-                ["стреляй"],
-                ["атака"],
-            ],
+            phrase_variations=["огонь", "стреляй", "атака"],
             action=KeyPressAction(key="space")
         ),
         CommandSchema(
             name="reload",
-            keyword_variations=[
-                ["перезарядка"],
-                ["перезаряди"],
-            ],
+            phrase_variations=["перезарядка", "перезаряди"],
             action=KeyPressAction(key="r")
         ),
         CommandSchema(
             name="boost",
-            keyword_variations=[
-                ["ускорение"],
-                ["буст"],
-                ["турбо"],
-            ],
+            phrase_variations=["ускорение", "буст", "турбо"],
             action=KeyHoldAction(key="shift", duration_ms=2000)
         ),
         CommandSchema(
             name="jump",
-            keyword_variations=[
-                ["прыжок"],
-                ["прыгай"],
-            ],
+            phrase_variations=["прыжок", "прыгай"],
             action=KeyPressAction(key="space")
         ),
         CommandSchema(
             name="to all lance",
-            keyword_variations=[
-                ["команда", "всему", "копью"],
-                ["команда", "копью"],
-                ["команда", "отряду"],
-                ["команда"],
-                ["отряд"],
-                ["копье"],
-                ["отряд", "слушай", "мою", "команду"],
+            phrase_variations=[
+                "команда всему копью",
+                "команда копью",
+                "команда отряду",
+                "команда",
+                "отряд",
+                "копье",
+                "отряд слушай мою команду",
             ],
             action=KeyPressAction(key="space")
         ),
