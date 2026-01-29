@@ -1,6 +1,8 @@
 """Main entry point for the application."""
 import sys
 import logging
+import atexit
+import faulthandler
 from pathlib import Path
 
 # Настройка логирования
@@ -14,6 +16,28 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+# Временно отключить симулятор клавиатуры (выполнение распознанных команд)
+ENABLE_KEYBOARD = False
+
+# Включаем faulthandler: при падении (SIGSEGV и т.д.) трассировка попадёт в stderr и в app.log
+_faulthandler_file = open("app.log", "a", encoding="utf-8")
+faulthandler.enable(file=_faulthandler_file, all_threads=True)
+
+
+def _atexit_log_shutdown() -> None:
+    """Логирование при нормальном завершении (atexit)."""
+    try:
+        logger.info("Application exiting.")
+    except Exception:
+        pass
+    try:
+        _faulthandler_file.close()
+    except Exception:
+        pass
+
+
+atexit.register(_atexit_log_shutdown)
 
 
 def _global_excepthook(exc_type, exc_value, exc_tb) -> None:
@@ -211,20 +235,22 @@ def create_dependencies(
         logger.warning("Command analyzer disabled due to initialization error")
     
     # Создание симулятора клавиатуры и use case для выполнения команд
-    update_status("Инициализация симулятора клавиатуры...")
     execute_command_use_case = None
-    
-    try:
-        from src.infrastructure.keyboard import PynputKeyboardSimulator
-        from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
-        
-        keyboard_simulator = PynputKeyboardSimulator()
-        execute_command_use_case = ExecuteCommandUseCase(keyboard_simulator=keyboard_simulator)
-        
-        logger.info("Keyboard simulator and execute command use case initialized")
-    except Exception as e:
-        logger.warning(f"Failed to initialize keyboard simulator: {e}", exc_info=True)
-        logger.warning("Command execution will be disabled")
+    if ENABLE_KEYBOARD:
+        update_status("Инициализация симулятора клавиатуры...")
+        try:
+            from src.infrastructure.keyboard import PynputKeyboardSimulator
+            from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
+
+            keyboard_simulator = PynputKeyboardSimulator()
+            execute_command_use_case = ExecuteCommandUseCase(keyboard_simulator=keyboard_simulator)
+
+            logger.info("Keyboard simulator and execute command use case initialized")
+        except Exception as e:
+            logger.warning(f"Failed to initialize keyboard simulator: {e}", exc_info=True)
+            logger.warning("Command execution will be disabled")
+    else:
+        logger.info("Keyboard controller disabled (ENABLE_KEYBOARD=False)")
     
     # Создание контроллера
     controller = MainWindowController(

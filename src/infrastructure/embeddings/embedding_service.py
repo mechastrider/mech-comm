@@ -1,6 +1,7 @@
 """Embedding service for semantic similarity computation."""
 from typing import List, Dict, Optional
 import logging
+import threading
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -11,6 +12,7 @@ class EmbeddingService:
     
     Использует sentence-transformers для генерации эмбеддингов текста.
     Поддерживает кэширование эмбеддингов для повышения производительности.
+    Потокобезопасен: загрузка модели и encode выполняются под одной блокировкой.
     """
     
     DEFAULT_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
@@ -30,11 +32,12 @@ class EmbeddingService:
         self._cache_embeddings = cache_embeddings
         self._model = None
         self._cache: Dict[str, np.ndarray] = {}
+        self._lock = threading.Lock()
         
         logger.info(f"EmbeddingService initialized with model: {model_name}")
     
-    def _load_model(self):
-        """Ленивая загрузка модели."""
+    def _load_model(self) -> None:
+        """Ленивая загрузка модели. Вызывать только при удержании self._lock."""
         if self._model is None:
             try:
                 from sentence_transformers import SentenceTransformer
@@ -63,24 +66,19 @@ class EmbeddingService:
         Returns:
             Вектор эмбеддинга (numpy array).
         """
-        # Нормализуем текст
         text = text.lower().strip()
         
-        # Проверяем кэш
-        if self._cache_embeddings and text in self._cache:
-            return self._cache[text]
-        
-        # Загружаем модель при необходимости
-        self._load_model()
-        
-        # Вычисляем эмбеддинг
-        embedding = self._model.encode(text, convert_to_numpy=True)
-        
-        # Кэшируем результат
-        if self._cache_embeddings:
-            self._cache[text] = embedding
-        
-        return embedding
+        with self._lock:
+            if self._cache_embeddings and text in self._cache:
+                return self._cache[text].copy()
+            
+            self._load_model()
+            embedding = self._model.encode(text, convert_to_numpy=True)
+            
+            if self._cache_embeddings:
+                self._cache[text] = embedding
+            
+            return embedding
     
     def get_embeddings_batch(self, texts: List[str]) -> List[np.ndarray]:
         """Получить эмбеддинги для списка текстов.
@@ -96,34 +94,33 @@ class EmbeddingService:
         if not texts:
             return []
         
-        # Нормализуем тексты
         normalized = [t.lower().strip() for t in texts]
         
-        # Разделяем на кэшированные и новые
-        cached_results: Dict[int, np.ndarray] = {}
-        texts_to_encode: List[str] = []
-        indices_to_encode: List[int] = []
-        
-        for i, text in enumerate(normalized):
-            if self._cache_embeddings and text in self._cache:
-                cached_results[i] = self._cache[text]
-            else:
-                texts_to_encode.append(text)
-                indices_to_encode.append(i)
-        
-        # Кодируем новые тексты
-        if texts_to_encode:
-            self._load_model()
-            new_embeddings = self._model.encode(texts_to_encode, convert_to_numpy=True)
+        with self._lock:
+            cached_results: Dict[int, np.ndarray] = {}
+            texts_to_encode: List[str] = []
+            indices_to_encode: List[int] = []
             
-            # Обновляем кэш и результаты
-            for idx, text, emb in zip(indices_to_encode, texts_to_encode, new_embeddings):
-                if self._cache_embeddings:
-                    self._cache[text] = emb
-                cached_results[idx] = emb
-        
-        # Собираем результат в правильном порядке
-        return [cached_results[i] for i in range(len(texts))]
+            for i, text in enumerate(normalized):
+                if self._cache_embeddings and text in self._cache:
+                    cached_results[i] = self._cache[text].copy()
+                else:
+                    texts_to_encode.append(text)
+                    indices_to_encode.append(i)
+            
+            if texts_to_encode:
+                self._load_model()
+                new_embeddings = self._model.encode(
+                    texts_to_encode, convert_to_numpy=True
+                )
+                for idx, text, emb in zip(
+                    indices_to_encode, texts_to_encode, new_embeddings
+                ):
+                    if self._cache_embeddings:
+                        self._cache[text] = emb
+                    cached_results[idx] = emb
+            
+            return [cached_results[i] for i in range(len(texts))]
     
     def compute_similarity(
         self,
@@ -182,13 +179,15 @@ class EmbeddingService:
     
     def clear_cache(self) -> None:
         """Очистить кэш эмбеддингов."""
-        self._cache.clear()
+        with self._lock:
+            self._cache.clear()
         logger.debug("Embedding cache cleared")
     
     @property
     def cache_size(self) -> int:
         """Получить размер кэша."""
-        return len(self._cache)
+        with self._lock:
+            return len(self._cache)
     
     @property
     def model_name(self) -> str:

@@ -1,6 +1,7 @@
 """Semantic command analyzer using embeddings for matching."""
 from typing import List, Dict, Tuple, Optional
 import logging
+import threading
 import numpy as np
 
 from src.domain.entities.command import CommandSchema, RecognizedCommand
@@ -35,11 +36,9 @@ class SemanticCommandAnalyzer:
         self._embedding_service = embedding_service
         self._schemas = schemas
         self._threshold = threshold
-        
-        # Кэш эмбеддингов ключевых слов
         self._keyword_embeddings: Dict[str, np.ndarray] = {}
+        self._keyword_lock = threading.RLock()
         
-        # Предварительно вычисляем эмбеддинги всех ключевых слов
         self._precompute_keyword_embeddings()
         
         logger.info(
@@ -61,10 +60,9 @@ class SemanticCommandAnalyzer:
         if unique_keywords:
             logger.info(f"Precomputing embeddings for {len(unique_keywords)} keywords")
             embeddings = self._embedding_service.get_embeddings_batch(unique_keywords)
-            
-            for keyword, embedding in zip(unique_keywords, embeddings):
-                self._keyword_embeddings[keyword.lower()] = embedding
-            
+            with self._keyword_lock:
+                for keyword, embedding in zip(unique_keywords, embeddings):
+                    self._keyword_embeddings[keyword.lower()] = embedding
             logger.info(f"Precomputed {len(self._keyword_embeddings)} keyword embeddings")
     
     def analyze(self, words: List[str]) -> List[RecognizedCommand]:
@@ -197,12 +195,15 @@ class SemanticCommandAnalyzer:
         # Для каждого ключевого слова ищем лучшее совпадение
         for keyword in keywords:
             keyword_lower = keyword.lower()
-            keyword_embedding = self._keyword_embeddings.get(keyword_lower)
-            
-            if keyword_embedding is None:
-                # Если эмбеддинг не был предвычислен, вычисляем на лету
-                keyword_embedding = self._embedding_service.get_embedding(keyword_lower)
-                self._keyword_embeddings[keyword_lower] = keyword_embedding
+            with self._keyword_lock:
+                keyword_embedding = self._keyword_embeddings.get(keyword_lower)
+                if keyword_embedding is None:
+                    keyword_embedding = self._embedding_service.get_embedding(
+                        keyword_lower
+                    )
+                    self._keyword_embeddings[keyword_lower] = keyword_embedding
+                else:
+                    keyword_embedding = keyword_embedding.copy()
             
             best_word_idx = -1
             best_word = None
