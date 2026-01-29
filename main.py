@@ -17,9 +17,6 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-# Временно отключить симулятор клавиатуры (выполнение распознанных команд)
-ENABLE_KEYBOARD = False
-
 # Включаем faulthandler: при падении (SIGSEGV и т.д.) трассировка попадёт в stderr и в app.log
 _faulthandler_file = open("app.log", "a", encoding="utf-8")
 faulthandler.enable(file=_faulthandler_file, all_threads=True)
@@ -236,22 +233,19 @@ def create_dependencies(
     
     # Создание симулятора клавиатуры и use case для выполнения команд
     execute_command_use_case = None
-    if ENABLE_KEYBOARD:
-        update_status("Инициализация симулятора клавиатуры...")
-        try:
-            from src.infrastructure.keyboard import PynputKeyboardSimulator
-            from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
+    update_status("Инициализация симулятора клавиатуры...")
+    try:
+        from src.infrastructure.keyboard import PynputKeyboardSimulator
+        from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
 
-            keyboard_simulator = PynputKeyboardSimulator()
-            execute_command_use_case = ExecuteCommandUseCase(keyboard_simulator=keyboard_simulator)
+        keyboard_simulator = PynputKeyboardSimulator()
+        execute_command_use_case = ExecuteCommandUseCase(keyboard_simulator=keyboard_simulator)
 
-            logger.info("Keyboard simulator and execute command use case initialized")
-        except Exception as e:
-            logger.warning(f"Failed to initialize keyboard simulator: {e}", exc_info=True)
-            logger.warning("Command execution will be disabled")
-    else:
-        logger.info("Keyboard controller disabled (ENABLE_KEYBOARD=False)")
-    
+        logger.info("Keyboard simulator and execute command use case initialized")
+    except Exception as e:
+        logger.warning(f"Failed to initialize keyboard simulator: {e}", exc_info=True)
+        logger.warning("Command execution will be disabled")
+
     # Создание контроллера
     controller = MainWindowController(
         start_listening_use_case=start_listening_use_case,

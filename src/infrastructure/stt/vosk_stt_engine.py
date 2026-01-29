@@ -68,6 +68,7 @@ class VoskSTTEngine:
         self._stop_event = threading.Event()
         self._audio_queue: List[bytes] = []
         self._queue_lock = threading.Lock()
+        self._recognizer_lock = threading.Lock()
         
         logger.info(f"Vosk STT engine initialized successfully (processing_delay={processing_delay}, partial_words={partial_words}, max_queue_size={max_queue_size})")
     
@@ -80,16 +81,14 @@ class VoskSTTEngine:
         Returns:
             Результат распознавания.
         """
-        if not self._recognizer:
-            self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-            self._recognizer.SetWords(True)  # Включаем извлечение слов
-        
-        if self._recognizer.AcceptWaveform(audio_data):
-            # Финальный результат
-            result_json = json.loads(self._recognizer.Result())
-            return self._parse_result(result_json, is_final=True)
-        else:
-            # Промежуточный результат
+        with self._recognizer_lock:
+            if not self._recognizer:
+                self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
+                self._recognizer.SetWords(True)  # Включаем извлечение слов
+            
+            if self._recognizer.AcceptWaveform(audio_data):
+                result_json = json.loads(self._recognizer.Result())
+                return self._parse_result(result_json, is_final=True)
             result_json = json.loads(self._recognizer.PartialResult())
             return self._parse_result(result_json, is_final=False)
     
@@ -107,13 +106,11 @@ class VoskSTTEngine:
         self._stop_event.clear()
         self._is_streaming = True
         
-        # Создаем новый распознаватель для потокового режима
-        self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-        self._recognizer.SetWords(True)  # Включаем извлечение слов
-        
-        # Включаем частичные слова для более частых промежуточных результатов
-        if self._partial_words:
-            self._recognizer.SetPartialWords(True)
+        with self._recognizer_lock:
+            self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
+            self._recognizer.SetWords(True)
+            if self._partial_words:
+                self._recognizer.SetPartialWords(True)
         
         # Очищаем очередь
         with self._queue_lock:
@@ -137,18 +134,17 @@ class VoskSTTEngine:
             self._thread.join(timeout=2.0)
             self._thread = None
         
-        # Получаем финальный результат перед остановкой
-        if self._recognizer:
-            try:
-                final_result_json = json.loads(self._recognizer.FinalResult())
-                result = self._parse_result(final_result_json, is_final=True)
-                if result.text and self._callback:
-                    logger.info(f"Распознано (финально): '{result.text}' | Слова: {result.words}")
-                    self._callback(result)
-            except Exception as e:
-                logger.debug(f"Error getting final result: {e}")
-        
-        self._recognizer = None
+        with self._recognizer_lock:
+            if self._recognizer:
+                try:
+                    final_result_json = json.loads(self._recognizer.FinalResult())
+                    result = self._parse_result(final_result_json, is_final=True)
+                    if result.text and self._callback:
+                        logger.info(f"Распознано (финально): '{result.text}' | Слова: {result.words}")
+                        self._callback(result)
+                except Exception as e:
+                    logger.debug(f"Error getting final result: {e}")
+            self._recognizer = None
         logger.info("Stopped Vosk STT streaming")
     
     def process_audio_chunk(self, audio_data: bytes) -> None:
@@ -172,28 +168,27 @@ class VoskSTTEngine:
         
         Используется когда VAD определил конец речи, но Vosk ещё не вернул
         финальный результат. Вызывает FinalResult() и сбрасывает распознаватель.
+        Потокобезопасно: доступ к _recognizer под _recognizer_lock.
         """
-        if not self._is_streaming or not self._recognizer:
+        if not self._is_streaming:
             return
         
-        try:
-            # Получаем финальный результат для накопленного аудио
-            final_result_json = json.loads(self._recognizer.FinalResult())
-            result = self._parse_result(final_result_json, is_final=True)
-            
-            if result.text and self._callback:
-                logger.info(f"Распознано (VAD finalize): '{result.text}' | Слова: {result.words}")
-                self._callback(result)
-            
-            # Создаём новый распознаватель для следующей фразы
-            self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-            self._recognizer.SetWords(True)
-            if self._partial_words:
-                self._recognizer.SetPartialWords(True)
-            
-            logger.debug("Utterance finalized, recognizer reset")
-        except Exception as e:
-            logger.error(f"Error finalizing utterance: {e}", exc_info=True)
+        with self._recognizer_lock:
+            if not self._recognizer:
+                return
+            try:
+                final_result_json = json.loads(self._recognizer.FinalResult())
+                result = self._parse_result(final_result_json, is_final=True)
+                if result.text and self._callback:
+                    logger.info(f"Распознано (VAD finalize): '{result.text}' | Слова: {result.words}")
+                    self._callback(result)
+                self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
+                self._recognizer.SetWords(True)
+                if self._partial_words:
+                    self._recognizer.SetPartialWords(True)
+                logger.debug("Utterance finalized, recognizer reset")
+            except Exception as e:
+                logger.error(f"Error finalizing utterance: {e}", exc_info=True)
     
     def _streaming_loop(self) -> None:
         """Основной цикл потокового распознавания."""
@@ -209,27 +204,21 @@ class VoskSTTEngine:
                 continue
             
             try:
-                if not self._recognizer:
-                    continue
-                
-                # Передаем аудио в распознаватель
-                if self._recognizer.AcceptWaveform(audio_data):
-                    # Финальный результат (завершенная фраза)
-                    result_json = json.loads(self._recognizer.Result())
-                    result = self._parse_result(result_json, is_final=True)
-                    
-                    if result.text and self._callback:
-                        logger.info(f"Распознано (финально): '{result.text}' | Слова: {result.words}")
-                        self._callback(result)
-                else:
-                    # Промежуточный результат (частичное распознавание)
-                    result_json = json.loads(self._recognizer.PartialResult())
-                    result = self._parse_result(result_json, is_final=False)
-                    
-                    if result.text and self._callback:
-                        logger.debug(f"Распознано (частично): '{result.text}' | Слова: {result.words}")
-                        self._callback(result)
-            
+                with self._recognizer_lock:
+                    if not self._recognizer:
+                        continue
+                    if self._recognizer.AcceptWaveform(audio_data):
+                        result_json = json.loads(self._recognizer.Result())
+                        result = self._parse_result(result_json, is_final=True)
+                        if result.text and self._callback:
+                            logger.info(f"Распознано (финально): '{result.text}' | Слова: {result.words}")
+                            self._callback(result)
+                    else:
+                        result_json = json.loads(self._recognizer.PartialResult())
+                        result = self._parse_result(result_json, is_final=False)
+                        if result.text and self._callback:
+                            logger.debug(f"Распознано (частично): '{result.text}' | Слова: {result.words}")
+                            self._callback(result)
             except Exception as e:
                 # "Failed to process waveform" - известная проблема Vosk
                 # при некорректных аудио-данных, пропускаем без критической ошибки
