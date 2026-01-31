@@ -199,8 +199,17 @@ def create_dependencies(
     try:
         from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
         from src.infrastructure.command.phrase_command_analyzer import PhraseCommandAnalyzer
-        from src.infrastructure.command.phonetic_matcher import PhoneticMatcher
+        from src.infrastructure.command.phonetic_matcher import (
+            PhoneticMatcher,
+            DEFAULT_PHONEME_THRESHOLD,
+            DEFAULT_LEVENSHTEIN_THRESHOLD,
+        )
         from src.infrastructure.embeddings.embedding_service import EmbeddingService
+
+        # Настройки PhoneticMatcher из конфига
+        phonetic_config = analyzer_config.get('phonetic_matcher', {})
+        phoneme_threshold = phonetic_config.get('phoneme_threshold', DEFAULT_PHONEME_THRESHOLD)
+        levenshtein_threshold = phonetic_config.get('levenshtein_threshold', DEFAULT_LEVENSHTEIN_THRESHOLD)
 
         # Загружаем схемы команд из пресета
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
@@ -225,8 +234,8 @@ def create_dependencies(
 
             phonetic_matcher = PhoneticMatcher(
                 phrases=grammar_phrases,
-                phoneme_threshold=0.95,
-                levenshtein_threshold=0.75,
+                phoneme_threshold=phoneme_threshold,
+                levenshtein_threshold=levenshtein_threshold,
             )
 
             # Создаём фразовый анализатор команд

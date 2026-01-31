@@ -4,7 +4,12 @@ from src.infrastructure.command.command_schema_repository import (
     CommandSchemaRepository,
     CommandSchemaValidationError,
 )
-from src.infrastructure.command.phonetic_matcher import PhoneticMatcher, PhoneticMatch
+from src.infrastructure.command.phonetic_matcher import (
+    PhoneticMatcher,
+    PhoneticMatch,
+    DEFAULT_PHONEME_THRESHOLD,
+    DEFAULT_LEVENSHTEIN_THRESHOLD,
+)
 
 __all__ = [
     "EmptyCommandAnalyzer",
@@ -12,4 +17,6 @@ __all__ = [
     "CommandSchemaValidationError",
     "PhoneticMatcher",
     "PhoneticMatch",
+    "DEFAULT_PHONEME_THRESHOLD",
+    "DEFAULT_LEVENSHTEIN_THRESHOLD",
 ]

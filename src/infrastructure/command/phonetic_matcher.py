@@ -4,6 +4,11 @@ from typing import List, Optional, Dict, Tuple
 import re
 
 
+# Пороги по умолчанию (используются в приложении и тестах при отсутствии конфига)
+DEFAULT_PHONEME_THRESHOLD = 0.95
+DEFAULT_LEVENSHTEIN_THRESHOLD = 0.75
+
+
 @dataclass
 class PhoneticMatch:
     """Результат фонетического сопоставления."""
@@ -34,8 +39,8 @@ class PhoneticMatcher:
     def __init__(
         self,
         phrases: List[str],
-        phoneme_threshold: float = 0.95,
-        levenshtein_threshold: float = 0.75,
+        phoneme_threshold: float = DEFAULT_PHONEME_THRESHOLD,
+        levenshtein_threshold: float = DEFAULT_LEVENSHTEIN_THRESHOLD,
     ):
         """Инициализация.
 
