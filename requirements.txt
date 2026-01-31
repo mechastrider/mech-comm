@@ -19,7 +19,9 @@ vosk>=0.3.45
 torch>=2.0.0
 torchaudio>=2.0.0
 
-# Semantic embeddings for command matching
+# Semantic embeddings for command matching (word-level, fewer false positives)
+navec>=0.2.0
+# Alternative: sentence-transformers (set command_analyzer.embedding_type: sentence_transformers)
 sentence-transformers>=2.2.0
 
 # Testing

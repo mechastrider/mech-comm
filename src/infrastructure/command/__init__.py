@@ -10,6 +10,8 @@ from src.infrastructure.command.phonetic_matcher import (
     DEFAULT_PHONEME_THRESHOLD,
     DEFAULT_LEVENSHTEIN_THRESHOLD,
 )
+from src.infrastructure.command.navec_command_analyzer import NavecCommandAnalyzer
+from src.infrastructure.command.phrase_command_analyzer import PhraseCommandAnalyzer
 
 __all__ = [
     "EmptyCommandAnalyzer",
@@ -19,4 +21,6 @@ __all__ = [
     "PhoneticMatch",
     "DEFAULT_PHONEME_THRESHOLD",
     "DEFAULT_LEVENSHTEIN_THRESHOLD",
+    "NavecCommandAnalyzer",
+    "PhraseCommandAnalyzer",
 ]
