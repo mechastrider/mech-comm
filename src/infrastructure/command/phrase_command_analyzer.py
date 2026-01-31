@@ -40,14 +40,14 @@ class PhraseCommandAnalyzer:
     - Фильтрацию по негативному контексту
     """
     
-    DEFAULT_THRESHOLD = 0.75
+    DEFAULT_SIMILARITY_THRESHOLDS = [0.92, 0.85, 0.75]  # 1-gram, 2-gram, 3+
     DEFAULT_MAX_NGRAM = 4
     
     def __init__(
         self,
         embedding_service: EmbeddingService,
         schemas: List[CommandSchema],
-        threshold: float = DEFAULT_THRESHOLD,
+        similarity_thresholds: Optional[List[float]] = None,
         max_ngram_length: int = DEFAULT_MAX_NGRAM
     ):
         """Инициализация анализатора.
@@ -55,12 +55,15 @@ class PhraseCommandAnalyzer:
         Args:
             embedding_service: Сервис эмбеддингов.
             schemas: Список схем команд для распознавания.
-            threshold: Порог семантической близости (0.0 - 1.0).
+            similarity_thresholds: Пороги по длине n-граммы [1-слово, 2-слова, 3+].
+                Индекс 0 — для одиночных слов, 1 — для двух слов, 2 — для 3 и более.
             max_ngram_length: Максимальная длина n-граммы в словах.
         """
         self._embedding_service = embedding_service
         self._schemas = schemas
-        self._threshold = threshold
+        self._similarity_thresholds = list(
+            similarity_thresholds or self.DEFAULT_SIMILARITY_THRESHOLDS
+        )
         self._max_ngram_length = max_ngram_length
         self._phrase_embeddings: Dict[str, Tuple[np.ndarray, CommandSchema]] = {}
         self._lock = threading.RLock()
@@ -69,7 +72,7 @@ class PhraseCommandAnalyzer:
         
         logger.info(
             f"PhraseCommandAnalyzer initialized with {len(schemas)} commands, "
-            f"threshold={threshold}, max_ngram={max_ngram_length}"
+            f"similarity_thresholds={self._similarity_thresholds}, max_ngram={max_ngram_length}"
         )
     
     def _precompute_phrase_embeddings(self) -> None:
@@ -202,6 +205,18 @@ class PhraseCommandAnalyzer:
         
         return ngrams
     
+    def _get_threshold_for_ngram(self, ngram_length: int) -> float:
+        """Порог семантической близости для данной длины n-граммы.
+        
+        Args:
+            ngram_length: Количество слов в n-грамме (1, 2, 3, ...).
+        
+        Returns:
+            Порог: индекс 0 — 1 слово, 1 — 2 слова, 2 и далее — 3+ слов.
+        """
+        idx = min(ngram_length - 1, len(self._similarity_thresholds) - 1)
+        return self._similarity_thresholds[max(0, idx)]
+    
     def _find_candidates(
         self, 
         ngrams: List[Tuple[str, int, int]]
@@ -225,12 +240,14 @@ class PhraseCommandAnalyzer:
         
         # Сравниваем каждую n-грамму с каждой фразовой вариацией
         for (ngram_phrase, start, end), ngram_emb in zip(ngrams, ngram_embeddings):
+            ngram_length = end - start
+            threshold = self._get_threshold_for_ngram(ngram_length)
             for ref_phrase, (ref_emb, schema) in phrase_embeddings_copy.items():
                 similarity = self._embedding_service.compute_similarity(
                     ngram_emb, ref_emb
                 )
                 
-                if similarity >= self._threshold:
+                if similarity >= threshold:
                     candidates.append(MatchCandidate(
                         schema=schema,
                         phrase=ngram_phrase,
@@ -329,17 +346,17 @@ class PhraseCommandAnalyzer:
         return result
     
     @property
-    def threshold(self) -> float:
-        """Получить порог семантической близости."""
-        return self._threshold
+    def similarity_thresholds(self) -> List[float]:
+        """Пороги семантической близости по длине n-граммы [1-слово, 2-слова, 3+]."""
+        return list(self._similarity_thresholds)
     
-    @threshold.setter
-    def threshold(self, value: float) -> None:
-        """Установить порог семантической близости."""
-        if not 0.0 <= value <= 1.0:
-            raise ValueError("Threshold must be between 0.0 and 1.0")
-        self._threshold = value
-        logger.info(f"Similarity threshold updated to {value}")
+    @similarity_thresholds.setter
+    def similarity_thresholds(self, value: List[float]) -> None:
+        """Установить пороги по длине n-граммы."""
+        if not value or not all(0.0 <= v <= 1.0 for v in value):
+            raise ValueError("Similarity thresholds must be non-empty list of values in [0.0, 1.0]")
+        self._similarity_thresholds = list(value)
+        logger.info(f"Similarity thresholds updated to {self._similarity_thresholds}")
     
     @property
     def max_ngram_length(self) -> int:

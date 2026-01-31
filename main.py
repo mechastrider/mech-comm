@@ -190,7 +190,9 @@ def create_dependencies(
     commands_preset_name = analyzer_config.get('commands_default_preset', 'mw5mercs.default.json')
     # Формируем полный путь к пресету (директория захардкожена)
     commands_preset_path = f"./presets/{commands_preset_name}"
-    similarity_threshold = analyzer_config.get('similarity_threshold', 0.75)
+    similarity_thresholds = analyzer_config.get(
+        'similarity_thresholds', [0.92, 0.85, 0.75]
+    )
     embedding_model = analyzer_config.get('embedding_model', 'paraphrase-multilingual-MiniLM-L12-v2')
     max_ngram_length = analyzer_config.get('max_ngram_length', 4)
     
@@ -216,13 +218,13 @@ def create_dependencies(
             command_analyzer = PhraseCommandAnalyzer(
                 embedding_service=embedding_service,
                 schemas=schemas,
-                threshold=similarity_threshold,
+                similarity_thresholds=similarity_thresholds,
                 max_ngram_length=max_ngram_length
             )
             
             logger.info(
                 f"PhraseCommandAnalyzer initialized: {len(schemas)} commands, "
-                f"threshold={similarity_threshold}, max_ngram={max_ngram_length}, model={embedding_model}"
+                f"similarity_thresholds={similarity_thresholds}, max_ngram={max_ngram_length}, model={embedding_model}"
             )
         else:
             logger.warning("No command schemas found, command analyzer disabled")

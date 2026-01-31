@@ -216,7 +216,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text(text)
@@ -244,7 +244,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text(text)
@@ -261,7 +261,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text("огонь")
@@ -283,7 +283,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         # analyze принимает список слов (совместимо с протоколом CommandAnalyzer)
@@ -317,7 +317,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text("команда")
@@ -350,7 +350,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text("открыть огонь")
@@ -359,40 +359,43 @@ class TestPhraseCommandAnalyzer:
         # (слова перекрываются)
         assert len(result) >= 1
     
-    def test_threshold_property(
+    def test_similarity_thresholds_property(
         self,
         mock_embedding_service,
         phrase_command_schemas
     ):
-        """Тест изменения порога через property."""
+        """Тест изменения порогов через property."""
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
-        assert analyzer.threshold == 0.7
+        assert analyzer.similarity_thresholds == [0.7, 0.7, 0.7]
         
-        analyzer.threshold = 0.8
-        assert analyzer.threshold == 0.8
+        analyzer.similarity_thresholds = [0.8, 0.85, 0.75]
+        assert analyzer.similarity_thresholds == [0.8, 0.85, 0.75]
     
-    def test_invalid_threshold_raises_error(
+    def test_invalid_similarity_thresholds_raises_error(
         self,
         mock_embedding_service,
         phrase_command_schemas
     ):
-        """Тест, что некорректный порог вызывает ошибку."""
+        """Тест, что некорректные пороги вызывают ошибку."""
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         with pytest.raises(ValueError):
-            analyzer.threshold = 1.5
+            analyzer.similarity_thresholds = [1.5]
         
         with pytest.raises(ValueError):
-            analyzer.threshold = -0.1
+            analyzer.similarity_thresholds = [-0.1, 0.7]
+        
+        with pytest.raises(ValueError):
+            analyzer.similarity_thresholds = []
     
     def test_max_ngram_length_property(
         self,
@@ -403,7 +406,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7,
+            similarity_thresholds=[0.7, 0.7, 0.7],
             max_ngram_length=4
         )
         
@@ -421,7 +424,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         assert analyzer.schemas == phrase_command_schemas
@@ -435,7 +438,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=[],
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result = analyzer.analyze_text("огонь")
@@ -450,7 +453,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         # Знаки препинания не должны влиять на распознавание
@@ -475,7 +478,7 @@ class TestPhraseCommandAnalyzer:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         result1 = analyzer.analyze_text("ОГОНЬ")
@@ -515,7 +518,7 @@ class TestNGramGeneration:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7,
+            similarity_thresholds=[0.7, 0.7, 0.7],
             max_ngram_length=3
         )
         
@@ -543,7 +546,7 @@ class TestNGramGeneration:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7,
+            similarity_thresholds=[0.7, 0.7, 0.7],
             max_ngram_length=2
         )
         
@@ -564,7 +567,7 @@ class TestOverlapResolution:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         schema = phrase_command_schemas[0]
@@ -586,7 +589,7 @@ class TestOverlapResolution:
         analyzer = PhraseCommandAnalyzer(
             embedding_service=mock_embedding_service,
             schemas=phrase_command_schemas,
-            threshold=0.7
+            similarity_thresholds=[0.7, 0.7, 0.7]
         )
         
         schema = phrase_command_schemas[0]

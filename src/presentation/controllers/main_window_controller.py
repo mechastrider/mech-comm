@@ -312,7 +312,7 @@ class MainWindowController:
             logger.info(f"Saved commands preset name: {preset_name}")
             
             # Перезагружаем анализатор команд, если он есть
-            # Для этого нужно пересоздать CommandSchemaRepository и SemanticCommandAnalyzer
+            # Для этого нужно пересоздать CommandSchemaRepository и PhraseCommandAnalyzer
             # Но у нас нет доступа к embedding_service здесь
             # Поэтому просто логируем, что требуется перезапуск приложения
             logger.warning("Command preset changed. Please restart the application for changes to take effect.")
