@@ -2,32 +2,117 @@
   "title": "MechWarrior 5 Mercenaries (default)",
   "commands": [
     {
-      "name": "fire",
+      "name": "overheat",
       "phrase_variations": [
-        "огонь",
-        "открыть огонь",
-        "стреляй",
-        "атака",
-        "атаковать",
-        "пли",
-        "открой огонь"
+        "переключить тепловую перегрузку"
       ],
-      "negative_context": ["прекратить", "отставить", "отмена", "стоп"],
-      "priority": 1,
+      "negative_context": [],
+      "priority": 0,
       "action": {
         "type": "key_press",
-        "key": "space"
+        "key": "o"
       }
     },
     {
-      "name": "call_all",
+      "name": "night_vision",
       "phrase_variations": [
-        "все ко мне",
-        "всему копью",
-        "команда ко мне",
+        "переключить ночное видение"
+      ],
+      "negative_context": [],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "n"
+      }
+    },
+    {
+      "name": "thermovision",
+      "phrase_variations": [
+        "переключить тепловизор"
+      ],
+      "negative_context": [],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "page_down"
+      }
+    },
+    {
+      "name": "light",
+      "phrase_variations": [
+        "переключить фонари"
+      ],
+      "negative_context": [],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "l"
+      }
+    },
+    {
+      "name": "to_all_lance",
+      "phrase_variations": [
+        "команда всему копью",
+        "приказ копью",
+        "приказ отряду",
+        "всем бойцам",
         "весь отряд",
-        "отряд ко мне",
-        "все сюда"
+        "весь ленс"
+      ],
+      "negative_context": [],
+      "priority": 1,
+      "action": {
+        "type": "key_press",
+        "key": "f1"
+      }
+    },
+    {
+      "name": "to_first_lancemate",
+      "phrase_variations": [
+        "команда бойцу один",
+        "первый"
+      ],
+      "negative_context": [],
+      "priority": 1,
+      "action": {
+        "type": "key_press",
+        "key": "f2"
+      }
+    },
+    {
+      "name": "to_second_lancemate",
+      "phrase_variations": [
+        "команда бойцу два",
+        "второй"
+      ],
+      "negative_context": [],
+      "priority": 1,
+      "action": {
+        "type": "key_press",
+        "key": "f3"
+      }
+    },
+    {
+      "name": "to_third_lancemate",
+      "phrase_variations": [
+        "команда бойцу три",
+        "третий"
+      ],
+      "negative_context": [],
+      "priority": 1,
+      "action": {
+        "type": "key_press",
+        "key": "f4"
+      }
+    },
+    {
+      "name": "attack",
+      "phrase_variations": [
+        "атакуй",
+        "атакуй мою цель",
+        "приказ атаковать",
+        "открыть огонь",
+        "займитесь противником"
       ],
       "negative_context": [],
       "priority": 2,
@@ -37,115 +122,54 @@
       }
     },
     {
-      "name": "attack_target",
+      "name": "follow_me",
       "phrase_variations": [
-        "атаковать цель",
-        "атакуйте цель",
-        "атакуйте мою цель",
-        "бейте цель",
-        "огонь по цели"
+        "следуй за мной",
+        "ко мне"
       ],
-      "negative_context": ["прекратить", "отставить"],
-      "priority": 3,
+      "negative_context": [],
+      "priority": 2,
       "action": {
         "type": "key_press",
         "key": "f2"
       }
     },
     {
-      "name": "reload",
+      "name": "go_there",
       "phrase_variations": [
-        "перезарядка",
-        "перезаряди",
-        "патроны",
-        "перезарядить"
+        "пойти в указанную точку",
+        "занять позицию"
       ],
       "negative_context": [],
-      "priority": 0,
+      "priority": 2,
       "action": {
         "type": "key_press",
-        "key": "r"
+        "key": "f3"
       }
     },
     {
-      "name": "boost",
+      "name": "cease_fire",
       "phrase_variations": [
-        "ускорение",
-        "буст",
-        "турбо",
-        "форсаж",
-        "газу",
-        "быстрее"
-      ],
-      "negative_context": ["стоп", "отмена"],
-      "priority": 0,
-      "action": {
-        "type": "key_hold",
-        "key": "shift",
-        "duration_ms": 2000
-      }
-    },
-    {
-      "name": "jump",
-      "phrase_variations": [
-        "прыжок",
-        "прыгай",
-        "вверх",
-        "прыгнуть"
-      ],
-      "negative_context": [],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "space"
-      }
-    },
-    {
-      "name": "crouch",
-      "phrase_variations": [
-        "присесть",
-        "вниз",
-        "укрытие",
-        "пригнись"
-      ],
-      "negative_context": [],
-      "priority": 0,
-      "action": {
-        "type": "key_hold",
-        "key": "ctrl",
-        "duration_ms": 1000
-      }
-    },
-    {
-      "name": "use",
-      "phrase_variations": [
-        "использовать",
-        "взять",
-        "подобрать",
-        "активировать",
-        "включить"
-      ],
-      "negative_context": [],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "e"
-      }
-    },
-    {
-      "name": "stop",
-      "phrase_variations": [
-        "стоп",
-        "стой",
-        "остановись",
         "прекратить огонь",
-        "отставить"
+        "переключить режим огня"
       ],
       "negative_context": [],
-      "priority": 5,
+      "priority": 2,
       "action": {
         "type": "key_press",
-        "key": "x"
+        "key": "f4"
+      }
+    },
+    {
+      "name": "cancel_order",
+      "phrase_variations": [
+        "отмена приказа"
+      ],
+      "negative_context": [],
+      "priority": 2,
+      "action": {
+        "type": "key_press",
+        "key": "f5"
       }
     }
   ]
