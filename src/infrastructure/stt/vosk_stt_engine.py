@@ -16,6 +16,55 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Словарь грамматики для Vosk: фразы из пресета MW5 Mercs + синонимы.
+# Ограничивает распознавание заданным набором фраз, снижая ложные срабатывания
+# (например, "а такую" вместо "атакую"). Синонимы добавлены для типичных
+# произношений и типичных ошибок Vosk.
+VOSK_GRAMMAR_PHRASES: List[str] = [
+    # overheat, night_vision, thermovision, light
+    "переключить тепловую перегрузку",
+    "переключить ночное видение",
+    "переключить тепловизор",
+    "переключить фонари",
+    # to_all_lance
+    "команда всему копью",
+    "приказ копью",
+    "приказ отряду",
+    "всем бойцам",
+    "весь отряд",
+    "весь ленс",
+    "весь ланс",  # синоним написания
+    # to_first_lancemate, to_second_lancemate, to_third_lancemate
+    "команда бойцу один",
+    "первый",
+    "первая",  # синоним
+    "команда бойцу два",
+    "второй",
+    "вторая",  # синоним
+    "команда бойцу три",
+    "третий",
+    "третья",  # синоним
+    # attack
+    "атакуй",
+    "атакую",  # синоним (часто распознаётся как "а такую")
+    "атаковать",  # инфинитив
+    "атакуй мою цель",
+    "приказ атаковать",
+    "открыть огонь",
+    "займитесь противником",
+    # follow_me
+    "следуй за мной",
+    "ко мне",
+    # go_there
+    "пойти в указанную точку",
+    "занять позицию",
+    # cease_fire
+    "прекратить огонь",
+    "переключить режим огня",
+    # cancel_order
+    "отмена приказа",
+]
+
 
 class VoskSTTEngine:
     """Реализация STT движка на основе Vosk для потокового распознавания речи."""
@@ -70,7 +119,28 @@ class VoskSTTEngine:
         self._queue_lock = threading.Lock()
         self._recognizer_lock = threading.Lock()
         
-        logger.info(f"Vosk STT engine initialized successfully (processing_delay={processing_delay}, partial_words={partial_words}, max_queue_size={max_queue_size})")
+        self._grammar_json = self._build_grammar_json()
+        logger.info(
+            f"Vosk STT engine initialized successfully (processing_delay={processing_delay}, "
+            f"partial_words={partial_words}, max_queue_size={max_queue_size}, "
+            f"grammar_phrases={len(VOSK_GRAMMAR_PHRASES)})"
+        )
+    
+    def _build_grammar_json(self) -> str:
+        """Собрать JSON-строку грамматики для KaldiRecognizer."""
+        return json.dumps(VOSK_GRAMMAR_PHRASES, ensure_ascii=False)
+    
+    def _create_recognizer(self) -> "vosk.KaldiRecognizer":
+        """Создать распознаватель с грамматикой словаря команд."""
+        rec = vosk.KaldiRecognizer(
+            self._model,
+            self._sample_rate,
+            self._grammar_json,
+        )
+        rec.SetWords(True)
+        if self._partial_words:
+            rec.SetPartialWords(True)
+        return rec
     
     def recognize(self, audio_data: bytes) -> RecognitionResult:
         """Распознать речь из аудио данных.
@@ -83,8 +153,7 @@ class VoskSTTEngine:
         """
         with self._recognizer_lock:
             if not self._recognizer:
-                self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-                self._recognizer.SetWords(True)  # Включаем извлечение слов
+                self._recognizer = self._create_recognizer()
             
             if self._recognizer.AcceptWaveform(audio_data):
                 result_json = json.loads(self._recognizer.Result())
@@ -107,10 +176,7 @@ class VoskSTTEngine:
         self._is_streaming = True
         
         with self._recognizer_lock:
-            self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-            self._recognizer.SetWords(True)
-            if self._partial_words:
-                self._recognizer.SetPartialWords(True)
+            self._recognizer = self._create_recognizer()
         
         # Очищаем очередь
         with self._queue_lock:
@@ -182,10 +248,7 @@ class VoskSTTEngine:
                 if result.text and self._callback:
                     logger.info(f"Распознано (VAD finalize): '{result.text}' | Слова: {result.words}")
                     self._callback(result)
-                self._recognizer = vosk.KaldiRecognizer(self._model, self._sample_rate)
-                self._recognizer.SetWords(True)
-                if self._partial_words:
-                    self._recognizer.SetPartialWords(True)
+                self._recognizer = self._create_recognizer()
                 logger.debug("Utterance finalized, recognizer reset")
             except Exception as e:
                 logger.error(f"Error finalizing utterance: {e}", exc_info=True)
