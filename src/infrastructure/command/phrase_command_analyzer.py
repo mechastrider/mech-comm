@@ -8,6 +8,7 @@ import numpy as np
 
 from src.domain.entities.command import CommandSchema, RecognizedCommand
 from src.infrastructure.embeddings.embedding_service import EmbeddingService
+from src.infrastructure.command.phonetic_matcher import PhoneticMatcher
 
 logger = logging.getLogger(__name__)
 
@@ -48,16 +49,19 @@ class PhraseCommandAnalyzer:
         embedding_service: EmbeddingService,
         schemas: List[CommandSchema],
         similarity_thresholds: Optional[List[float]] = None,
-        max_ngram_length: int = DEFAULT_MAX_NGRAM
+        max_ngram_length: int = DEFAULT_MAX_NGRAM,
+        phonetic_matcher: Optional[PhoneticMatcher] = None,
     ):
         """Инициализация анализатора.
-        
+
         Args:
             embedding_service: Сервис эмбеддингов.
             schemas: Список схем команд для распознавания.
             similarity_thresholds: Пороги по длине n-граммы [1-слово, 2-слова, 3+].
                 Индекс 0 — для одиночных слов, 1 — для двух слов, 2 — для 3 и более.
             max_ngram_length: Максимальная длина n-граммы в словах.
+            phonetic_matcher: Опциональный фонетический сопоставитель для коррекции
+                типичных ошибок STT (например, "а такую" → "атакую").
         """
         self._embedding_service = embedding_service
         self._schemas = schemas
@@ -65,14 +69,16 @@ class PhraseCommandAnalyzer:
             similarity_thresholds or self.DEFAULT_SIMILARITY_THRESHOLDS
         )
         self._max_ngram_length = max_ngram_length
+        self._phonetic_matcher = phonetic_matcher
         self._phrase_embeddings: Dict[str, Tuple[np.ndarray, CommandSchema]] = {}
         self._lock = threading.RLock()
-        
+
         self._precompute_phrase_embeddings()
-        
+
         logger.info(
             f"PhraseCommandAnalyzer initialized with {len(schemas)} commands, "
-            f"similarity_thresholds={self._similarity_thresholds}, max_ngram={max_ngram_length}"
+            f"similarity_thresholds={self._similarity_thresholds}, max_ngram={max_ngram_length}, "
+            f"phonetic_matcher={phonetic_matcher is not None}"
         )
     
     def _precompute_phrase_embeddings(self) -> None:
@@ -118,16 +124,32 @@ class PhraseCommandAnalyzer:
     
     def analyze_text(self, text: str) -> List[RecognizedCommand]:
         """Проанализировать текст и извлечь команды.
-        
+
+        Перед анализом эмбеддингами применяется фонетическая коррекция,
+        если задан phonetic_matcher (например, "а такую" → "атакую").
+
         Args:
             text: Входной текст для анализа.
-        
+
         Returns:
             Список распознанных команд.
         """
         if not text or not text.strip():
             return []
-        
+
+        # Фонетическая коррекция типичных ошибок STT
+        if self._phonetic_matcher:
+            match = self._phonetic_matcher.match(text)
+            if match and match.method != "exact":
+                logger.info(
+                    "Phonetic correction: '%s' → '%s' (method=%s, similarity=%.2f)",
+                    text.strip(),
+                    match.matched_phrase,
+                    match.method,
+                    match.similarity,
+                )
+                text = match.matched_phrase
+
         # 1. Токенизация
         words = self._tokenize(text)
         

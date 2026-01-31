@@ -7,7 +7,7 @@ from pathlib import Path
 
 # Настройка логирования
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -199,32 +199,49 @@ def create_dependencies(
     try:
         from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
         from src.infrastructure.command.phrase_command_analyzer import PhraseCommandAnalyzer
+        from src.infrastructure.command.phonetic_matcher import PhoneticMatcher
         from src.infrastructure.embeddings.embedding_service import EmbeddingService
-        
+
         # Загружаем схемы команд из пресета
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         schemas = schema_repository.get_schemas()
-        
+
         if schemas:
             update_status("Загрузка модели эмбеддингов...")
-            
+
             # Создаём сервис эмбеддингов
             embedding_service = EmbeddingService(
                 model_name=embedding_model,
                 cache_embeddings=True
             )
-            
+
+            # Фразы для PhoneticMatcher: все phrase_variations + синонимы типичных ошибок Vosk
+            grammar_phrases = []
+            for schema in schemas:
+                for phrase in schema.phrase_variations:
+                    if phrase and phrase.strip():
+                        grammar_phrases.append(phrase.strip().lower())
+            grammar_phrases.extend(["атакую"])  # "а такую" → атакую (фонемно совпадает)
+
+            phonetic_matcher = PhoneticMatcher(
+                phrases=grammar_phrases,
+                phoneme_threshold=0.95,
+                levenshtein_threshold=0.75,
+            )
+
             # Создаём фразовый анализатор команд
             command_analyzer = PhraseCommandAnalyzer(
                 embedding_service=embedding_service,
                 schemas=schemas,
                 similarity_thresholds=similarity_thresholds,
-                max_ngram_length=max_ngram_length
+                max_ngram_length=max_ngram_length,
+                phonetic_matcher=phonetic_matcher,
             )
-            
+
             logger.info(
                 f"PhraseCommandAnalyzer initialized: {len(schemas)} commands, "
-                f"similarity_thresholds={similarity_thresholds}, max_ngram={max_ngram_length}, model={embedding_model}"
+                f"similarity_thresholds={similarity_thresholds}, max_ngram={max_ngram_length}, "
+                f"model={embedding_model}, phonetic_matcher=enabled"
             )
         else:
             logger.warning("No command schemas found, command analyzer disabled")

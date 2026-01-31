@@ -4,9 +4,12 @@ from src.infrastructure.command.command_schema_repository import (
     CommandSchemaRepository,
     CommandSchemaValidationError,
 )
+from src.infrastructure.command.phonetic_matcher import PhoneticMatcher, PhoneticMatch
 
 __all__ = [
     "EmptyCommandAnalyzer",
     "CommandSchemaRepository",
     "CommandSchemaValidationError",
+    "PhoneticMatcher",
+    "PhoneticMatch",
 ]
