@@ -1,7 +1,8 @@
 """Main window."""
 import customtkinter as ctk
 import traceback
-from typing import Optional, List
+from tkinter import BooleanVar, Menu, StringVar
+from typing import Optional, List, Callable
 from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
@@ -11,7 +12,7 @@ from src.presentation.gui.components.command_popup import CommandPopup, CommandP
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand
+from src.domain.entities.command import RecognizedCommand, SystemAction
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
 from src.application.interfaces.voice_activity_detector import SpeechState
 import logging
@@ -22,28 +23,57 @@ logger = logging.getLogger(__name__)
 class MainWindow(ctk.CTk):
     """Главное окно приложения."""
     
-    def __init__(self, controller: MainWindowController, **kwargs):
+    def __init__(
+        self,
+        controller: MainWindowController,
+        on_preset_changed: Optional[Callable[[], None]] = None,
+        **kwargs
+    ):
         """Инициализация главного окна.
         
         Args:
             controller: Контроллер главного окна.
+            on_preset_changed: Callback перезагрузки анализатора при смене пресета.
             **kwargs: Дополнительные параметры для CTk.
         """
         super().__init__(**kwargs)
         
         self._controller = controller
+        self._on_preset_changed = on_preset_changed or (lambda: None)
         self._controller.set_recognition_callback(self._on_recognition)
         self._controller.set_level_callback(self._on_audio_level)
         self._controller.set_metrics_callback(self._on_metrics)
         self._controller.set_vad_state_callback(self._on_vad_state)
         self._controller.set_command_callback(self._on_commands)
         
-        self.title("Mech-Comm - Голосовое управление")
+        self.title("MechComm - голосовое управление")
         self.geometry("900x700")
         
         # Настройка темы
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
+
+        # Строка меню
+        menu_bar = Menu(self)
+        self.configure(menu=menu_bar)
+        # Приложение
+        menu_app = Menu(menu_bar, tearoff=0)
+        menu_bar.add_cascade(label="Приложение", menu=menu_app)
+        menu_app.add_command(label="Настройки", command=self._on_settings_clicked)
+        menu_app.add_separator()
+        menu_app.add_command(label="Выход", command=self.quit)
+        # Пресеты
+        preset_var = StringVar(value=self._controller.get_current_preset_name())
+        menu_presets = Menu(menu_bar, tearoff=0)
+        menu_bar.add_cascade(label="Пресеты", menu=menu_presets)
+        for preset_name, preset_title in self._controller.get_available_presets():
+            menu_presets.add_radiobutton(
+                label=preset_title,
+                variable=preset_var,
+                value=preset_name,
+                command=lambda p=preset_name: self._on_preset_selected(p),
+            )
+        self._preset_menu_var = preset_var
 
         # Попап распознанной команды (поверх всех окон)
         popup_cfg = self._controller.get_command_popup_config()
@@ -66,53 +96,58 @@ class MainWindow(ctk.CTk):
         # Заголовок
         title_label = ctk.CTkLabel(
             main_frame,
-            text="Голосовое управление для игр",
+            text="MechComm - голосовое управление мехом",
             font=ctk.CTkFont(size=24, weight="bold")
         )
         title_label.pack(pady=(20, 30))
         
-        # Фрейм для индикаторов статуса (горизонтальное расположение)
+        # Строка 1: переключатели микрофона и голосового ввода
+        switches_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        switches_frame.pack(pady=10, fill="x", padx=20)
+        
+        self._microphone_var = BooleanVar(value=False)
+        self._microphone_switch = ctk.CTkSwitch(
+            switches_frame,
+            text="Микрофон",
+            variable=self._microphone_var,
+            onvalue=True,
+            offvalue=False,
+            command=self._on_microphone_switch,
+            width=180,
+            font=ctk.CTkFont(size=14, weight="bold"),
+        )
+        self._microphone_switch.pack(side="left", padx=(0, 25))
+        
+        self._voice_input_var = BooleanVar(value=True)
+        self._voice_input_switch = ctk.CTkSwitch(
+            switches_frame,
+            text="Голосовой ввод",
+            variable=self._voice_input_var,
+            onvalue=True,
+            offvalue=False,
+            command=self._on_voice_input_switch,
+            width=180,
+            font=ctk.CTkFont(size=14, weight="bold"),
+        )
+        self._voice_input_switch.pack(side="left")
+        
+        # Строка 2: индикаторы статуса, VAD и метрики
         indicators_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         indicators_frame.pack(pady=10, fill="x", padx=20)
         
-        # Индикатор статуса
         self._status_indicator = StatusIndicator(indicators_frame)
         self._status_indicator.pack(side="left", padx=(0, 20))
         
-        # Индикатор VAD
         self._vad_indicator = VADIndicator(indicators_frame)
         self._vad_indicator.pack(side="left", padx=(0, 20))
-        self._vad_indicator.set_disabled()  # Отключён до начала прослушивания
+        self._vad_indicator.set_disabled()
         
-        # Индикатор уровня записи
+        self._metrics_display = RecognitionMetricsDisplay(indicators_frame)
+        self._metrics_display.pack(side="left")
+        
+        # Строка 3: уровень записи
         self._audio_level_indicator = AudioLevelIndicator(main_frame)
         self._audio_level_indicator.pack(pady=10, fill="x", padx=20)
-        
-        # Метрики распознавания
-        self._metrics_display = RecognitionMetricsDisplay(main_frame)
-        self._metrics_display.pack(pady=5, fill="x", padx=20)
-        
-        # Кнопка управления микрофоном
-        self._toggle_button = ctk.CTkButton(
-            main_frame,
-            text="Включить микрофон",
-            command=self._on_toggle_clicked,
-            width=200,
-            height=40,
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        self._toggle_button.pack(pady=20)
-        
-        # Кнопка настроек
-        settings_button = ctk.CTkButton(
-            main_frame,
-            text="Настройки",
-            command=self._on_settings_clicked,
-            width=150,
-            height=35,
-            fg_color="gray"
-        )
-        settings_button.pack(pady=10)
         
         # Журнал распознанных текстов
         self._recognition_log = RecognitionLog(
@@ -141,26 +176,37 @@ class MainWindow(ctk.CTk):
             # Не даём обработчику ошибок самоуничтожиться
             pass
     
-    def _on_toggle_clicked(self) -> None:
-        """Обработчик нажатия кнопки переключения микрофона."""
+    def _on_microphone_switch(self) -> None:
+        """Обработчик переключателя микрофона: синхронизируем контроллер с состоянием свитча."""
         try:
-            is_listening = self._controller.toggle_listening()
+            want_listening = self._microphone_var.get()
+            is_listening = self._controller.is_listening()
+            if want_listening and not is_listening:
+                self._controller.start_listening()
+            elif not want_listening and is_listening:
+                self._controller.stop_listening()
             self._update_ui()
         except Exception as e:
             logger.error(f"Error toggling listening: {e}", exc_info=True)
             self._status_indicator.set_error()
-            # Показываем сообщение об ошибке
             self._show_error("Ошибка при управлении микрофоном", str(e))
+
+    def _on_voice_input_switch(self) -> None:
+        """Обработчик переключателя голосового ввода: синхронизируем контроллер с состоянием свитча."""
+        try:
+            self._controller.set_mechcomm_enabled(self._voice_input_var.get())
+            self._update_ui()
+        except Exception as e:
+            logger.error(f"Error toggling voice input: {e}", exc_info=True)
+            self._show_error("Ошибка при переключении голосового ввода", str(e))
     
     def _on_settings_clicked(self) -> None:
-        """Обработчик нажатия кнопки настроек."""
+        """Обработчик открытия настроек из меню."""
         try:
             devices = self._controller.get_audio_devices()
             current_device = self._controller.get_current_device_index()
             available_models = self._controller.get_available_models()
             current_model_path = self._controller.get_current_model_path()
-            available_presets = self._controller.get_available_presets()
-            current_preset_name = self._controller.get_current_preset_name()
             
             dialog = SettingsDialog(
                 self,
@@ -168,14 +214,21 @@ class MainWindow(ctk.CTk):
                 current_device_index=current_device,
                 available_models=available_models,
                 current_model_path=current_model_path,
-                available_presets=available_presets,
-                current_preset_path=current_preset_name,
-                on_save=self._on_settings_saved
+                on_save=self._on_settings_saved,
             )
             dialog.focus()
         except Exception as e:
             logger.error(f"Error opening settings: {e}", exc_info=True)
             self._show_error("Ошибка открытия настроек", str(e))
+
+    def _on_preset_selected(self, preset_name: str) -> None:
+        """Обработчик выбора пресета в меню: сохранить в конфиг и перезагрузить анализатор."""
+        try:
+            self._controller.save_commands_preset_name(preset_name)
+            self._on_preset_changed()
+        except Exception as e:
+            logger.error(f"Error switching preset: {e}", exc_info=True)
+            self._show_error("Ошибка смены пресета", str(e))
     
     def _on_settings_saved(self, settings: SettingsData) -> None:
         """Обработчик сохранения настроек.
@@ -185,17 +238,11 @@ class MainWindow(ctk.CTk):
         """
         try:
             self._controller.save_audio_device(settings.device_index)
-            
             if settings.model_path:
                 self._controller.save_stt_model_path(settings.model_path)
-            
-            if settings.commands_preset_path:
-                self._controller.save_commands_preset_name(settings.commands_preset_path)
-            
             logger.info(
                 f"Settings saved: device_index={settings.device_index}, "
-                f"model_path={settings.model_path}, "
-                f"preset_path={settings.commands_preset_path}"
+                f"model_path={settings.model_path}"
             )
         except Exception as e:
             logger.error(f"Error saving settings: {e}", exc_info=True)
@@ -237,36 +284,55 @@ class MainWindow(ctk.CTk):
         # Обновляем UI в главном потоке
         self.after(0, lambda: self._vad_indicator.set_state(state))
     
-    def _on_commands(self, commands: List[RecognizedCommand]) -> None:
+    def _on_commands(
+        self, commands: List[RecognizedCommand], mechcomm_enabled: bool = True
+    ) -> None:
         """Обработчик распознанных команд.
+        
+        Обновляет лог, попап и синхронизирует надписи кнопок (микрофон, голосовой ввод)
+        с состоянием контроллера после обработки команд.
         
         Args:
             commands: Список распознанных команд.
+            mechcomm_enabled: Включен ли голосовой ввод (состояние после обработки).
         """
-        # Обновляем UI в главном потоке - добавляем команды зеленым цветом
-        self.after(0, lambda: self._recognition_log.add_commands(commands))
+        def _apply_commands_ui() -> None:
+            self._recognition_log.add_commands(
+                commands, is_voice_active=mechcomm_enabled
+            )
+            if mechcomm_enabled and commands:
+                self._command_popup.show_command(commands[-1].schema.name)
+            # «Отключить микрофон» выполняем здесь (главный поток), как нажатие кнопки
+            for cmd in commands:
+                if isinstance(cmd.schema.action, SystemAction) and cmd.schema.action.action_id == "disable_microphone":
+                    self._controller.stop_listening()
+                    break
+            # Синхронизируем надписи кнопок с контроллером (микрофон, голосовой ввод)
+            self._update_ui()
 
-        # Попап с последней распознанной командой
-        if commands:
-            last_cmd = commands[-1]
-            self.after(0, lambda: self._command_popup.show_command(last_cmd.schema.name))
+        self.after(0, _apply_commands_ui)
     
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""
         is_listening = self._controller.is_listening()
-        
+        mechcomm_enabled = self._controller.is_mechcomm_enabled()
+
+        # Синхронизируем переключатели с контроллером (select/deselect не вызывают command)
         if is_listening:
-            self._toggle_button.configure(text="Выключить микрофон")
+            self._microphone_switch.select()
             self._status_indicator.set_listening()
-            # Сбрасываем VAD индикатор в состояние тишины при старте
             self._vad_indicator.set_state(SpeechState.SILENCE)
         else:
-            self._toggle_button.configure(text="Включить микрофон")
+            self._microphone_switch.deselect()
             self._status_indicator.set_stopped()
             self._audio_level_indicator.reset()
             self._metrics_display.reset()
-            # Отключаем VAD индикатор
             self._vad_indicator.set_disabled()
+
+        if mechcomm_enabled:
+            self._voice_input_switch.select()
+        else:
+            self._voice_input_switch.deselect()
     
     def _show_error(self, title: str, message: str) -> None:
         """Показать сообщение об ошибке.

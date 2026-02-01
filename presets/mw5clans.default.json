@@ -1,4 +1,78 @@
 {
   "title": "MechWarrior 5 Clans (default)",
-  "commands": []
+  "commands": [
+    {
+      "name": "fire",
+      "phrase_variations": [
+        "огонь",
+        "открыть огонь",
+        "стреляй",
+        "атака",
+        "пли"
+      ],
+      "negative_context": ["прекратить", "отставить"],
+      "priority": 1,
+      "action": {
+        "type": "key_press",
+        "key": "space"
+      }
+    },
+    {
+      "name": "call_star",
+      "phrase_variations": [
+        "звезда ко мне",
+        "все ко мне",
+        "звезда сюда",
+        "отряд ко мне"
+      ],
+      "negative_context": [],
+      "priority": 2,
+      "action": {
+        "type": "key_press",
+        "key": "f1"
+      }
+    },
+    {
+      "name": "attack_target",
+      "phrase_variations": [
+        "атаковать цель",
+        "атакуйте цель",
+        "огонь по цели"
+      ],
+      "negative_context": ["прекратить"],
+      "priority": 3,
+      "action": {
+        "type": "key_press",
+        "key": "f2"
+      }
+    },
+    {
+      "name": "reload",
+      "phrase_variations": [
+        "перезарядка",
+        "перезаряди"
+      ],
+      "negative_context": [],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "r"
+      }
+    },
+    {
+      "name": "boost",
+      "phrase_variations": [
+        "ускорение",
+        "буст",
+        "форсаж"
+      ],
+      "negative_context": [],
+      "priority": 0,
+      "action": {
+        "type": "key_hold",
+        "key": "shift",
+        "duration_ms": 2000
+      }
+    }
+  ]
 }

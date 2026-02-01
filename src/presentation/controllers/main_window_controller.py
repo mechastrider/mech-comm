@@ -11,7 +11,7 @@ from src.application.interfaces.voice_activity_detector import (
     SpeechState
 )
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand
+from src.domain.entities.command import RecognizedCommand, SystemAction
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.metrics.metrics_collector import MetricsCollector
 from src.infrastructure.config.config_repository_impl import ConfigRepositoryImpl
@@ -59,11 +59,12 @@ class MainWindowController:
         self._execute_command_use_case = execute_command_use_case
         
         self._is_listening = False
+        self._mechcomm_enabled = True
         self._recognition_callback: Optional[callable] = None
         self._level_callback: Optional[callable] = None
         self._metrics_callback: Optional[callable] = None
         self._vad_state_callback: Optional[Callable[[SpeechState], None]] = None
-        self._command_callback: Optional[Callable[[List[RecognizedCommand]], None]] = None
+        self._command_callback: Optional[Callable[[List[RecognizedCommand], bool], None]] = None
     
     def set_recognition_callback(self, callback: callable) -> None:
         """Установить callback для результатов распознавания.
@@ -98,12 +99,12 @@ class MainWindowController:
     
     def set_command_callback(
         self,
-        callback: Optional[Callable[[List[RecognizedCommand]], None]]
+        callback: Optional[Callable[[List[RecognizedCommand], bool], None]]
     ) -> None:
         """Установить callback для распознанных команд.
-        
+
         Args:
-            callback: Функция обратного вызова со списком распознанных команд.
+            callback: Функция обратного вызова (список команд, mechcomm_enabled).
                      None для отключения уведомлений.
         """
         self._command_callback = callback
@@ -204,11 +205,30 @@ class MainWindowController:
     
     def is_listening(self) -> bool:
         """Проверить, активно ли прослушивание.
-        
+
         Returns:
             True если прослушивание активно, False иначе.
         """
         return self._is_listening
+
+    def set_command_analyzer(
+        self, analyzer: Optional[CommandAnalyzer]
+    ) -> None:
+        """Установить анализатор команд (для перезагрузки при смене пресета)."""
+        self._command_analyzer = analyzer
+
+    def is_mechcomm_enabled(self) -> bool:
+        """Проверить, включена ли симуляция клавиш (голосовой ввод)."""
+        return self._mechcomm_enabled
+
+    def set_mechcomm_enabled(self, enabled: bool) -> None:
+        """Включить или выключить симуляцию клавиш (голосовой ввод)."""
+        self._mechcomm_enabled = enabled
+
+    def toggle_mechcomm_enabled(self) -> bool:
+        """Переключить состояние голосового ввода. Возвращает новое значение."""
+        self._mechcomm_enabled = not self._mechcomm_enabled
+        return self._mechcomm_enabled
     
     def get_audio_devices(self):
         """Получить список аудио устройств.
@@ -310,12 +330,6 @@ class MainWindowController:
         if isinstance(self._config_repository, ConfigRepositoryImpl):
             self._config_repository.save_commands_default_preset(preset_name)
             logger.info(f"Saved commands preset name: {preset_name}")
-            
-            # Перезагружаем анализатор команд, если он есть
-            # Для этого нужно пересоздать CommandSchemaRepository и SemanticCommandAnalyzer
-            # Но у нас нет доступа к embedding_service здесь
-            # Поэтому просто логируем, что требуется перезапуск приложения
-            logger.warning("Command preset changed. Please restart the application for changes to take effect.")
     
     def _on_recognition(self, result: RecognitionResult) -> None:
         """Обработчик результатов распознавания.
@@ -359,10 +373,23 @@ class MainWindowController:
                             f"Command recognized: {cmd.schema.name} "
                             f"(matched: {cmd.matched_words}, confidence: {cmd.confidence:.3f})"
                         )
-                    
-                    # Выполняем команды через use case
-                    if self._execute_command_use_case:
+
+                    # Обрабатываем системные команды (без клавиатуры).
+                    # disable_microphone выполняем в GUI (главный поток), чтобы не блокировать поток распознавания.
+                    for cmd in recognized_commands:
+                        action = cmd.schema.action
+                        if isinstance(action, SystemAction):
+                            if action.action_id == "disable_mechcomm":
+                                self.set_mechcomm_enabled(False)
+                            elif action.action_id == "enable_mechcomm":
+                                self.set_mechcomm_enabled(True)
+                            # disable_microphone: команда передаётся в GUI, stop_listening() вызовется там
+
+                    # Выполняем несистемные команды через use case только при включённом голосовом вводе
+                    if self._execute_command_use_case and self._mechcomm_enabled:
                         for cmd in recognized_commands:
+                            if isinstance(cmd.schema.action, SystemAction):
+                                continue
                             try:
                                 self._execute_command_use_case.execute(cmd)
                             except Exception as e:
@@ -370,11 +397,11 @@ class MainWindowController:
                                     f"Error executing command '{cmd.schema.name}': {e}",
                                     exc_info=True
                                 )
-                    
-                    # Передаём команды в GUI
+
+                    # Передаём команды в GUI с флагом mechcomm_enabled
                     if self._command_callback:
                         try:
-                            self._command_callback(recognized_commands)
+                            self._command_callback(recognized_commands, self._mechcomm_enabled)
                         except Exception as e:
                             logger.error(f"Error in command callback: {e}", exc_info=True)
             except Exception as e:

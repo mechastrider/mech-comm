@@ -7,10 +7,10 @@ tests/
 ├── __init__.py
 ├── unit/                           # Unit-тесты (быстрые, с моками)
 │   ├── __init__.py
-│   └── test_command_analyzer.py    # Тесты SemanticCommandAnalyzer и CommandSchemaRepository
+│   └── test_command_analyzer.py    # Тесты CommandSchemaRepository
 └── integration/                    # Интеграционные тесты (медленные, с реальными зависимостями)
     ├── __init__.py
-    └── test_command_analyzer_integration.py  # Тесты с реальными эмбеддингами
+    ├── test_phrase_command_analyzer_integration.py  # PhraseCommandAnalyzer с реальными эмбеддингами
 ```
 
 ## Установка зависимостей
@@ -67,13 +67,13 @@ pytest tests/unit/test_command_analyzer.py
 ### Запуск конкретного класса тестов
 
 ```bash
-pytest tests/unit/test_command_analyzer.py::TestSemanticCommandAnalyzer
+pytest tests/unit/test_command_analyzer.py::TestCommandSchemaRepository
 ```
 
 ### Запуск конкретного теста
 
 ```bash
-pytest tests/unit/test_command_analyzer.py::TestSemanticCommandAnalyzer::test_analyze
+pytest tests/unit/test_command_analyzer.py::TestCommandSchemaRepository::test_load_from_json
 ```
 
 ## Опции pytest
@@ -119,34 +119,31 @@ pytest --cov=src --cov-report=html
 
 ### Unit-тесты
 
-Unit-тесты используют моки для изоляции от внешних зависимостей:
+Unit-тесты используют моки для изоляции от внешних зависимостей. Пример для PhraseCommandAnalyzer — см. `tests/unit/test_phrase_command_analyzer.py` (мок эмбеддингов и фикстуры схем). Пример для CommandSchemaRepository:
 
 ```python
-from tests.unit.test_command_analyzer import MockEmbeddingService
-
-def test_example(mock_embedding_service, command_schemas):
-    analyzer = SemanticCommandAnalyzer(
-        embedding_service=mock_embedding_service,
-        schemas=command_schemas,
-        threshold=0.7
-    )
-    result = analyzer.analyze(["огонь"])
-    assert len(result) == 1
+def test_load_from_json(tmp_path):
+    from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+    config_file = tmp_path / "test_commands.json"
+    config_file.write_text('{"commands": [...]}', encoding='utf-8')
+    repository = CommandSchemaRepository(config_path=str(config_file))
+    schemas = repository.get_schemas()
+    assert len(schemas) == 1
 ```
 
 ### Интеграционные тесты
 
-Интеграционные тесты используют реальные зависимости:
+Интеграционные тесты используют реальные зависимости (модель эмбеддингов). Пример — `tests/integration/test_phrase_command_analyzer_integration.py`:
 
 ```python
 @pytest.mark.slow
-def test_with_real_embeddings(real_embedding_service, command_schemas):
-    analyzer = SemanticCommandAnalyzer(
+def test_with_real_embeddings(real_embedding_service, phrase_command_schemas):
+    analyzer = PhraseCommandAnalyzer(
         embedding_service=real_embedding_service,
-        schemas=command_schemas,
-        threshold=0.7
+        schemas=phrase_command_schemas,
+        similarity_thresholds=[0.92, 0.85, 0.75]
     )
-    result = analyzer.analyze(["огонь"])
+    result = analyzer.analyze_text("огонь")
     assert result[0].schema.name == "fire"
 ```
 
@@ -155,14 +152,18 @@ def test_with_real_embeddings(real_embedding_service, command_schemas):
 Используйте `@pytest.mark.parametrize` для табличных тестов:
 
 ```python
-@pytest.mark.parametrize("words,expected", [
-    (["огонь"], ["fire"]),
-    (["перезарядка"], ["reload"]),
-    (["привет"], []),
+@pytest.mark.parametrize("text,expected", [
+    ("огонь", ["fire"]),
+    ("перезарядка", ["reload"]),
+    ("привет", []),
 ])
-def test_analyze(words, expected, mock_embedding_service, command_schemas):
-    analyzer = SemanticCommandAnalyzer(...)
-    result = analyzer.analyze(words)
+def test_analyze(text, expected, mock_embedding_service, phrase_command_schemas):
+    analyzer = PhraseCommandAnalyzer(
+        embedding_service=mock_embedding_service,
+        schemas=phrase_command_schemas,
+        similarity_thresholds=[0.7, 0.7, 0.7]
+    )
+    result = analyzer.analyze_text(text)
     assert [cmd.schema.name for cmd in result] == expected
 ```
 
