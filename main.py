@@ -205,6 +205,7 @@ def create_dependencies(
         from src.infrastructure.command.command_schema_repository import (
             CommandSchemaRepository,
         )
+        from src.infrastructure.command.system_commands import get_system_schemas
         from src.infrastructure.command.phonetic_matcher import (
             PhoneticMatcher,
             DEFAULT_PHONEME_THRESHOLD,
@@ -221,12 +222,13 @@ def create_dependencies(
 
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         schemas = schema_repository.get_schemas()
+        all_schemas = get_system_schemas() + schemas
 
         if not schemas:
             logger.warning("No command schemas found, command analyzer disabled")
         else:
             grammar_phrases = []
-            for schema in schemas:
+            for schema in all_schemas:
                 for phrase in schema.phrase_variations:
                     if phrase and phrase.strip():
                         grammar_phrases.append(phrase.strip().lower())
@@ -253,7 +255,7 @@ def create_dependencies(
                     "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
                 )
                 command_analyzer = LevenshteinCommandAnalyzer(
-                    schemas=schemas,
+                    schemas=all_schemas,
                     phoneme_thresholds=lev_phoneme_thresholds,
                     levenshtein_thresholds=lev_char_thresholds,
                     max_ngram_length=max_ngram_length,
@@ -261,7 +263,7 @@ def create_dependencies(
                 logger.info(
                     "LevenshteinCommandAnalyzer initialized: %d commands, "
                     "phoneme_thresholds=%s, levenshtein_thresholds=%s, max_ngram=%d",
-                    len(schemas),
+                    len(all_schemas),
                     lev_phoneme_thresholds,
                     lev_char_thresholds,
                     max_ngram_length,
@@ -284,7 +286,7 @@ def create_dependencies(
                 )
                 command_analyzer = NavecCommandAnalyzer(
                     embedding_service=navec_service,
-                    schemas=schemas,
+                    schemas=all_schemas,
                     similarity_thresholds=similarity_thresholds,
                     max_ngram_length=max_ngram_length,
                     phonetic_matcher=phonetic_matcher,
@@ -292,7 +294,7 @@ def create_dependencies(
                 logger.info(
                     "NavecCommandAnalyzer initialized: %d commands, "
                     "similarity_thresholds=%s, max_ngram=%d, phonetic_matcher=enabled",
-                    len(schemas),
+                    len(all_schemas),
                     similarity_thresholds,
                     max_ngram_length,
                 )
@@ -311,7 +313,7 @@ def create_dependencies(
                 )
                 command_analyzer = PhraseCommandAnalyzer(
                     embedding_service=embedding_service,
-                    schemas=schemas,
+                    schemas=all_schemas,
                     similarity_thresholds=similarity_thresholds,
                     max_ngram_length=max_ngram_length,
                     phonetic_matcher=phonetic_matcher,
@@ -319,7 +321,7 @@ def create_dependencies(
                 logger.info(
                     "PhraseCommandAnalyzer initialized: %d commands, "
                     "similarity_thresholds=%s, max_ngram=%d, model=%s",
-                    len(schemas),
+                    len(all_schemas),
                     similarity_thresholds,
                     max_ngram_length,
                     embedding_model,

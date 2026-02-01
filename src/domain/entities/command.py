@@ -30,8 +30,20 @@ class KeyHoldAction:
             raise ValueError("Duration must be positive")
 
 
+@dataclass
+class SystemAction:
+    """Системное действие (без клавиатуры): disable_mechcomm, enable_mechcomm, disable_microphone."""
+
+    action_id: str
+
+    def __post_init__(self) -> None:
+        """Валидация после создания."""
+        if not self.action_id or not self.action_id.strip():
+            raise ValueError("action_id cannot be empty")
+
+
 # Тип для действия команды
-CommandAction = Union[KeyPressAction, KeyHoldAction]
+CommandAction = Union[KeyPressAction, KeyHoldAction, SystemAction]
 
 
 @dataclass

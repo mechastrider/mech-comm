@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List
 import customtkinter as ctk
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand
+from src.domain.entities.command import RecognizedCommand, SystemAction
 
 
 class RecognitionLog(ctk.CTkScrollableFrame):
@@ -11,6 +11,7 @@ class RecognitionLog(ctk.CTkScrollableFrame):
     
     # Цвет для отображения распознанных команд
     COMMAND_COLOR = "#00CC00"  # Зеленый
+    COMMAND_DISABLED_COLOR = "#CCCC00"  # Желтый (голосовой ввод выключен)
     
     def __init__(self, parent, max_entries: int = 100, **kwargs):
         """Инициализация журнала.
@@ -80,11 +81,17 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         self._parent_canvas.update_idletasks()
         self._parent_canvas.yview_moveto(1.0)
     
-    def add_command_entry(self, command: RecognizedCommand) -> None:
-        """Добавить запись о распознанной команде зеленым цветом.
+    def add_command_entry(
+        self, command: RecognizedCommand, is_voice_active: bool = True
+    ) -> None:
+        """Добавить запись о распознанной команде (зеленый или желтый цвет).
+        
+        Зеленый: голосовой ввод включен ИЛИ системная команда (она всегда сработала).
+        Желтый: обычная команда при выключенном голосовом вводе.
         
         Args:
             command: Распознанная команда.
+            is_voice_active: Включен ли голосовой ввод (состояние после обработки команд).
         """
         time_str = datetime.now().strftime("%H:%M:%S")
         
@@ -96,12 +103,14 @@ class RecognitionLog(ctk.CTkScrollableFrame):
             f"(уверенность: {command.confidence:.2f})"
         )
         
-        # Создаем метку для записи с зеленым цветом
+        # Системные команды всегда срабатывают — показываем зеленым
+        is_effective = is_voice_active or isinstance(command.schema.action, SystemAction)
+        color = self.COMMAND_COLOR if is_effective else self.COMMAND_DISABLED_COLOR
         entry_label = ctk.CTkLabel(
             self,
             text=entry_text,
             font=ctk.CTkFont(size=11, weight="bold"),
-            text_color=self.COMMAND_COLOR,
+            text_color=color,
             anchor="w",
             justify="left"
         )
@@ -117,14 +126,17 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         # Прокручиваем к последней записи
         self.after(10, self._scroll_to_bottom)
     
-    def add_commands(self, commands: List[RecognizedCommand]) -> None:
+    def add_commands(
+        self, commands: List[RecognizedCommand], is_voice_active: bool = True
+    ) -> None:
         """Добавить несколько распознанных команд.
         
         Args:
             commands: Список распознанных команд.
+            is_voice_active: True — зеленый цвет, False — желтый.
         """
         for command in commands:
-            self.add_command_entry(command)
+            self.add_command_entry(command, is_voice_active=is_voice_active)
     
     def clear(self) -> None:
         """Очистить журнал."""

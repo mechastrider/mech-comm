@@ -11,7 +11,7 @@ from src.presentation.gui.components.command_popup import CommandPopup, CommandP
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand
+from src.domain.entities.command import RecognizedCommand, SystemAction
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
 from src.application.interfaces.voice_activity_detector import SpeechState
 import logging
@@ -92,16 +92,31 @@ class MainWindow(ctk.CTk):
         self._metrics_display = RecognitionMetricsDisplay(main_frame)
         self._metrics_display.pack(pady=5, fill="x", padx=20)
         
+        # Фрейм для кнопок микрофона и голосового ввода
+        buttons_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        buttons_frame.pack(pady=20)
+        
         # Кнопка управления микрофоном
         self._toggle_button = ctk.CTkButton(
-            main_frame,
+            buttons_frame,
             text="Включить микрофон",
             command=self._on_toggle_clicked,
             width=200,
             height=40,
             font=ctk.CTkFont(size=14, weight="bold")
         )
-        self._toggle_button.pack(pady=20)
+        self._toggle_button.pack(side="left", padx=(0, 15))
+        
+        # Кнопка включить/выключить голосовой ввод
+        self._voice_input_button = ctk.CTkButton(
+            buttons_frame,
+            text="Выключить голосовой ввод",
+            command=self._on_voice_input_toggle_clicked,
+            width=220,
+            height=40,
+            font=ctk.CTkFont(size=14, weight="bold")
+        )
+        self._voice_input_button.pack(side="left")
         
         # Кнопка настроек
         settings_button = ctk.CTkButton(
@@ -144,13 +159,22 @@ class MainWindow(ctk.CTk):
     def _on_toggle_clicked(self) -> None:
         """Обработчик нажатия кнопки переключения микрофона."""
         try:
-            is_listening = self._controller.toggle_listening()
+            self._controller.toggle_listening()
             self._update_ui()
         except Exception as e:
             logger.error(f"Error toggling listening: {e}", exc_info=True)
             self._status_indicator.set_error()
             # Показываем сообщение об ошибке
             self._show_error("Ошибка при управлении микрофоном", str(e))
+
+    def _on_voice_input_toggle_clicked(self) -> None:
+        """Обработчик нажатия кнопки включить/выключить голосовой ввод."""
+        try:
+            self._controller.toggle_mechcomm_enabled()
+            self._update_ui()
+        except Exception as e:
+            logger.error(f"Error toggling voice input: {e}", exc_info=True)
+            self._show_error("Ошибка при переключении голосового ввода", str(e))
     
     def _on_settings_clicked(self) -> None:
         """Обработчик нажатия кнопки настроек."""
@@ -237,24 +261,39 @@ class MainWindow(ctk.CTk):
         # Обновляем UI в главном потоке
         self.after(0, lambda: self._vad_indicator.set_state(state))
     
-    def _on_commands(self, commands: List[RecognizedCommand]) -> None:
+    def _on_commands(
+        self, commands: List[RecognizedCommand], mechcomm_enabled: bool = True
+    ) -> None:
         """Обработчик распознанных команд.
+        
+        Обновляет лог, попап и синхронизирует надписи кнопок (микрофон, голосовой ввод)
+        с состоянием контроллера после обработки команд.
         
         Args:
             commands: Список распознанных команд.
+            mechcomm_enabled: Включен ли голосовой ввод (состояние после обработки).
         """
-        # Обновляем UI в главном потоке - добавляем команды зеленым цветом
-        self.after(0, lambda: self._recognition_log.add_commands(commands))
+        def _apply_commands_ui() -> None:
+            self._recognition_log.add_commands(
+                commands, is_voice_active=mechcomm_enabled
+            )
+            if mechcomm_enabled and commands:
+                self._command_popup.show_command(commands[-1].schema.name)
+            # «Отключить микрофон» выполняем здесь (главный поток), как нажатие кнопки
+            for cmd in commands:
+                if isinstance(cmd.schema.action, SystemAction) and cmd.schema.action.action_id == "disable_microphone":
+                    self._controller.stop_listening()
+                    break
+            # Синхронизируем надписи кнопок с контроллером (микрофон, голосовой ввод)
+            self._update_ui()
 
-        # Попап с последней распознанной командой
-        if commands:
-            last_cmd = commands[-1]
-            self.after(0, lambda: self._command_popup.show_command(last_cmd.schema.name))
+        self.after(0, _apply_commands_ui)
     
     def _update_ui(self) -> None:
         """Обновить UI в соответствии с текущим состоянием."""
         is_listening = self._controller.is_listening()
-        
+        mechcomm_enabled = self._controller.is_mechcomm_enabled()
+
         if is_listening:
             self._toggle_button.configure(text="Выключить микрофон")
             self._status_indicator.set_listening()
@@ -267,6 +306,12 @@ class MainWindow(ctk.CTk):
             self._metrics_display.reset()
             # Отключаем VAD индикатор
             self._vad_indicator.set_disabled()
+
+        # Кнопка голосового ввода: текст по текущему состоянию
+        if mechcomm_enabled:
+            self._voice_input_button.configure(text="Выключить голосовой ввод")
+        else:
+            self._voice_input_button.configure(text="Включить голосовой ввод")
     
     def _show_error(self, title: str, message: str) -> None:
         """Показать сообщение об ошибке.

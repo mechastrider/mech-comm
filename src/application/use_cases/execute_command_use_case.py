@@ -3,7 +3,8 @@ import logging
 from src.domain.entities.command import (
     RecognizedCommand,
     KeyPressAction,
-    KeyHoldAction
+    KeyHoldAction,
+    SystemAction,
 )
 from src.application.interfaces.keyboard_simulator import KeyboardSimulator
 
@@ -35,7 +36,10 @@ class ExecuteCommandUseCase:
         """
         action = command.schema.action
         command_name = command.schema.name
-        
+
+        if isinstance(action, SystemAction):
+            return
+
         try:
             if isinstance(action, KeyPressAction):
                 logger.info(
