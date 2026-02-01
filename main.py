@@ -67,14 +67,16 @@ from src.presentation.gui.splash_screen import SplashScreen
 
 def create_command_analyzer(config_repository, config, status_callback=None):
     """Создать анализатор команд по конфигу (пресет + системные команды).
-    
+
+    Используется LevenshteinCommandAnalyzer (фонетика + Левенштейн).
+
     Args:
         config_repository: Репозиторий конфигурации.
         config: Объединённый конфиг (с учётом override).
         status_callback: Опциональный callback для статуса загрузки.
-    
+
     Returns:
-        Экземпляр анализатора (Levenshtein/Navec/Phrase) или None.
+        Экземпляр LevenshteinCommandAnalyzer или None.
     """
     def _noop(_):
         pass
@@ -84,32 +86,15 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         "commands_default_preset", "mw5mercs.default.json"
     )
     commands_preset_path = f"./presets/{commands_preset_name}"
-    similarity_thresholds = analyzer_config.get(
-        "similarity_thresholds", [0.85, 0.80, 0.75]
-    )
-    embedding_type = analyzer_config.get("embedding_type", "navec")
-    embedding_model = analyzer_config.get(
-        "embedding_model", "paraphrase-multilingual-MiniLM-L12-v2"
-    )
     max_ngram_length = analyzer_config.get("max_ngram_length", 4)
-    navec_model_path = analyzer_config.get("navec_model_path")
     command_analyzer = None
     try:
         from src.infrastructure.command.command_schema_repository import (
             CommandSchemaRepository,
         )
         from src.infrastructure.command.system_commands import get_system_schemas
-        from src.infrastructure.command.phonetic_matcher import (
-            PhoneticMatcher,
-            DEFAULT_PHONEME_THRESHOLD,
-            DEFAULT_LEVENSHTEIN_THRESHOLD,
-        )
-        phonetic_config = analyzer_config.get("phonetic_matcher", {})
-        phoneme_threshold = phonetic_config.get(
-            "phoneme_threshold", DEFAULT_PHONEME_THRESHOLD
-        )
-        levenshtein_threshold = phonetic_config.get(
-            "levenshtein_threshold", DEFAULT_LEVENSHTEIN_THRESHOLD
+        from src.infrastructure.command.levenshtein_command_analyzer import (
+            LevenshteinCommandAnalyzer,
         )
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         schemas = schema_repository.get_schemas()
@@ -117,93 +102,27 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         if not schemas:
             logger.warning("No command schemas found, command analyzer disabled")
         else:
-            grammar_phrases = []
-            for schema in all_schemas:
-                for phrase in schema.phrase_variations:
-                    if phrase and phrase.strip():
-                        grammar_phrases.append(phrase.strip().lower())
-            grammar_phrases.extend(["атакую"])
-            phonetic_matcher = PhoneticMatcher(
-                phrases=grammar_phrases,
-                phoneme_threshold=phoneme_threshold,
-                levenshtein_threshold=levenshtein_threshold,
+            status_cb("Инициализация анализатора (Levenshtein)...")
+            lev_phoneme_thresholds = analyzer_config.get(
+                "levenshtein_phoneme_thresholds", [0.90, 0.85, 0.80]
             )
-            if embedding_type == "levenshtein":
-                status_cb("Инициализация анализатора (Levenshtein)...")
-                from src.infrastructure.command.levenshtein_command_analyzer import (
-                    LevenshteinCommandAnalyzer,
-                )
-                lev_phoneme_thresholds = analyzer_config.get(
-                    "levenshtein_phoneme_thresholds", [0.90, 0.85, 0.80]
-                )
-                lev_char_thresholds = analyzer_config.get(
-                    "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
-                )
-                command_analyzer = LevenshteinCommandAnalyzer(
-                    schemas=all_schemas,
-                    phoneme_thresholds=lev_phoneme_thresholds,
-                    levenshtein_thresholds=lev_char_thresholds,
-                    max_ngram_length=max_ngram_length,
-                )
-                logger.info(
-                    "LevenshteinCommandAnalyzer initialized: %d commands",
-                    len(all_schemas),
-                )
-            elif embedding_type == "navec":
-                status_cb("Загрузка модели Navec...")
-                from pathlib import Path
-                from src.infrastructure.embeddings.navec_embedding_service import (
-                    NavecEmbeddingService,
-                )
-                from src.infrastructure.command.navec_command_analyzer import (
-                    NavecCommandAnalyzer,
-                )
-                navec_path = Path(navec_model_path) if navec_model_path else None
-                navec_service = NavecEmbeddingService(
-                    model_path=navec_path,
-                    cache_embeddings=True,
-                    download_if_missing=True,
-                )
-                command_analyzer = NavecCommandAnalyzer(
-                    embedding_service=navec_service,
-                    schemas=all_schemas,
-                    similarity_thresholds=similarity_thresholds,
-                    max_ngram_length=max_ngram_length,
-                    phonetic_matcher=phonetic_matcher,
-                )
-                logger.info(
-                    "NavecCommandAnalyzer initialized: %d commands",
-                    len(all_schemas),
-                )
-            else:
-                status_cb("Загрузка модели эмбеддингов (sentence-transformers)...")
-                from src.infrastructure.embeddings.embedding_service import (
-                    EmbeddingService,
-                )
-                from src.infrastructure.command.phrase_command_analyzer import (
-                    PhraseCommandAnalyzer,
-                )
-                embedding_service = EmbeddingService(
-                    model_name=embedding_model,
-                    cache_embeddings=True,
-                )
-                command_analyzer = PhraseCommandAnalyzer(
-                    embedding_service=embedding_service,
-                    schemas=all_schemas,
-                    similarity_thresholds=similarity_thresholds,
-                    max_ngram_length=max_ngram_length,
-                    phonetic_matcher=phonetic_matcher,
-                )
-                logger.info(
-                    "PhraseCommandAnalyzer initialized: %d commands",
-                    len(all_schemas),
-                )
+            lev_char_thresholds = analyzer_config.get(
+                "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
+            )
+            command_analyzer = LevenshteinCommandAnalyzer(
+                schemas=all_schemas,
+                phoneme_thresholds=lev_phoneme_thresholds,
+                levenshtein_thresholds=lev_char_thresholds,
+                max_ngram_length=max_ngram_length,
+            )
+            logger.info(
+                "LevenshteinCommandAnalyzer initialized: %d commands",
+                len(all_schemas),
+            )
     except FileNotFoundError as e:
         logger.warning("Commands config not found, command analyzer disabled: %s", e)
     except ImportError as e:
-        logger.warning(
-            "Command analyzer dependency missing (e.g. navec): %s", e
-        )
+        logger.warning("Command analyzer dependency missing: %s", e)
         logger.warning("Command analyzer disabled due to missing dependency")
     except Exception as e:
         logger.warning(

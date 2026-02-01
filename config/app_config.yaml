@@ -15,23 +15,11 @@ vad:
   speech_pad_ms: 30  # Padding вокруг сегментов речи
   pre_buffer_duration_ms: 300  # Pre-buffer для захвата начала речи (мс)
 command_analyzer:
-  # Тип анализатора:
-  #   levenshtein — фонетика + Левенштейн (без эмбеддингов, самый быстрый, меньше ложных)
-  #   navec — word-level эмбеддинги Navec
-  #   sentence_transformers — sentence-level эмбеддинги (больше ложных срабатываний)
-  embedding_type: levenshtein
-  similarity_thresholds: [0.85, 0.80, 0.75]  # Пороги для navec/sentence_transformers
-  embedding_model: paraphrase-multilingual-MiniLM-L12-v2  # Для embedding_type: sentence_transformers
   commands_default_preset: mw5mercs.default.json
   max_ngram_length: 4
-  # Путь к файлу модели Navec (.tar). Пусто — авто-скачивание
-  navec_model_path:
-  # Пороги для embedding_type: levenshtein (по длине n-граммы: 1, 2, 3+ слова)
+  # Пороги LevenshteinCommandAnalyzer (по длине n-граммы: 1, 2, 3+ слова)
   levenshtein_phoneme_thresholds: [0.90, 0.80, 0.70]
   levenshtein_char_thresholds: [0.85, 0.75, 0.70]
-  phonetic_matcher:
-    phoneme_threshold: 0.8   # Для navec/sentence_transformers (pre-filter)
-    levenshtein_threshold: 0.75
 gui:
   theme: dark
   window_size:
