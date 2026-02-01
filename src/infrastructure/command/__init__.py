@@ -12,6 +12,7 @@ from src.infrastructure.command.phonetic_matcher import (
 )
 from src.infrastructure.command.navec_command_analyzer import NavecCommandAnalyzer
 from src.infrastructure.command.phrase_command_analyzer import PhraseCommandAnalyzer
+from src.infrastructure.command.levenshtein_command_analyzer import LevenshteinCommandAnalyzer
 
 __all__ = [
     "EmptyCommandAnalyzer",
@@ -23,4 +24,5 @@ __all__ = [
     "DEFAULT_LEVENSHTEIN_THRESHOLD",
     "NavecCommandAnalyzer",
     "PhraseCommandAnalyzer",
+    "LevenshteinCommandAnalyzer",
 ]

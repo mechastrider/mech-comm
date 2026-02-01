@@ -238,7 +238,35 @@ def create_dependencies(
                 levenshtein_threshold=levenshtein_threshold,
             )
 
-            if embedding_type == "navec":
+            if embedding_type == "levenshtein":
+                # Фонетика + Левенштейн (без эмбеддингов, самый быстрый)
+                update_status("Инициализация анализатора (Levenshtein)...")
+                from src.infrastructure.command.levenshtein_command_analyzer import (
+                    LevenshteinCommandAnalyzer,
+                )
+
+                # Пороги для Levenshtein из конфига или дефолтные
+                lev_phoneme_thresholds = analyzer_config.get(
+                    "levenshtein_phoneme_thresholds", [0.90, 0.85, 0.80]
+                )
+                lev_char_thresholds = analyzer_config.get(
+                    "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
+                )
+                command_analyzer = LevenshteinCommandAnalyzer(
+                    schemas=schemas,
+                    phoneme_thresholds=lev_phoneme_thresholds,
+                    levenshtein_thresholds=lev_char_thresholds,
+                    max_ngram_length=max_ngram_length,
+                )
+                logger.info(
+                    "LevenshteinCommandAnalyzer initialized: %d commands, "
+                    "phoneme_thresholds=%s, levenshtein_thresholds=%s, max_ngram=%d",
+                    len(schemas),
+                    lev_phoneme_thresholds,
+                    lev_char_thresholds,
+                    max_ngram_length,
+                )
+            elif embedding_type == "navec":
                 update_status("Загрузка модели Navec...")
                 from src.infrastructure.embeddings.navec_embedding_service import (
                     NavecEmbeddingService,
