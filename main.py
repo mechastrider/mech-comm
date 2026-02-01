@@ -68,7 +68,7 @@ from src.presentation.gui.splash_screen import SplashScreen
 def create_command_analyzer(config_repository, config, status_callback=None):
     """Создать анализатор команд по конфигу (пресет + системные команды).
 
-    Используется LevenshteinCommandAnalyzer (фонетика + Левенштейн).
+    Используется PhoneticCommandAnalyzer (фонетика + Левенштейн).
 
     Args:
         config_repository: Репозиторий конфигурации.
@@ -76,7 +76,7 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         status_callback: Опциональный callback для статуса загрузки.
 
     Returns:
-        Экземпляр LevenshteinCommandAnalyzer или None.
+        Экземпляр PhoneticCommandAnalyzer или None.
     """
     def _noop(_):
         pass
@@ -93,8 +93,8 @@ def create_command_analyzer(config_repository, config, status_callback=None):
             CommandSchemaRepository,
         )
         from src.infrastructure.command.system_commands import get_system_schemas
-        from src.infrastructure.command.levenshtein_command_analyzer import (
-            LevenshteinCommandAnalyzer,
+        from src.infrastructure.command.phonetic_command_analyzer import (
+            PhoneticCommandAnalyzer,
         )
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         schemas = schema_repository.get_schemas()
@@ -102,21 +102,21 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         if not schemas:
             logger.warning("No command schemas found, command analyzer disabled")
         else:
-            status_cb("Инициализация анализатора (Levenshtein)...")
-            lev_phoneme_thresholds = analyzer_config.get(
-                "levenshtein_phoneme_thresholds", [0.90, 0.85, 0.80]
+            status_cb("Инициализация анализатора (Phonetic)...")
+            phoneme_thresholds = analyzer_config.get(
+                "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
             )
-            lev_char_thresholds = analyzer_config.get(
-                "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
+            char_thresholds = analyzer_config.get(
+                "phonetic_char_thresholds", [0.85, 0.75, 0.70]
             )
-            command_analyzer = LevenshteinCommandAnalyzer(
+            command_analyzer = PhoneticCommandAnalyzer(
                 schemas=all_schemas,
-                phoneme_thresholds=lev_phoneme_thresholds,
-                levenshtein_thresholds=lev_char_thresholds,
+                phoneme_thresholds=phoneme_thresholds,
+                levenshtein_thresholds=char_thresholds,
                 max_ngram_length=max_ngram_length,
             )
             logger.info(
-                "LevenshteinCommandAnalyzer initialized: %d commands",
+                "PhoneticCommandAnalyzer initialized: %d commands",
                 len(all_schemas),
             )
     except FileNotFoundError as e:

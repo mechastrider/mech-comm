@@ -190,10 +190,11 @@ VAD является обязательным компонентом. При о�
 
 ```yaml
 vad:
-  threshold: 0.5                   # Порог вероятности речи (0.0-1.0)
-  min_speech_duration_ms: 250      # Мин. длительность для детекции начала
-  min_silence_duration_ms: 300     # Мин. длительность для детекции конца
-  pre_buffer_duration_ms: 300      # Размер pre-buffer
+  threshold: 0.5                    # Порог вероятности речи (0.0-1.0)
+  min_speech_duration_ms: 250       # Мин. длительность для детекции начала
+  min_silence_duration_ms: 300      # Мин. длительность для детекции конца
+  speech_pad_ms: 30                 # Padding вокруг сегментов речи
+  pre_buffer_duration_ms: 300       # Размер pre-buffer
 ```
 
 ### Аудио
@@ -208,8 +209,8 @@ audio:
 
 ```yaml
 stt:
-  model_path: ./models/vosk-model-ru-0.42
-  processing_delay: 0.01           # Задержка обработки (сек)
+  model_path: ./models/vosk-model-small-ru-0.22
+  processing_delay: 0.01            # Задержка обработки (сек)
   partial_words: true              # Промежуточные результаты
   max_queue_size: 10               # Макс. размер очереди
 ```

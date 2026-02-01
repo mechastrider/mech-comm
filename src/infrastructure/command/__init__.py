@@ -10,7 +10,7 @@ from src.infrastructure.command.phonetic_matcher import (
     DEFAULT_PHONEME_THRESHOLD,
     DEFAULT_LEVENSHTEIN_THRESHOLD,
 )
-from src.infrastructure.command.levenshtein_command_analyzer import LevenshteinCommandAnalyzer
+from src.infrastructure.command.phonetic_command_analyzer import PhoneticCommandAnalyzer
 
 __all__ = [
     "EmptyCommandAnalyzer",
@@ -20,5 +20,5 @@ __all__ = [
     "PhoneticMatch",
     "DEFAULT_PHONEME_THRESHOLD",
     "DEFAULT_LEVENSHTEIN_THRESHOLD",
-    "LevenshteinCommandAnalyzer",
+    "PhoneticCommandAnalyzer",
 ]

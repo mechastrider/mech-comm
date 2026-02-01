@@ -28,7 +28,7 @@ pip install -r requirements.txt
 ```
 
 2. Скачайте модель Vosk для русского языка и поместите в папку `models/`:
-   - Рекомендуется: `vosk-model-ru-0.42`
+   - Рекомендуется: `vosk-model-small-ru-0.22` (лёгкая) или `vosk-model-ru-0.42` (полная)
    - Скачать можно с [официального сайта Vosk](https://alphacephei.com/vosk/models)
 
 3. Настройте конфигурацию в файле `config/app_config.yaml` (см. [CONFIG.md](CONFIG.md))
@@ -48,12 +48,14 @@ python main.py
 
 ## Конфигурация
 
-Подробное описание всех параметров конфигурации доступно в файле [CONFIG.md](CONFIG.md).
+Подробное описание всех параметров конфигурации доступно в файле [CONFIG.md](CONFIG.md). Команды задаются пресетами в `presets/` (например, `mw5mercs.default.json`); пресет по умолчанию указывается в `config/app_config.yaml` в секции `command_analyzer.commands_default_preset`.
 
-## Архитектура
+## Документация
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — общая архитектура приложения
+- [CONFIG.md](CONFIG.md) — параметры конфигурации
 - [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
+- [docs/TESTING.md](docs/TESTING.md) — запуск тестов
 
 ## Лицензия
 

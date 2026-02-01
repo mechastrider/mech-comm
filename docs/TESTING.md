@@ -10,7 +10,7 @@ tests/
 │   └── test_command_schema_repository.py
 └── integration/                    # Интеграционные тесты
     ├── __init__.py
-    └── test_levenshtein_command_analyzer_mw5_integration.py
+    └── test_phonetic_command_analyzer_mw5_integration.py
 ```
 
 ## Установка зависимостей
@@ -133,7 +133,7 @@ def test_load_from_json(tmp_path):
 
 ### Интеграционные тесты
 
-Интеграционные тесты проверяют LevenshteinCommandAnalyzer с пресетом MW5 — см. `tests/integration/test_levenshtein_command_analyzer_mw5_integration.py`.
+Интеграционные тесты проверяют PhoneticCommandAnalyzer с пресетом MW5 — см. `tests/integration/test_phonetic_command_analyzer_mw5_integration.py`.
 
 ## CI/CD
 

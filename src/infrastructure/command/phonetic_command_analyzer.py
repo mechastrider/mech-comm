@@ -60,7 +60,7 @@ def _levenshtein_similarity(s1: str, s2: str) -> float:
     return 1.0 - distance / max_len
 
 
-class LevenshteinCommandAnalyzer:
+class PhoneticCommandAnalyzer:
     """Анализатор команд на основе фонетики и расстояния Левенштейна.
 
     Не использует эмбеддинги — сравнивает входные n-граммы с эталонными фразами
@@ -107,7 +107,7 @@ class LevenshteinCommandAnalyzer:
         self._precompute_phonemes()
 
         logger.info(
-            "LevenshteinCommandAnalyzer initialized: %d commands, "
+            "PhoneticCommandAnalyzer initialized: %d commands, "
             "phoneme_thresholds=%s, levenshtein_thresholds=%s, max_ngram=%d",
             len(schemas),
             self._phoneme_thresholds,

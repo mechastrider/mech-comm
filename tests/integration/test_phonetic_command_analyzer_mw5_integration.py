@@ -1,4 +1,4 @@
-"""Integration tests for LevenshteinCommandAnalyzer with MW5 Mercenaries preset.
+"""Integration tests for PhoneticCommandAnalyzer with MW5 Mercenaries preset.
 
 Использует настройки из config/app_config.yaml (и override), как в эксплуатации.
 Анализатор на фонетике + Левенштейне без эмбеддингов.
@@ -10,7 +10,7 @@ from typing import List, Dict, Any
 from src.domain.entities.command import CommandSchema
 from src.infrastructure.config.config_loader import ConfigLoader
 from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
-from src.infrastructure.command.levenshtein_command_analyzer import LevenshteinCommandAnalyzer
+from src.infrastructure.command.phonetic_command_analyzer import PhoneticCommandAnalyzer
 
 
 # Пути к конфигу (как в main.py)
@@ -78,19 +78,19 @@ def mw5_schemas(mw5_schema_repository) -> List[CommandSchema]:
 
 
 @pytest.fixture(scope="module")
-def mw5_levenshtein_analyzer(
+def mw5_phonetic_analyzer(
     mw5_schemas: List[CommandSchema],
     command_analyzer_config: Dict[str, Any],
-) -> LevenshteinCommandAnalyzer:
-    """LevenshteinCommandAnalyzer с параметрами из конфига."""
+) -> PhoneticCommandAnalyzer:
+    """PhoneticCommandAnalyzer с параметрами из конфига."""
     phoneme_thresholds = command_analyzer_config.get(
-        "levenshtein_phoneme_thresholds", [0.90, 0.85, 0.80]
+        "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
     )
     char_thresholds = command_analyzer_config.get(
-        "levenshtein_char_thresholds", [0.85, 0.75, 0.70]
+        "phonetic_char_thresholds", [0.85, 0.75, 0.70]
     )
     max_ngram_length = command_analyzer_config.get("max_ngram_length", 4)
-    return LevenshteinCommandAnalyzer(
+    return PhoneticCommandAnalyzer(
         schemas=mw5_schemas,
         phoneme_thresholds=phoneme_thresholds,
         levenshtein_thresholds=char_thresholds,
@@ -98,8 +98,8 @@ def mw5_levenshtein_analyzer(
     )
 
 
-class TestLevenshteinCommandAnalyzerMw5Integration:
-    """Интеграционные тесты LevenshteinCommandAnalyzer с пресетом MW5."""
+class TestPhoneticCommandAnalyzerMw5Integration:
+    """Интеграционные тесты PhoneticCommandAnalyzer с пресетом MW5."""
 
     def test_schemas_loaded_from_preset(self, mw5_schemas: List[CommandSchema]):
         """Пресет MW5 загружается и содержит ожидаемые команды."""
@@ -146,10 +146,10 @@ class TestLevenshteinCommandAnalyzerMw5Integration:
         self,
         text: str,
         expected_commands: List[str],
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Точные фразы из пресета распознаются, случайные — нет."""
-        result = mw5_levenshtein_analyzer.analyze_text(text)
+        result = mw5_phonetic_analyzer.analyze_text(text)
         if not expected_commands:
             assert result == [], (
                 f"Expected no commands for '{text}', got {[c.schema.name for c in result]}"
@@ -163,11 +163,11 @@ class TestLevenshteinCommandAnalyzerMw5Integration:
 
     def test_phonetic_correction(
         self,
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Фонетически близкие фразы распознаются (а такую ≈ атакуй)."""
         # "а такую" фонетически близко к "атакую" / "атакуй"
-        result = mw5_levenshtein_analyzer.analyze_text("а такую")
+        result = mw5_phonetic_analyzer.analyze_text("а такую")
         recognized_names = [cmd.schema.name for cmd in result]
         # Если фонемы совпадают с "атакуй", то attack; иначе пустой результат допустим
         # (зависит от порогов и наличия "атакуй" в пресете)
@@ -179,24 +179,24 @@ class TestLevenshteinCommandAnalyzerMw5Integration:
 
     def test_no_false_positive_for_unrelated_phrase(
         self,
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Случайная фраза не распознаётся как команда."""
-        result = mw5_levenshtein_analyzer.analyze_text("привет мир сегодня отличный день")
+        result = mw5_phonetic_analyzer.analyze_text("привет мир сегодня отличный день")
         assert result == [], f"Expected no commands, got {[c.schema.name for c in result]}"
 
     def test_analyze_words_compatibility(
         self,
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Совместимость с протоколом CommandAnalyzer: analyze([слова]) работает."""
-        result = mw5_levenshtein_analyzer.analyze(["отмена"])
+        result = mw5_phonetic_analyzer.analyze(["отмена"])
         assert len(result) >= 1
         assert result[0].schema.name == "cancel_order"
 
     def test_analyzer_is_fast(
         self,
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Анализатор работает быстро (нет загрузки модели)."""
         import time
@@ -210,17 +210,17 @@ class TestLevenshteinCommandAnalyzerMw5Integration:
         ]
         start = time.perf_counter()
         for phrase in phrases:
-            mw5_levenshtein_analyzer.analyze_text(phrase)
+            mw5_phonetic_analyzer.analyze_text(phrase)
         elapsed = time.perf_counter() - start
         # Должно быть очень быстро (< 100 мс на 5 фраз)
         assert elapsed < 0.1, f"Analysis took {elapsed:.3f}s, expected < 0.1s"
 
     def test_method_reported_in_result(
         self,
-        mw5_levenshtein_analyzer: LevenshteinCommandAnalyzer,
+        mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Метод сопоставления (exact/phoneme/levenshtein) доступен в результате."""
-        result = mw5_levenshtein_analyzer.analyze_text("атакуй")
+        result = mw5_phonetic_analyzer.analyze_text("атакуй")
         if result:
             # Проверяем, что _method атрибут присутствует
             assert hasattr(result[0], "_method")
