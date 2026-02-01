@@ -211,6 +211,12 @@ class MainWindowController:
         """
         return self._is_listening
 
+    def set_command_analyzer(
+        self, analyzer: Optional[CommandAnalyzer]
+    ) -> None:
+        """Установить анализатор команд (для перезагрузки при смене пресета)."""
+        self._command_analyzer = analyzer
+
     def is_mechcomm_enabled(self) -> bool:
         """Проверить, включена ли симуляция клавиш (голосовой ввод)."""
         return self._mechcomm_enabled
@@ -324,12 +330,6 @@ class MainWindowController:
         if isinstance(self._config_repository, ConfigRepositoryImpl):
             self._config_repository.save_commands_default_preset(preset_name)
             logger.info(f"Saved commands preset name: {preset_name}")
-            
-            # Перезагружаем анализатор команд, если он есть
-            # Для этого нужно пересоздать CommandSchemaRepository и PhraseCommandAnalyzer
-            # Но у нас нет доступа к embedding_service здесь
-            # Поэтому просто логируем, что требуется перезапуск приложения
-            logger.warning("Command preset changed. Please restart the application for changes to take effect.")
     
     def _on_recognition(self, result: RecognitionResult) -> None:
         """Обработчик результатов распознавания.
