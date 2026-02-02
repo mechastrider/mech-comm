@@ -1,9 +1,14 @@
 """Recognition log component."""
 from datetime import datetime
-from typing import List
+from typing import List, Union
 import customtkinter as ctk
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand, SystemAction
+from src.domain.entities.command import (
+    RecognizedCommand,
+    CompoundRecognizedCommand,
+    SystemAction,
+    get_command_display_info
+)
 
 
 class RecognitionLog(ctk.CTkScrollableFrame):
@@ -82,7 +87,7 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         self._parent_canvas.yview_moveto(1.0)
     
     def add_command_entry(
-        self, command: RecognizedCommand, is_voice_active: bool = True
+        self, command: Union[RecognizedCommand, CompoundRecognizedCommand], is_voice_active: bool = True
     ) -> None:
         """Добавить запись о распознанной команде (зеленый или желтый цвет).
         
@@ -90,21 +95,24 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         Желтый: обычная команда при выключенном голосовом вводе.
         
         Args:
-            command: Распознанная команда.
+            command: Распознанная команда (простая или составная).
             is_voice_active: Включен ли голосовой ввод (состояние после обработки команд).
         """
         time_str = datetime.now().strftime("%H:%M:%S")
         
+        # Получаем информацию для отображения через helper функцию
+        name, matched_words_list, confidence, is_system_action = get_command_display_info(command)
+        
         # Формируем текст записи
-        matched_words = ", ".join(command.matched_words)
+        matched_words = ", ".join(matched_words_list)
         entry_text = (
-            f"[{time_str}] [CMD] {command.schema.name}\n"
+            f"[{time_str}] [CMD] {name}\n"
             f"  Слова: [{matched_words}] "
-            f"(уверенность: {command.confidence:.2f})"
+            f"(уверенность: {confidence:.2f})"
         )
         
         # Системные команды всегда срабатывают — показываем зеленым
-        is_effective = is_voice_active or isinstance(command.schema.action, SystemAction)
+        is_effective = is_voice_active or is_system_action
         color = self.COMMAND_COLOR if is_effective else self.COMMAND_DISABLED_COLOR
         entry_label = ctk.CTkLabel(
             self,
@@ -127,12 +135,12 @@ class RecognitionLog(ctk.CTkScrollableFrame):
         self.after(10, self._scroll_to_bottom)
     
     def add_commands(
-        self, commands: List[RecognizedCommand], is_voice_active: bool = True
+        self, commands: List[Union[RecognizedCommand, CompoundRecognizedCommand]], is_voice_active: bool = True
     ) -> None:
         """Добавить несколько распознанных команд.
         
         Args:
-            commands: Список распознанных команд.
+            commands: Список распознанных команд (простых или составных).
             is_voice_active: True — зеленый цвет, False — желтый.
         """
         for command in commands:

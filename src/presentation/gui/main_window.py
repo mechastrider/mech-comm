@@ -2,7 +2,7 @@
 import customtkinter as ctk
 import traceback
 from tkinter import BooleanVar, Menu, StringVar
-from typing import Optional, List, Callable
+from typing import Optional, List, Callable, Union
 from src.presentation.gui.components.status_indicator import StatusIndicator
 from src.presentation.gui.components.recognition_log import RecognitionLog
 from src.presentation.gui.components.audio_level_indicator import AudioLevelIndicator
@@ -12,7 +12,12 @@ from src.presentation.gui.components.command_popup import CommandPopup, CommandP
 from src.presentation.gui.dialogs.settings_dialog import SettingsDialog, SettingsData
 from src.presentation.controllers.main_window_controller import MainWindowController
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand, SystemAction
+from src.domain.entities.command import (
+    RecognizedCommand,
+    CompoundRecognizedCommand,
+    SystemAction,
+    get_command_display_info
+)
 from src.infrastructure.metrics.metrics_collector import RecognitionMetrics
 from src.application.interfaces.voice_activity_detector import SpeechState
 import logging
@@ -285,7 +290,7 @@ class MainWindow(ctk.CTk):
         self.after(0, lambda: self._vad_indicator.set_state(state))
     
     def _on_commands(
-        self, commands: List[RecognizedCommand], mechcomm_enabled: bool = True
+        self, commands: List[Union[RecognizedCommand, CompoundRecognizedCommand]], mechcomm_enabled: bool = True
     ) -> None:
         """Обработчик распознанных команд.
         
@@ -293,7 +298,7 @@ class MainWindow(ctk.CTk):
         с состоянием контроллера после обработки команд.
         
         Args:
-            commands: Список распознанных команд.
+            commands: Список распознанных команд (простых или составных).
             mechcomm_enabled: Включен ли голосовой ввод (состояние после обработки).
         """
         def _apply_commands_ui() -> None:
@@ -301,12 +306,27 @@ class MainWindow(ctk.CTk):
                 commands, is_voice_active=mechcomm_enabled
             )
             if mechcomm_enabled and commands:
-                self._command_popup.show_command(commands[-1].schema.name)
+                # Используем helper функцию для получения имени команды
+                last_cmd_name = get_command_display_info(commands[-1])[0]
+                self._command_popup.show_command(last_cmd_name)
+            
             # «Отключить микрофон» выполняем здесь (главный поток), как нажатие кнопки
+            # Проверяем как простые, так и составные команды
             for cmd in commands:
-                if isinstance(cmd.schema.action, SystemAction) and cmd.schema.action.action_id == "disable_microphone":
-                    self._controller.stop_listening()
-                    break
+                if isinstance(cmd, CompoundRecognizedCommand):
+                    # Для составных команд проверяем все листья
+                    for leaf in cmd.matched_leaves:
+                        if isinstance(leaf.schema.action, SystemAction) and \
+                           leaf.schema.action.action_id == "disable_microphone":
+                            self._controller.stop_listening()
+                            return
+                else:
+                    # Для простых команд проверяем напрямую
+                    if isinstance(cmd.schema.action, SystemAction) and \
+                       cmd.schema.action.action_id == "disable_microphone":
+                        self._controller.stop_listening()
+                        return
+            
             # Синхронизируем надписи кнопок с контроллером (микрофон, голосовой ввод)
             self._update_ui()
 

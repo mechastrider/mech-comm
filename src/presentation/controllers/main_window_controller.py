@@ -1,5 +1,5 @@
 """Main window controller."""
-from typing import Optional, Callable, List, Tuple
+from typing import Optional, Callable, List, Tuple, Union
 from src.application.use_cases.start_listening_use_case import StartListeningUseCase
 from src.application.use_cases.stop_listening_use_case import StopListeningUseCase
 from src.application.use_cases.execute_command_use_case import ExecuteCommandUseCase
@@ -11,7 +11,7 @@ from src.application.interfaces.voice_activity_detector import (
     SpeechState
 )
 from src.domain.entities.recognition_result import RecognitionResult
-from src.domain.entities.command import RecognizedCommand, SystemAction
+from src.domain.entities.command import RecognizedCommand, CompoundRecognizedCommand, SystemAction
 from src.domain.repositories.config_repository import ConfigRepository
 from src.infrastructure.metrics.metrics_collector import MetricsCollector
 from src.infrastructure.config.config_repository_impl import ConfigRepositoryImpl
@@ -64,7 +64,7 @@ class MainWindowController:
         self._level_callback: Optional[callable] = None
         self._metrics_callback: Optional[callable] = None
         self._vad_state_callback: Optional[Callable[[SpeechState], None]] = None
-        self._command_callback: Optional[Callable[[List[RecognizedCommand], bool], None]] = None
+        self._command_callback: Optional[Callable[[List[Union[RecognizedCommand, CompoundRecognizedCommand]], bool], None]] = None
     
     def set_recognition_callback(self, callback: callable) -> None:
         """Установить callback для результатов распознавания.
@@ -99,7 +99,7 @@ class MainWindowController:
     
     def set_command_callback(
         self,
-        callback: Optional[Callable[[List[RecognizedCommand], bool], None]]
+        callback: Optional[Callable[[List[Union[RecognizedCommand, CompoundRecognizedCommand]], bool], None]]
     ) -> None:
         """Установить callback для распознанных команд.
 
@@ -368,35 +368,61 @@ class MainWindowController:
                 recognized_commands = self._command_analyzer.analyze(result.words)
                 
                 if recognized_commands:
+                    # Логируем распознанные команды
                     for cmd in recognized_commands:
-                        logger.info(
-                            f"Command recognized: {cmd.schema.name} "
-                            f"(matched: {cmd.matched_words}, confidence: {cmd.confidence:.3f})"
-                        )
+                        if isinstance(cmd, CompoundRecognizedCommand):
+                            logger.info(
+                                f"Compound command recognized: {cmd.root.name} "
+                                f"(leaves: {len(cmd.matched_leaves)}, confidence: {cmd.total_confidence:.3f})"
+                            )
+                        else:
+                            logger.info(
+                                f"Command recognized: {cmd.schema.name} "
+                                f"(matched: {cmd.matched_words}, confidence: {cmd.confidence:.3f})"
+                            )
 
                     # Обрабатываем системные команды (без клавиатуры).
                     # disable_microphone выполняем в GUI (главный поток), чтобы не блокировать поток распознавания.
                     for cmd in recognized_commands:
-                        action = cmd.schema.action
-                        if isinstance(action, SystemAction):
-                            if action.action_id == "disable_mechcomm":
-                                self.set_mechcomm_enabled(False)
-                            elif action.action_id == "enable_mechcomm":
-                                self.set_mechcomm_enabled(True)
-                            # disable_microphone: команда передаётся в GUI, stop_listening() вызовется там
+                        # Извлекаем листовые команды для проверки системных действий
+                        leaf_commands = []
+                        if isinstance(cmd, CompoundRecognizedCommand):
+                            leaf_commands = cmd.matched_leaves
+                        else:
+                            leaf_commands = [cmd]
+                        
+                        for leaf_cmd in leaf_commands:
+                            action = leaf_cmd.schema.action
+                            if isinstance(action, SystemAction):
+                                if action.action_id == "disable_mechcomm":
+                                    self.set_mechcomm_enabled(False)
+                                elif action.action_id == "enable_mechcomm":
+                                    self.set_mechcomm_enabled(True)
+                                # disable_microphone: команда передаётся в GUI, stop_listening() вызовется там
 
                     # Выполняем несистемные команды через use case только при включённом голосовом вводе
                     if self._execute_command_use_case and self._mechcomm_enabled:
                         for cmd in recognized_commands:
-                            if isinstance(cmd.schema.action, SystemAction):
-                                continue
-                            try:
-                                self._execute_command_use_case.execute(cmd)
-                            except Exception as e:
-                                logger.error(
-                                    f"Error executing command '{cmd.schema.name}': {e}",
-                                    exc_info=True
+                            # Проверяем системные действия
+                            has_system_action = False
+                            if isinstance(cmd, CompoundRecognizedCommand):
+                                # Для compound команд проверяем все листья
+                                has_system_action = any(
+                                    isinstance(leaf.schema.action, SystemAction)
+                                    for leaf in cmd.matched_leaves
                                 )
+                            else:
+                                has_system_action = isinstance(cmd.schema.action, SystemAction)
+                            
+                            if not has_system_action:
+                                try:
+                                    self._execute_command_use_case.execute(cmd)
+                                except Exception as e:
+                                    cmd_name = cmd.root.name if isinstance(cmd, CompoundRecognizedCommand) else cmd.schema.name
+                                    logger.error(
+                                        f"Error executing command '{cmd_name}': {e}",
+                                        exc_info=True
+                                    )
 
                     # Передаём команды в GUI с флагом mechcomm_enabled
                     if self._command_callback:

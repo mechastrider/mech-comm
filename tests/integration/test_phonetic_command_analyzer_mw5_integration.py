@@ -2,20 +2,43 @@
 
 Использует настройки из config/app_config.yaml (и override), как в эксплуатации.
 Анализатор на фонетике + Левенштейне без эмбеддингов.
+
+Поддерживает compound-конфиг (sequence, oneOf): order, cancel_order, overheat и др.
 """
 import pytest
+from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Union
 
-from src.domain.entities.command import CommandSchema
+from src.domain.entities.command import (
+    CommandSchema,
+    CommandNode,
+    LeafCommand,
+    RecognizedCommand,
+    CompoundRecognizedCommand,
+)
 from src.infrastructure.config.config_loader import ConfigLoader
 from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+from src.infrastructure.command.system_commands import get_system_schemas
 from src.infrastructure.command.phonetic_command_analyzer import PhoneticCommandAnalyzer
 
 
 # Пути к конфигу (как в main.py)
 DEFAULT_CONFIG_BASE = "config/app_config.yaml"
 DEFAULT_CONFIG_OVERRIDE = "config/app_config.override.yaml"
+
+
+@dataclass(frozen=True)
+class ExpectedCommand:
+    """Ожидаемый результат распознавания команды.
+
+    Attributes:
+        root: Имя корневой команды (для простой — то же, что имя команды).
+        leaves: Имена листовых команд в порядке (пустой список для простой команды).
+    """
+
+    root: str
+    leaves: tuple[str, ...] = ()
 
 
 def _project_root() -> Path:
@@ -61,6 +84,29 @@ def _preset_path(commands_preset_name: str) -> str:
     return relative
 
 
+def _result_command_name(
+    cmd: Union[RecognizedCommand, CompoundRecognizedCommand]
+) -> str:
+    """Имя команды из результата (для простых и составных)."""
+    if isinstance(cmd, CompoundRecognizedCommand):
+        return cmd.root.name
+    return cmd.schema.name
+
+
+def _result_to_expected(
+    result: List[Union[RecognizedCommand, CompoundRecognizedCommand]],
+) -> List[ExpectedCommand]:
+    """Преобразовать результат анализа в список ExpectedCommand."""
+    expected_list: List[ExpectedCommand] = []
+    for cmd in result:
+        if isinstance(cmd, CompoundRecognizedCommand):
+            leaf_names = tuple(leaf.schema.name for leaf in cmd.matched_leaves)
+            expected_list.append(ExpectedCommand(root=cmd.root.name, leaves=leaf_names))
+        else:
+            expected_list.append(ExpectedCommand(root=cmd.schema.name, leaves=()))
+    return expected_list
+
+
 @pytest.fixture(scope="module")
 def mw5_schema_repository(command_analyzer_config: Dict[str, Any]):
     """Репозиторий схем команд из пресета, указанного в конфиге."""
@@ -72,17 +118,31 @@ def mw5_schema_repository(command_analyzer_config: Dict[str, Any]):
 
 
 @pytest.fixture(scope="module")
-def mw5_schemas(mw5_schema_repository) -> List[CommandSchema]:
-    """Схемы команд из пресета."""
-    return mw5_schema_repository.get_schemas()
+def mw5_command_nodes(mw5_schema_repository) -> List[CommandNode]:
+    """Узлы команд из пресета (поддержка compound)."""
+    return mw5_schema_repository.get_command_nodes()
 
 
 @pytest.fixture(scope="module")
 def mw5_phonetic_analyzer(
-    mw5_schemas: List[CommandSchema],
+    mw5_command_nodes: List[CommandNode],
     command_analyzer_config: Dict[str, Any],
 ) -> PhoneticCommandAnalyzer:
-    """PhoneticCommandAnalyzer с параметрами из конфига."""
+    """PhoneticCommandAnalyzer с параметрами из конфига (compound commands)."""
+    # Добавляем системные команды как LeafCommand
+    system_schemas = get_system_schemas()
+    system_nodes: List[CommandNode] = [
+        LeafCommand(
+            name=s.name,
+            type="command",
+            phrase_variations=s.phrase_variations,
+            action=s.action,
+            priority=s.priority,
+        )
+        for s in system_schemas
+    ]
+    all_nodes = system_nodes + mw5_command_nodes
+
     phoneme_thresholds = command_analyzer_config.get(
         "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
     )
@@ -91,104 +151,163 @@ def mw5_phonetic_analyzer(
     )
     max_ngram_length = command_analyzer_config.get("max_ngram_length", 4)
     return PhoneticCommandAnalyzer(
-        schemas=mw5_schemas,
+        command_nodes=all_nodes,
         phoneme_thresholds=phoneme_thresholds,
         levenshtein_thresholds=char_thresholds,
         max_ngram_length=max_ngram_length,
     )
 
 
-class TestPhoneticCommandAnalyzerMw5Integration:
-    """Интеграционные тесты PhoneticCommandAnalyzer с пресетом MW5."""
+def _node_names(nodes: List[CommandNode]) -> set:
+    """Рекурсивно собрать имена всех узлов (включая вложенные)."""
+    names = set()
 
-    def test_schemas_loaded_from_preset(self, mw5_schemas: List[CommandSchema]):
-        """Пресет MW5 загружается и содержит ожидаемые команды."""
-        names = {s.name for s in mw5_schemas}
-        assert "overheat" in names
+    def collect(node: CommandNode) -> None:
+        names.add(node.name)
+        if hasattr(node, "children"):
+            for child in node.children:
+                collect(child)
+
+    for node in nodes:
+        collect(node)
+    return names
+
+
+class TestPhoneticCommandAnalyzerMw5Integration:
+    """Интеграционные тесты PhoneticCommandAnalyzer с пресетом MW5 (compound config)."""
+
+    def test_command_nodes_loaded_from_preset(
+        self, mw5_command_nodes: List[CommandNode]
+    ):
+        """Пресет MW5 загружается и содержит ожидаемые команды (compound + простые)."""
+        names = _node_names(mw5_command_nodes)
+        # Compound: order (sequence)
+        assert "order" in names
+        # Листья внутри order
         assert "to_all_lance" in names
         assert "attack" in names
+        assert "follow_me" in names
         assert "cease_fire" in names
+        # Простые команды
+        assert "overheat" in names
+        assert "night_vision" in names
+        assert "thermovision" in names
+        assert "light" in names
         assert "cancel_order" in names
 
     @pytest.mark.parametrize(
-        "text,expected_commands",
+        "text,expected",
         [
-            # Точные совпадения (должны работать)
-            ("переключить тепловую перегрузку", ["overheat"]),
-            ("переключить ночное видение", ["night_vision"]),
-            ("переключить тепловизор", ["thermovision"]),
-            ("переключить фонари", ["light"]),
-            ("весь отряд", ["to_all_lance"]),
-            ("весь ленс", ["to_all_lance"]),
-            ("приказ копью", ["to_all_lance"]),
-            ("первый", ["to_first_lancemate"]),
-            ("второй", ["to_second_lancemate"]),
-            ("третий", ["to_third_lancemate"]),
-            ("атакуй", ["attack"]),
-            ("атакуй мою цель", ["attack"]),
-            ("открыть огонь", ["attack"]),
-            ("займись целью", ["attack"]),
-            ("следуй за мной", ["follow_me"]),
-            ("ко мне", ["follow_me"]),
-            ("прекратить огонь", ["cease_fire"]),
-            ("отмена", ["cancel_order"]),
-            ("отмена команды", ["cancel_order"]),
+            # Простые команды (top-level)
+            ("переключить тепловую перегрузку", [ExpectedCommand("overheat")]),
+            ("переключить ночное видение", [ExpectedCommand("night_vision")]),
+            ("переключить тепловизор", [ExpectedCommand("thermovision")]),
+            ("переключить фонари", [ExpectedCommand("light")]),
+            ("отмена", [ExpectedCommand("cancel_order")]),
+            ("отмена команды", [ExpectedCommand("cancel_order")]),
 
-            # # Ошибки распознавания
-            ("а такой моя цель", ["attack"]),
-            ("а такой", ["attack"]),
-            ("такой цель", ["attack"]),
-            ("первой", ["to_first_lancemate"]),
+            # Compound order: subject + directive (полные последовательности)
+            (
+                "весь отряд атакуй",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "весь ленс атакуй",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "приказ копью атакуй цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "команда всем открыть огонь",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "первый следуй за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "боец один ко мне",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "второй займись целью",
+                [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
+            ),
+            (
+                "третий иди на позицию",
+                [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
+            ),
+            (
+                "весь отряд прекратить огонь",
+                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+            ),
 
-            # Ложные срабатывания (не должны распознаваться)
+            # Фонетические приближения в compound
+            (
+                "весь отряд а такую",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),  # "а такую" ≈ "атакуй"
+            (
+                "первой следуй за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),  # "первой" ≈ "первый"
+
+            # Неполные фразы (только subject или только directive) — не распознаются
+            ("весь отряд", []),
+            ("первый", []),
+            ("атакуй", []),
+
+            # Ложные срабатывания
             ("тебя скопировать то", []),
             ("так как у", []),
-            ("краше", []),  # Левенштейн не даст ложного "буст"
+            ("краше", []),
             ("как дела погода отличная", []),
         ],
     )
     def test_analyze_exact_phrases_from_preset(
         self,
         text: str,
-        expected_commands: List[str],
+        expected: List[ExpectedCommand],
         mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Точные фразы из пресета распознаются, случайные — нет."""
         result = mw5_phonetic_analyzer.analyze_text(text)
-        if not expected_commands:
+        actual = _result_to_expected(result)
+
+        if not expected:
             assert result == [], (
-                f"Expected no commands for '{text}', got {[c.schema.name for c in result]}"
+                f"Expected no commands for '{text}', got {actual}"
             )
         else:
             assert len(result) >= 1, f"Expected at least one command for '{text}'"
-            recognized_names = [cmd.schema.name for cmd in result]
-            assert recognized_names == expected_commands, (
-                f"For '{text}': expected {expected_commands}, got {recognized_names}"
+            assert actual == expected, (
+                f"For '{text}': expected {expected}, got {actual}"
             )
 
     def test_phonetic_correction(
         self,
         mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
-        """Фонетически близкие фразы распознаются (а такую ≈ атакуй)."""
-        # "а такую" фонетически близко к "атакую" / "атакуй"
-        result = mw5_phonetic_analyzer.analyze_text("а такую")
-        recognized_names = [cmd.schema.name for cmd in result]
-        # Если фонемы совпадают с "атакуй", то attack; иначе пустой результат допустим
-        # (зависит от порогов и наличия "атакуй" в пресете)
-        # Но как минимум не должно быть случайной команды
-        if recognized_names:
-            assert recognized_names[0] == "attack", (
-                f"Expected 'attack' for phonetic match, got {recognized_names}"
-            )
+        """Фонетически близкие фразы распознаются в compound (а такую ≈ атакуй)."""
+        result = mw5_phonetic_analyzer.analyze_text("весь отряд а такую")
+        actual = _result_to_expected(result)
+        expected = [ExpectedCommand("order", ("to_all_lance", "attack"))]
+        assert actual == expected, (
+            f"Expected {expected} for phonetic match 'а такую'≈'атакуй', got {actual}"
+        )
 
     def test_no_false_positive_for_unrelated_phrase(
         self,
         mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
         """Случайная фраза не распознаётся как команда."""
-        result = mw5_phonetic_analyzer.analyze_text("привет мир сегодня отличный день")
-        assert result == [], f"Expected no commands, got {[c.schema.name for c in result]}"
+        result = mw5_phonetic_analyzer.analyze_text(
+            "привет мир сегодня отличный день"
+        )
+        recognized_names = [_result_command_name(c) for c in result]
+        assert result == [], f"Expected no commands, got {recognized_names}"
 
     def test_analyze_words_compatibility(
         self,
@@ -196,8 +315,8 @@ class TestPhoneticCommandAnalyzerMw5Integration:
     ):
         """Совместимость с протоколом CommandAnalyzer: analyze([слова]) работает."""
         result = mw5_phonetic_analyzer.analyze(["отмена"])
-        assert len(result) >= 1
-        assert result[0].schema.name == "cancel_order"
+        actual = _result_to_expected(result)
+        assert actual == [ExpectedCommand("cancel_order")]
 
     def test_analyzer_is_fast(
         self,
@@ -207,26 +326,26 @@ class TestPhoneticCommandAnalyzerMw5Integration:
         import time
 
         phrases = [
-            "атакуй",
-            "первый",
+            "весь отряд атакуй",
+            "первый следуй за мной",
             "отмена команды",
             "переключить тепловизор",
-            "следуй за мной",
+            "весь ленс прекратить огонь",
         ]
         start = time.perf_counter()
         for phrase in phrases:
             mw5_phonetic_analyzer.analyze_text(phrase)
         elapsed = time.perf_counter() - start
-        # Должно быть очень быстро (< 100 мс на 5 фраз)
         assert elapsed < 0.1, f"Analysis took {elapsed:.3f}s, expected < 0.1s"
 
     def test_method_reported_in_result(
         self,
         mw5_phonetic_analyzer: PhoneticCommandAnalyzer,
     ):
-        """Метод сопоставления (exact/phoneme/levenshtein) доступен в результате."""
-        result = mw5_phonetic_analyzer.analyze_text("атакуй")
-        if result:
-            # Проверяем, что _method атрибут присутствует
-            assert hasattr(result[0], "_method")
-            assert result[0]._method in ("exact", "phoneme", "levenshtein")
+        """Метод сопоставления доступен в результате (простая команда)."""
+        result = mw5_phonetic_analyzer.analyze_text("отмена")
+        assert len(result) >= 1
+        cmd = result[0]
+        if isinstance(cmd, RecognizedCommand):
+            assert hasattr(cmd, "_method")
+            assert cmd._method in ("exact", "phoneme", "levenshtein")

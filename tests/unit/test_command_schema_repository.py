@@ -1,7 +1,13 @@
 """Unit tests for CommandSchemaRepository."""
 import pytest
 
-from src.domain.entities.command import KeyPressAction, KeyHoldAction
+from src.domain.entities.command import (
+    KeyPressAction,
+    KeyHoldAction,
+    LeafCommand,
+    SequenceCommand,
+    OneOfCommand
+)
 
 
 class TestCommandSchemaRepository:
@@ -176,3 +182,206 @@ class TestCommandSchemaRepository:
         preset_path, preset_title = load_preset_metadata(str(preset_file))
 
         assert preset_title == "no_title_preset"
+    
+    def test_parse_sequence_command(self, tmp_path):
+        """Тест парсинга команды типа sequence."""
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+
+        json_content = '''
+        {
+            "commands": [
+                {
+                    "name": "test_sequence",
+                    "type": "sequence",
+                    "commands": [
+                        {
+                            "name": "step1",
+                            "phrase_variations": ["шаг один"],
+                            "action": {"type": "key_press", "key": "1"}
+                        },
+                        {
+                            "name": "step2",
+                            "phrase_variations": ["шаг два"],
+                            "action": {"type": "key_press", "key": "2"}
+                        }
+                    ]
+                }
+            ]
+        }
+        '''
+
+        config_file = tmp_path / "test_sequence.json"
+        config_file.write_text(json_content, encoding='utf-8')
+
+        repository = CommandSchemaRepository(config_path=str(config_file))
+        nodes = repository.get_command_nodes()
+
+        assert len(nodes) == 1
+        assert isinstance(nodes[0], SequenceCommand)
+        assert nodes[0].name == "test_sequence"
+        assert nodes[0].type == "sequence"
+        assert len(nodes[0].children) == 2
+        
+        # Проверяем первый дочерний узел
+        assert isinstance(nodes[0].children[0], LeafCommand)
+        assert nodes[0].children[0].name == "step1"
+        assert nodes[0].children[0].phrase_variations == ["шаг один"]
+        
+        # Проверяем второй дочерний узел
+        assert isinstance(nodes[0].children[1], LeafCommand)
+        assert nodes[0].children[1].name == "step2"
+        assert nodes[0].children[1].phrase_variations == ["шаг два"]
+    
+    def test_parse_oneof_command(self, tmp_path):
+        """Тест парсинга команды типа oneOf."""
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+
+        json_content = '''
+        {
+            "commands": [
+                {
+                    "name": "test_oneof",
+                    "type": "oneOf",
+                    "commands": [
+                        {
+                            "name": "option1",
+                            "phrase_variations": ["вариант один"],
+                            "action": {"type": "key_press", "key": "a"}
+                        },
+                        {
+                            "name": "option2",
+                            "phrase_variations": ["вариант два"],
+                            "action": {"type": "key_press", "key": "b"}
+                        }
+                    ]
+                }
+            ]
+        }
+        '''
+
+        config_file = tmp_path / "test_oneof.json"
+        config_file.write_text(json_content, encoding='utf-8')
+
+        repository = CommandSchemaRepository(config_path=str(config_file))
+        nodes = repository.get_command_nodes()
+
+        assert len(nodes) == 1
+        assert isinstance(nodes[0], OneOfCommand)
+        assert nodes[0].name == "test_oneof"
+        assert nodes[0].type == "oneOf"
+        assert len(nodes[0].children) == 2
+        
+        # Проверяем дочерние узлы
+        assert isinstance(nodes[0].children[0], LeafCommand)
+        assert nodes[0].children[0].name == "option1"
+        assert isinstance(nodes[0].children[1], LeafCommand)
+        assert nodes[0].children[1].name == "option2"
+    
+    def test_parse_nested_structure(self, tmp_path):
+        """Тест парсинга вложенной структуры (sequence с oneOf внутри)."""
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+
+        json_content = '''
+        {
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "sequence",
+                    "commands": [
+                        {
+                            "name": "subject",
+                            "type": "oneOf",
+                            "commands": [
+                                {
+                                    "name": "to_all",
+                                    "phrase_variations": ["команда всем"],
+                                    "action": {"type": "key_press", "key": "f1"}
+                                },
+                                {
+                                    "name": "to_first",
+                                    "phrase_variations": ["боец один"],
+                                    "action": {"type": "key_press", "key": "f2"}
+                                }
+                            ]
+                        },
+                        {
+                            "name": "directive",
+                            "type": "oneOf",
+                            "commands": [
+                                {
+                                    "name": "attack",
+                                    "phrase_variations": ["атакуй"],
+                                    "action": {"type": "key_press", "key": "1"}
+                                },
+                                {
+                                    "name": "defend",
+                                    "phrase_variations": ["защищайся"],
+                                    "action": {"type": "key_press", "key": "2"}
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+        '''
+
+        config_file = tmp_path / "test_nested.json"
+        config_file.write_text(json_content, encoding='utf-8')
+
+        repository = CommandSchemaRepository(config_path=str(config_file))
+        nodes = repository.get_command_nodes()
+
+        assert len(nodes) == 1
+        assert isinstance(nodes[0], SequenceCommand)
+        assert nodes[0].name == "order"
+        assert len(nodes[0].children) == 2
+        
+        # Проверяем первый дочерний узел (oneOf)
+        subject = nodes[0].children[0]
+        assert isinstance(subject, OneOfCommand)
+        assert subject.name == "subject"
+        assert len(subject.children) == 2
+        assert isinstance(subject.children[0], LeafCommand)
+        assert subject.children[0].name == "to_all"
+        
+        # Проверяем второй дочерний узел (oneOf)
+        directive = nodes[0].children[1]
+        assert isinstance(directive, OneOfCommand)
+        assert directive.name == "directive"
+        assert len(directive.children) == 2
+        assert isinstance(directive.children[0], LeafCommand)
+        assert directive.children[0].name == "attack"
+    
+    def test_backward_compatibility(self, tmp_path):
+        """Тест обратной совместимости - команды без type работают как раньше."""
+        from src.infrastructure.command.command_schema_repository import CommandSchemaRepository
+
+        json_content = '''
+        {
+            "commands": [
+                {
+                    "name": "simple_cmd",
+                    "phrase_variations": ["простая команда"],
+                    "action": {"type": "key_press", "key": "x"}
+                }
+            ]
+        }
+        '''
+
+        config_file = tmp_path / "test_compat.json"
+        config_file.write_text(json_content, encoding='utf-8')
+
+        repository = CommandSchemaRepository(config_path=str(config_file))
+        
+        # Старый метод get_schemas() должен работать
+        schemas = repository.get_schemas()
+        assert len(schemas) == 1
+        assert schemas[0].name == "simple_cmd"
+        
+        # Новый метод get_command_nodes() должен работать
+        nodes = repository.get_command_nodes()
+        assert len(nodes) == 1
+        assert isinstance(nodes[0], LeafCommand)
+        assert nodes[0].name == "simple_cmd"
+        assert nodes[0].type == "command"

@@ -1,7 +1,10 @@
 """Execute command use case."""
 import logging
+import time
+from typing import Union
 from src.domain.entities.command import (
     RecognizedCommand,
+    CompoundRecognizedCommand,
     KeyPressAction,
     KeyHoldAction,
     SystemAction,
@@ -23,10 +26,25 @@ class ExecuteCommandUseCase:
         self._keyboard_simulator = keyboard_simulator
         logger.debug("ExecuteCommandUseCase initialized")
     
-    def execute(self, command: RecognizedCommand) -> None:
-        """Выполнить распознанную команду.
+    def execute(self, command: Union[RecognizedCommand, CompoundRecognizedCommand]) -> None:
+        """Выполнить распознанную команду (простую или составную).
         
-        Извлекает действие из схемы команды и выполняет его через KeyboardSimulator.
+        Для CompoundRecognizedCommand выполняет все листовые команды в порядке.
+        Для RecognizedCommand выполняет одно действие.
+        
+        Args:
+            command: Распознанная команда для выполнения.
+        
+        Raises:
+            ValueError: Если тип действия неизвестен или некорректен.
+        """
+        if isinstance(command, CompoundRecognizedCommand):
+            self.execute_compound(command)
+        else:
+            self._execute_single(command)
+    
+    def _execute_single(self, command: RecognizedCommand) -> None:
+        """Выполнить одну распознанную команду.
         
         Args:
             command: Распознанная команда для выполнения.
@@ -65,3 +83,31 @@ class ExecuteCommandUseCase:
             )
             # Не пробрасываем исключение дальше, чтобы не прерывать выполнение других команд
             raise
+    
+    def execute_compound(self, command: CompoundRecognizedCommand) -> None:
+        """Выполнить составную команду со всеми действиями из листовых команд в порядке.
+        
+        Args:
+            command: Составная распознанная команда для выполнения.
+        """
+        logger.info(
+            f"Executing compound command '{command.root.name}' with {len(command.matched_leaves)} actions "
+            f"(confidence: {command.total_confidence:.3f})"
+        )
+        
+        for idx, leaf_cmd in enumerate(command.matched_leaves):
+            try:
+                self._execute_single(leaf_cmd)
+                
+                # Небольшая задержка между действиями для надежности игрового ввода
+                # (особенно важно для быстрых последовательностей клавиш)
+                if idx < len(command.matched_leaves) - 1:
+                    time.sleep(0.05)  # 50ms задержка между действиями
+                    
+            except Exception as e:
+                logger.error(
+                    f"Error executing leaf command {idx + 1}/{len(command.matched_leaves)} "
+                    f"in compound command '{command.root.name}': {e}",
+                    exc_info=True
+                )
+                # Продолжаем выполнение остальных команд даже если одна упала

@@ -96,29 +96,73 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         from src.infrastructure.command.phonetic_command_analyzer import (
             PhoneticCommandAnalyzer,
         )
+        from src.domain.entities.command import LeafCommand
+        
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
-        schemas = schema_repository.get_schemas()
-        all_schemas = get_system_schemas() + schemas
-        if not schemas:
-            logger.warning("No command schemas found, command analyzer disabled")
-        else:
-            status_cb("Инициализация анализатора (Phonetic)...")
-            phoneme_thresholds = analyzer_config.get(
-                "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
-            )
-            char_thresholds = analyzer_config.get(
-                "phonetic_char_thresholds", [0.85, 0.75, 0.70]
-            )
-            command_analyzer = PhoneticCommandAnalyzer(
-                schemas=all_schemas,
-                phoneme_thresholds=phoneme_thresholds,
-                levenshtein_thresholds=char_thresholds,
-                max_ngram_length=max_ngram_length,
-            )
-            logger.info(
-                "PhoneticCommandAnalyzer initialized: %d commands",
-                len(all_schemas),
-            )
+        
+        # Пробуем загрузить как command nodes (поддержка compound команд)
+        try:
+            command_nodes = schema_repository.get_command_nodes()
+            system_schemas = get_system_schemas()
+            
+            # Конвертируем системные схемы в LeafCommand для добавления к командам
+            system_nodes = []
+            for schema in system_schemas:
+                system_nodes.append(LeafCommand(
+                    name=schema.name,
+                    type="command",
+                    phrase_variations=schema.phrase_variations,
+                    action=schema.action,
+                    priority=schema.priority
+                ))
+            
+            all_nodes = system_nodes + command_nodes
+            
+            if not command_nodes:
+                logger.warning("No command nodes found, command analyzer disabled")
+            else:
+                status_cb("Инициализация анализатора (Phonetic + Compound)...")
+                phoneme_thresholds = analyzer_config.get(
+                    "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
+                )
+                char_thresholds = analyzer_config.get(
+                    "phonetic_char_thresholds", [0.85, 0.75, 0.70]
+                )
+                command_analyzer = PhoneticCommandAnalyzer(
+                    command_nodes=all_nodes,
+                    phoneme_thresholds=phoneme_thresholds,
+                    levenshtein_thresholds=char_thresholds,
+                    max_ngram_length=max_ngram_length,
+                )
+                logger.info(
+                    "PhoneticCommandAnalyzer initialized: %d command nodes (compound commands supported)",
+                    len(all_nodes),
+                )
+        except Exception as e:
+            # Fallback на старый метод для обратной совместимости
+            logger.warning("Failed to load command nodes, falling back to schemas: %s", e)
+            schemas = schema_repository.get_schemas()
+            all_schemas = get_system_schemas() + schemas
+            if not schemas:
+                logger.warning("No command schemas found, command analyzer disabled")
+            else:
+                status_cb("Инициализация анализатора (Phonetic)...")
+                phoneme_thresholds = analyzer_config.get(
+                    "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
+                )
+                char_thresholds = analyzer_config.get(
+                    "phonetic_char_thresholds", [0.85, 0.75, 0.70]
+                )
+                command_analyzer = PhoneticCommandAnalyzer(
+                    schemas=all_schemas,
+                    phoneme_thresholds=phoneme_thresholds,
+                    levenshtein_thresholds=char_thresholds,
+                    max_ngram_length=max_ngram_length,
+                )
+                logger.info(
+                    "PhoneticCommandAnalyzer initialized: %d commands",
+                    len(all_schemas),
+                )
     except FileNotFoundError as e:
         logger.warning("Commands config not found, command analyzer disabled: %s", e)
     except ImportError as e:
