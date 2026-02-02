@@ -198,6 +198,14 @@ class TestPhoneticCommandAnalyzerMw5Integration:
     @pytest.mark.parametrize(
         "text,expected",
         [
+            # Системные команды
+            ("включить голосовой ввод", [ExpectedCommand("enable mechcomm")]),
+            ("включить мехком", [ExpectedCommand("enable mechcomm")]),
+            ("включить мягком", [ExpectedCommand("enable mechcomm")]),
+            ("отключить голосовой ввод", [ExpectedCommand("disable mechcomm")]),
+            ("отключить мехком", [ExpectedCommand("disable mechcomm")]),
+            ("отключить мягком", [ExpectedCommand("disable mechcomm")]),
+
             # Простые команды (top-level)
             ("переключить тепловую перегрузку", [ExpectedCommand("overheat")]),
             ("переключить ночное видение", [ExpectedCommand("night_vision")]),
@@ -253,6 +261,14 @@ class TestPhoneticCommandAnalyzerMw5Integration:
                 "первой следуй за мной",
                 [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
             ),  # "первой" ≈ "первый"
+            (
+                "команда всему копье такой тебя цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "команда всем атакое тебя цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
 
             # Неполные фразы (только subject или только directive) — не распознаются
             ("весь отряд", []),

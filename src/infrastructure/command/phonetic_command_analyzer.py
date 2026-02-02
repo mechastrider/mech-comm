@@ -433,6 +433,10 @@ class PhoneticCommandAnalyzer:
     def _match_compound_commands(self, words: List[str]) -> List[Union[RecognizedCommand, CompoundRecognizedCommand]]:
         """Сопоставить compound команды с входными словами.
         
+        Для каждой позиции собирает ВСЕ совпадения и выбирает лучшее по confidence,
+        чтобы избежать ложных срабатываний при фонетически близких фразах
+        (например, "включить мехком" vs "отключить мехком").
+        
         Args:
             words: Список слов для сопоставления.
         
@@ -447,34 +451,46 @@ class PhoneticCommandAnalyzer:
             if start_pos in used_positions:
                 continue
             
+            # Собираем ВСЕ совпадения для этой позиции (не break на первом)
+            # best_match: (positions, cmd, confidence, method_priority) для корректного сравнения
+            best_match: Optional[Tuple[set, Union[RecognizedCommand, CompoundRecognizedCommand], float, int]] = None
+            method_priority = {"exact": 3, "phoneme": 2, "levenshtein": 1}
+            
             for node in self._command_nodes:
                 match_result = self._match_node(node, words, start_pos)
                 
                 if match_result.matched:
-                    # Проверяем, что позиции не пересекаются с уже использованными
                     positions = set(range(start_pos, match_result.end_pos))
-                    if not positions & used_positions:
-                        # Создаем результат в зависимости от типа узла
-                        if isinstance(node, LeafCommand):
-                            # Для листовой команды возвращаем RecognizedCommand
-                            if match_result.leaves:
-                                results.append(match_result.leaves[0])
-                                used_positions.update(positions)
-                        elif isinstance(node, OneOfCommand) and len(match_result.leaves) == 1:
-                            # Для oneOf с одним совпавшим листом возвращаем просто RecognizedCommand
-                            results.append(match_result.leaves[0])
-                            used_positions.update(positions)
-                        else:
-                            # Для SequenceCommand и oneOf с несколькими листьями возвращаем CompoundRecognizedCommand
-                            compound_cmd = CompoundRecognizedCommand(
-                                root=node,
-                                matched_leaves=match_result.leaves,
-                                total_confidence=match_result.confidence,
-                                matched_words=match_result.matched_words
-                            )
-                            results.append(compound_cmd)
-                            used_positions.update(positions)
-                        break
+                    if positions & used_positions:
+                        continue
+                    
+                    # Формируем результат
+                    if isinstance(node, LeafCommand) and match_result.leaves:
+                        cmd: Union[RecognizedCommand, CompoundRecognizedCommand] = match_result.leaves[0]
+                    elif isinstance(node, OneOfCommand) and len(match_result.leaves) == 1:
+                        cmd = match_result.leaves[0]
+                    else:
+                        cmd = CompoundRecognizedCommand(
+                            root=node,
+                            matched_leaves=match_result.leaves,
+                            total_confidence=match_result.confidence,
+                            matched_words=match_result.matched_words
+                        )
+                    
+                    # Выбираем лучшее совпадение: сначала confidence, затем method (exact > phoneme > levenshtein)
+                    cmd_method = getattr(cmd, "_method", "phoneme") if hasattr(cmd, "_method") else "phoneme"
+                    if isinstance(cmd, CompoundRecognizedCommand):
+                        cmd_method = "phoneme"  # compound не имеет _method
+                    mp = method_priority.get(cmd_method, 0)
+                    score = (match_result.confidence, mp)
+                    
+                    if best_match is None or score > (best_match[2], best_match[3]):
+                        best_match = (positions, cmd, match_result.confidence, mp)
+            
+            if best_match:
+                positions, cmd, _, _ = best_match
+                results.append(cmd)
+                used_positions.update(positions)
         
         return results
     
