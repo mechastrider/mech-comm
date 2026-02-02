@@ -10,7 +10,6 @@
         "атака",
         "пли"
       ],
-      "negative_context": ["прекратить", "отставить"],
       "priority": 1,
       "action": {
         "type": "key_press",
@@ -25,7 +24,6 @@
         "звезда сюда",
         "отряд ко мне"
       ],
-      "negative_context": [],
       "priority": 2,
       "action": {
         "type": "key_press",
@@ -39,7 +37,6 @@
         "атакуйте цель",
         "огонь по цели"
       ],
-      "negative_context": ["прекратить"],
       "priority": 3,
       "action": {
         "type": "key_press",
@@ -52,7 +49,6 @@
         "перезарядка",
         "перезаряди"
       ],
-      "negative_context": [],
       "priority": 0,
       "action": {
         "type": "key_press",
@@ -66,7 +62,6 @@
         "буст",
         "форсаж"
       ],
-      "negative_context": [],
       "priority": 0,
       "action": {
         "type": "key_hold",

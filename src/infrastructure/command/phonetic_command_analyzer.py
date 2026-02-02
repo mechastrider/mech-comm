@@ -169,7 +169,7 @@ class PhoneticCommandAnalyzer:
         non_overlapping = self._resolve_overlaps(candidates)
         logger.debug("After overlap resolution: %d candidates", len(non_overlapping))
 
-        result = self._apply_negative_filter(non_overlapping, text)
+        result = self._to_recognized_commands(non_overlapping)
 
         for cmd in result:
             logger.info(
@@ -315,37 +315,20 @@ class PhoneticCommandAnalyzer:
         result.sort(key=lambda c: c.start_idx)
         return result
 
-    def _apply_negative_filter(
-        self,
-        candidates: List[MatchCandidate],
-        full_text: str,
+    def _to_recognized_commands(
+        self, candidates: List[MatchCandidate]
     ) -> List[RecognizedCommand]:
-        """Применить фильтр по негативному контексту и собрать RecognizedCommand."""
+        """Преобразовать кандидатов в RecognizedCommand."""
         result: List[RecognizedCommand] = []
-        text_lower = full_text.lower()
-
         for candidate in candidates:
-            has_negative = False
-            for neg in candidate.schema.negative_context:
-                if neg in text_lower:
-                    has_negative = True
-                    logger.debug(
-                        "Command %s filtered by negative context: '%s'",
-                        candidate.schema.name,
-                        neg,
-                    )
-                    break
-            if not has_negative:
-                confidence = max(0.0, min(1.0, candidate.similarity))
-                cmd = RecognizedCommand(
-                    schema=candidate.schema,
-                    matched_words=[candidate.phrase],
-                    confidence=confidence,
-                )
-                # Сохраняем метод для логирования (не часть RecognizedCommand)
-                cmd._method = candidate.method  # type: ignore
-                result.append(cmd)
-
+            confidence = max(0.0, min(1.0, candidate.similarity))
+            cmd = RecognizedCommand(
+                schema=candidate.schema,
+                matched_words=[candidate.phrase],
+                confidence=confidence,
+            )
+            cmd._method = candidate.method  # type: ignore
+            result.append(cmd)
         return result
 
     @property

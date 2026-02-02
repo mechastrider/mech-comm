@@ -186,12 +186,6 @@ class CommandSchemaRepository:
                 raise ValueError("Each phrase variation must be a non-empty string")
             phrase_variations.append(phrase.lower().strip())
         
-        negative_context: List[str] = []
-        if "negative_context" in data:
-            raw_negative = data["negative_context"]
-            if isinstance(raw_negative, list):
-                negative_context = [str(n).lower().strip() for n in raw_negative if n]
-        
         priority = data.get("priority", 0)
         if not isinstance(priority, int) or priority < 0:
             raise ValueError("Priority must be a non-negative integer")
@@ -202,7 +196,6 @@ class CommandSchemaRepository:
             name=name,
             phrase_variations=phrase_variations,
             action=action,
-            negative_context=negative_context,
             priority=priority
         )
     

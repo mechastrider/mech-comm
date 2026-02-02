@@ -166,7 +166,6 @@ class ConfigRepository(Protocol):
     {
       "name": "attack",
       "phrase_variations": ["атакуй", "открыть огонь"],
-      "negative_context": [],
       "priority": 0,
       "action": { "type": "key_press", "key": "f1" }
     }
@@ -227,7 +226,7 @@ gui:
 
 ### Добавление новой команды
 1. Добавить запись в массив `commands` в нужном пресете (или создать новый пресет).
-2. Указать `phrase_variations`, `action` (key_press / key_hold), при необходимости `negative_context` и `priority`.
+2. Указать `phrase_variations`, `action` (key_press / key_hold), при необходимости `priority`.
 
 ### Замена STT движка
 1. Реализовать протокол `STTEngine` в `src/application/interfaces/`.

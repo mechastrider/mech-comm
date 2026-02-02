@@ -54,14 +54,12 @@ class CommandSchema:
         name: Название команды для идентификации и логирования.
         phrase_variations: Фразовые вариации команды (например, ["открыть огонь", "атаковать"]).
         action: Действие, которое выполняется при распознавании команды.
-        negative_context: Слова/фразы, при наличии которых команда не срабатывает.
         priority: Приоритет команды при разрешении конфликтов (выше = важнее).
     """
     
     name: str
     phrase_variations: List[str]
     action: CommandAction
-    negative_context: List[str] = field(default_factory=list)
     priority: int = 0
     
     def __post_init__(self) -> None:
