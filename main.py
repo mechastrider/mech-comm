@@ -68,7 +68,7 @@ from src.presentation.gui.splash_screen import SplashScreen
 def create_command_analyzer(config_repository, config, status_callback=None):
     """Создать анализатор команд по конфигу (пресет + системные команды).
 
-    Используется PhoneticCommandAnalyzer (фонетика + Левенштейн).
+    Используется PhoneticCommandAnalyzer или PhoneticCommandAnalyzerV2 (фонетика + Левенштейн).
 
     Args:
         config_repository: Репозиторий конфигурации.
@@ -76,7 +76,7 @@ def create_command_analyzer(config_repository, config, status_callback=None):
         status_callback: Опциональный callback для статуса загрузки.
 
     Returns:
-        Экземпляр PhoneticCommandAnalyzer или None.
+        Экземпляр PhoneticCommandAnalyzer/PhoneticCommandAnalyzerV2 или None.
     """
     def _noop(_):
         pass
@@ -87,16 +87,29 @@ def create_command_analyzer(config_repository, config, status_callback=None):
     )
     commands_preset_path = f"./presets/{commands_preset_name}"
     max_ngram_length = analyzer_config.get("max_ngram_length", 4)
+    
+    # Выбор версии анализатора (v1 или v2)
+    analyzer_version = analyzer_config.get("analyzer_version", "v1")
+    
     command_analyzer = None
     try:
         from src.infrastructure.command.command_schema_repository import (
             CommandSchemaRepository,
         )
         from src.infrastructure.command.system_commands import get_system_schemas
-        from src.infrastructure.command.phonetic_command_analyzer import (
-            PhoneticCommandAnalyzer,
-        )
         from src.domain.entities.command import LeafCommand
+        
+        # Импортируем нужную версию анализатора
+        if analyzer_version == "v2":
+            from src.infrastructure.command.phonetic_command_analyzer_v2 import (
+                PhoneticCommandAnalyzerV2 as AnalyzerClass,
+            )
+            analyzer_name = "PhoneticCommandAnalyzerV2"
+        else:
+            from src.infrastructure.command.phonetic_command_analyzer import (
+                PhoneticCommandAnalyzer as AnalyzerClass,
+            )
+            analyzer_name = "PhoneticCommandAnalyzer"
         
         schema_repository = CommandSchemaRepository(config_path=commands_preset_path)
         
@@ -121,21 +134,22 @@ def create_command_analyzer(config_repository, config, status_callback=None):
             if not command_nodes:
                 logger.warning("No command nodes found, command analyzer disabled")
             else:
-                status_cb("Инициализация анализатора (Phonetic + Compound)...")
+                status_cb(f"Инициализация анализатора ({analyzer_name} + Compound)...")
                 phoneme_thresholds = analyzer_config.get(
                     "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
                 )
                 char_thresholds = analyzer_config.get(
                     "phonetic_char_thresholds", [0.85, 0.75, 0.70]
                 )
-                command_analyzer = PhoneticCommandAnalyzer(
+                command_analyzer = AnalyzerClass(
                     command_nodes=all_nodes,
                     phoneme_thresholds=phoneme_thresholds,
                     levenshtein_thresholds=char_thresholds,
                     max_ngram_length=max_ngram_length,
                 )
                 logger.info(
-                    "PhoneticCommandAnalyzer initialized: %d command nodes (compound commands supported)",
+                    "%s initialized: %d command nodes (compound commands supported)",
+                    analyzer_name,
                     len(all_nodes),
                 )
         except Exception as e:
@@ -146,21 +160,22 @@ def create_command_analyzer(config_repository, config, status_callback=None):
             if not schemas:
                 logger.warning("No command schemas found, command analyzer disabled")
             else:
-                status_cb("Инициализация анализатора (Phonetic)...")
+                status_cb(f"Инициализация анализатора ({analyzer_name})...")
                 phoneme_thresholds = analyzer_config.get(
                     "phonetic_phoneme_thresholds", [0.90, 0.85, 0.80]
                 )
                 char_thresholds = analyzer_config.get(
                     "phonetic_char_thresholds", [0.85, 0.75, 0.70]
                 )
-                command_analyzer = PhoneticCommandAnalyzer(
+                command_analyzer = AnalyzerClass(
                     schemas=all_schemas,
                     phoneme_thresholds=phoneme_thresholds,
                     levenshtein_thresholds=char_thresholds,
                     max_ngram_length=max_ngram_length,
                 )
                 logger.info(
-                    "PhoneticCommandAnalyzer initialized: %d commands",
+                    "%s initialized: %d commands",
+                    analyzer_name,
                     len(all_schemas),
                 )
     except FileNotFoundError as e:
