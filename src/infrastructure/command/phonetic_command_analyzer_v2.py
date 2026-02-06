@@ -2,9 +2,12 @@
 
 This version pre-expands all phrase_variations combinations at initialization time,
 making the matching algorithm simpler and more straightforward.
+
+Optimization: Uses BK-tree for fast fuzzy lookup of first word phonemes.
 """
 from dataclasses import dataclass, field
-from typing import List, Dict, Tuple, Optional, Union
+from typing import List, Dict, Tuple, Optional, Union, Set
+from collections import defaultdict
 import logging
 import re
 import itertools
@@ -33,6 +36,109 @@ PHONEME_MAP = {
 }
 
 
+# ============================================================================
+# BK-Tree Implementation for fuzzy string matching
+# ============================================================================
+
+
+def _levenshtein_distance(s1: str, s2: str) -> int:
+    """Расстояние Левенштейна между двумя строками."""
+    if s1 == s2:
+        return 0
+    if len(s1) < len(s2):
+        s1, s2 = s2, s1
+    if len(s2) == 0:
+        return len(s1)
+    
+    previous_row = list(range(len(s2) + 1))
+    for i, c1 in enumerate(s1):
+        current_row = [i + 1]
+        for j, c2 in enumerate(s2):
+            insertions = previous_row[j + 1] + 1
+            deletions = current_row[j] + 1
+            substitutions = previous_row[j] + (c1 != c2)
+            current_row.append(min(insertions, deletions, substitutions))
+        previous_row = current_row
+    return previous_row[-1]
+
+
+class BKTreeNode:
+    """Узел BK-дерева."""
+    
+    def __init__(self, word: str):
+        self.word = word
+        self.children: Dict[int, 'BKTreeNode'] = {}
+
+
+class BKTree:
+    """BK-дерево (Burkhard-Keller tree) для быстрого fuzzy-поиска строк.
+    
+    Позволяет найти все строки на расстоянии Левенштейна <= max_distance
+    за время O(log n) вместо O(n) при полном переборе.
+    """
+    
+    def __init__(self):
+        self.root: Optional[BKTreeNode] = None
+        self._size = 0
+    
+    def add(self, word: str) -> None:
+        """Добавить слово в дерево."""
+        if self.root is None:
+            self.root = BKTreeNode(word)
+            self._size = 1
+            return
+        
+        node = self.root
+        while True:
+            distance = _levenshtein_distance(word, node.word)
+            if distance == 0:
+                # Слово уже есть в дереве
+                return
+            
+            if distance in node.children:
+                node = node.children[distance]
+            else:
+                node.children[distance] = BKTreeNode(word)
+                self._size += 1
+                return
+    
+    def query(self, word: str, max_distance: int) -> List[Tuple[str, int]]:
+        """Найти все слова на расстоянии <= max_distance.
+        
+        Args:
+            word: Искомое слово.
+            max_distance: Максимальное расстояние Левенштейна.
+        
+        Returns:
+            Список кортежей (найденное_слово, расстояние).
+        """
+        if self.root is None:
+            return []
+        
+        results: List[Tuple[str, int]] = []
+        candidates = [self.root]
+        
+        while candidates:
+            node = candidates.pop()
+            distance = _levenshtein_distance(word, node.word)
+            
+            if distance <= max_distance:
+                results.append((node.word, distance))
+            
+            # Добавляем дочерние узлы в диапазоне [distance - max_distance, distance + max_distance]
+            low = max(0, distance - max_distance)
+            high = distance + max_distance
+            
+            for d in range(low, high + 1):
+                if d in node.children:
+                    candidates.append(node.children[d])
+        
+        return results
+    
+    def __len__(self) -> int:
+        return self._size
+
+
 @dataclass
 class ExpandedPhrase:
     """Развёрнутая комбинация фраз с предвычисленными фонемами.
@@ -43,12 +149,14 @@ class ExpandedPhrase:
         leaves: Листовые команды в порядке последовательности.
         phonemes: Предвычисленные фонемы для быстрого сравнения.
         word_count: Количество слов в фразе (для определения порога).
+        first_word_phonemes: Фонемы первого слова для индексации в BK-дереве.
     """
     phrase: str
     root: CommandNode
     leaves: List[LeafCommand]
     phonemes: str
     word_count: int
+    first_word_phonemes: str = ""
 
 
 @dataclass
@@ -153,21 +261,38 @@ class PhoneticCommandAnalyzerV2:
 
         # Развёртываем все комбинации фраз при инициализации
         self._expanded_phrases: List[ExpandedPhrase] = []
+        
+        # BK-дерево для быстрого fuzzy-поиска по фонемам первого слова
+        self._bk_tree = BKTree()
+        
+        # Индекс: фонемы первого слова -> список ExpandedPhrase
+        self._first_word_index: Dict[str, List[ExpandedPhrase]] = defaultdict(list)
+        
+        # Индекс для exact match: полные фонемы -> список ExpandedPhrase
+        self._exact_phonemes_index: Dict[str, List[ExpandedPhrase]] = defaultdict(list)
+        
+        # Индекс для exact match: оригинальная фраза -> список ExpandedPhrase
+        self._exact_phrase_index: Dict[str, List[ExpandedPhrase]] = defaultdict(list)
+        
         self._expand_all_combinations()
 
         logger.info(
             "PhoneticCommandAnalyzerV2 initialized: %d command nodes, "
-            "%d expanded phrase combinations, "
+            "%d expanded phrase combinations, BK-tree size: %d, "
             "phoneme_thresholds=%s, levenshtein_thresholds=%s, max_ngram=%d",
             len(self._command_nodes),
             len(self._expanded_phrases),
+            len(self._bk_tree),
             self._phoneme_thresholds,
             self._levenshtein_thresholds,
             max_ngram_length,
         )
 
     def _expand_all_combinations(self) -> None:
-        """Развернуть все возможные комбинации phrase_variations для всех команд."""
+        """Развернуть все возможные комбинации phrase_variations для всех команд.
+        
+        Также строит BK-дерево и индекс по фонемам первого слова для быстрого поиска.
+        """
         for node in self._command_nodes:
             expansions = self._expand_node(node)
             
@@ -177,19 +302,34 @@ class PhoneticCommandAnalyzerV2:
                 phonemes = _to_phonemes(phrase)
                 word_count = len(phrase_parts)
                 
+                # Фонемы первого слова для индексации
+                first_word = phrase_parts[0] if phrase_parts else ""
+                first_word_phonemes = _to_phonemes(first_word)
+                
                 expanded = ExpandedPhrase(
                     phrase=phrase,
                     root=node,
                     leaves=leaves,
                     phonemes=phonemes,
-                    word_count=word_count
+                    word_count=word_count,
+                    first_word_phonemes=first_word_phonemes
                 )
                 self._expanded_phrases.append(expanded)
+                
+                # Добавляем в BK-дерево и индекс по первому слову
+                self._bk_tree.add(first_word_phonemes)
+                self._first_word_index[first_word_phonemes].append(expanded)
+                
+                # Добавляем в индексы для exact match
+                self._exact_phonemes_index[phonemes].append(expanded)
+                self._exact_phrase_index[phrase].append(expanded)
         
         logger.debug(
-            "Expanded %d phrase combinations from %d command nodes",
+            "Expanded %d phrase combinations from %d command nodes, "
+            "BK-tree contains %d unique first-word phonemes",
             len(self._expanded_phrases),
-            len(self._command_nodes)
+            len(self._command_nodes),
+            len(self._bk_tree)
         )
 
     def _expand_node(
@@ -314,10 +454,15 @@ class PhoneticCommandAnalyzerV2:
     def _generate_ngrams(
         self, words: List[str]
     ) -> List[Tuple[str, int, int]]:
-        """Сгенерировать n-граммы. Возвращает список (phrase, start_idx, end_idx)."""
+        """Сгенерировать n-граммы. Возвращает список (phrase, start_idx, end_idx).
+        
+        Сортирует n-граммы от длинных к коротким для приоритетного поиска
+        более специфичных команд.
+        """
         ngrams: List[Tuple[str, int, int]] = []
         num_words = len(words)
-        for n in range(1, min(num_words + 1, self._max_ngram_length + 1)):
+        # Генерируем от длинных к коротким (reverse order)
+        for n in range(min(num_words, self._max_ngram_length), 0, -1):
             for i in range(num_words - n + 1):
                 phrase = " ".join(words[i : i + n])
                 ngrams.append((phrase, i, i + n))
@@ -336,47 +481,106 @@ class PhoneticCommandAnalyzerV2:
     def _find_candidates(
         self, ngrams: List[Tuple[str, int, int]]
     ) -> List[MatchCandidate]:
-        """Найти кандидатов среди n-грамм и развёрнутых фраз."""
+        """Найти кандидатов среди n-грамм.
+        
+        Оптимизации:
+        1. Сначала проверяем exact match через хэш-индексы (O(1))
+        2. Если нет exact match, используем BK-дерево для fuzzy поиска
+        3. Ранний выход при нахождении exact match
+        """
         candidates: List[MatchCandidate] = []
+        covered_positions: Set[int] = set()  # Позиции уже покрытые найденными командами
 
         for ngram_phrase, start, end in ngrams:
+            # Пропускаем n-граммы, полностью покрытые уже найденными командами
+            ngram_positions = set(range(start, end))
+            if ngram_positions <= covered_positions:
+                continue
+                
             ngram_length = end - start
+            ngram_phonemes = _to_phonemes(ngram_phrase)
+            
+            # === ФАЗА 1: Exact match через индексы (O(1)) ===
+            
+            found_match = False
+            
+            # 1a. Точное совпадение фразы
+            exact_phrase_matches = self._exact_phrase_index.get(ngram_phrase, [])
+            if exact_phrase_matches:
+                for expanded in exact_phrase_matches:
+                    if abs(ngram_length - expanded.word_count) <= 2:
+                        candidates.append(
+                            MatchCandidate(
+                                expanded=expanded,
+                                start_idx=start,
+                                end_idx=end,
+                                similarity=1.0,
+                                method="exact",
+                            )
+                        )
+                        covered_positions.update(ngram_positions)
+                        found_match = True
+                        break
+                if found_match:
+                    continue
+            
+            # 1b. Точное совпадение фонем
+            exact_phoneme_matches = self._exact_phonemes_index.get(ngram_phonemes, [])
+            if exact_phoneme_matches:
+                for expanded in exact_phoneme_matches:
+                    if abs(ngram_length - expanded.word_count) <= 2:
+                        candidates.append(
+                            MatchCandidate(
+                                expanded=expanded,
+                                start_idx=start,
+                                end_idx=end,
+                                similarity=1.0,
+                                method="phoneme",
+                            )
+                        )
+                        covered_positions.update(ngram_positions)
+                        found_match = True
+                        break
+                if found_match:
+                    continue
+            
+            # === ФАЗА 2: Fuzzy match через BK-дерево ===
+            
             phoneme_threshold = self._get_phoneme_threshold(ngram_length)
             lev_threshold = self._get_levenshtein_threshold(ngram_length)
-
-            ngram_phonemes = _to_phonemes(ngram_phrase)
-
-            # Сравниваем с каждой развёрнутой фразой
-            for expanded in self._expanded_phrases:
-                # Оптимизация: пропускаем фразы с сильно отличающейся длиной
-                # Но не слишком строго - позволяем до 2 слов разницы
+            
+            # Получаем фонемы первого слова n-граммы
+            ngram_words = ngram_phrase.split()
+            first_word_phonemes = _to_phonemes(ngram_words[0]) if ngram_words else ""
+            
+            # Динамическое расстояние на основе длины фонем
+            length = len(first_word_phonemes)
+            bk_max_distance = 1 if length <= 3 else (2 if length <= 5 else 3)
+            
+            # Используем BK-дерево для быстрого поиска похожих первых слов
+            similar_first_words = self._bk_tree.query(first_word_phonemes, bk_max_distance)
+            
+            # Собираем кандидатов из индекса
+            seen_ids: Set[int] = set()
+            potential_phrases: List[ExpandedPhrase] = []
+            for similar_phonemes, _ in similar_first_words:
+                for phrase in self._first_word_index.get(similar_phonemes, []):
+                    phrase_id = id(phrase)
+                    if phrase_id not in seen_ids:
+                        seen_ids.add(phrase_id)
+                        potential_phrases.append(phrase)
+            
+            # Fallback на полный перебор если BK-дерево не нашло кандидатов
+            if not potential_phrases:
+                potential_phrases = self._expanded_phrases
+            
+            # Fuzzy matching
+            for expanded in potential_phrases:
                 if abs(ngram_length - expanded.word_count) > 2:
                     continue
-
-                # 1. Точное совпадение
-                if ngram_phrase == expanded.phrase:
-                    candidates.append(
-                        MatchCandidate(
-                            expanded=expanded,
-                            start_idx=start,
-                            end_idx=end,
-                            similarity=1.0,
-                            method="exact",
-                        )
-                    )
-                    continue
-
-                # 2. Фонемное сравнение
-                if ngram_phonemes == expanded.phonemes:
-                    candidates.append(
-                        MatchCandidate(
-                            expanded=expanded,
-                            start_idx=start,
-                            end_idx=end,
-                            similarity=1.0,
-                            method="phoneme",
-                        )
-                    )
+                
+                # Пропускаем exact matches (уже проверили выше)
+                if ngram_phrase == expanded.phrase or ngram_phonemes == expanded.phonemes:
                     continue
 
                 phoneme_sim = _levenshtein_similarity(ngram_phonemes, expanded.phonemes)
@@ -392,7 +596,7 @@ class PhoneticCommandAnalyzerV2:
                     )
                     continue
 
-                # 3. Символьный Левенштейн (fallback)
+                # Символьный Левенштейн (fallback)
                 char_sim = _levenshtein_similarity(ngram_phrase, expanded.phrase)
                 if char_sim >= lev_threshold:
                     candidates.append(

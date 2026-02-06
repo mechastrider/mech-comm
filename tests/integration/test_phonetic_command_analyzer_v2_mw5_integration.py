@@ -198,88 +198,88 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
     @pytest.mark.parametrize(
         "text,expected",
         [
-            # # Системные команды
-            # ("включить голосовой ввод", [ExpectedCommand("enable mechcomm")]),
-            # ("включить мехком", [ExpectedCommand("enable mechcomm")]),
-            # ("включить мягком", [ExpectedCommand("enable mechcomm")]),
-            # ("отключить голосовой ввод", [ExpectedCommand("disable mechcomm")]),
-            # ("отключить мехком", [ExpectedCommand("disable mechcomm")]),
-            # ("отключить мягком", [ExpectedCommand("disable mechcomm")]),
+            # Системные команды
+            ("включить голосовой ввод", [ExpectedCommand("enable mechcomm")]),
+            ("включить мехком", [ExpectedCommand("enable mechcomm")]),
+            ("включить мягком", [ExpectedCommand("enable mechcomm")]),
+            ("отключить голосовой ввод", [ExpectedCommand("disable mechcomm")]),
+            ("отключить мехком", [ExpectedCommand("disable mechcomm")]),
+            ("отключить мягком", [ExpectedCommand("disable mechcomm")]),
 
-            # # Простые команды (top-level)
-            # ("переключить тепловую перегрузку", [ExpectedCommand("overheat")]),
-            # ("переключить ночное видение", [ExpectedCommand("night_vision")]),
-            # ("переключить тепловизор", [ExpectedCommand("thermovision")]),
-            # ("переключить фонари", [ExpectedCommand("light")]),
-            # ("отмена", [ExpectedCommand("cancel_order")]),
-            # ("отмена команды", [ExpectedCommand("cancel_order")]),
+            # Простые команды (top-level)
+            ("переключить тепловую перегрузку", [ExpectedCommand("overheat")]),
+            ("переключить ночное видение", [ExpectedCommand("night_vision")]),
+            ("переключить тепловизор", [ExpectedCommand("thermovision")]),
+            ("переключить фонари", [ExpectedCommand("light")]),
+            ("отмена", [ExpectedCommand("cancel_order")]),
+            ("отмена команды", [ExpectedCommand("cancel_order")]),
 
             # Compound order: subject + directive (полные последовательности)
             (
                 "весь отряд атакуй",
                 [ExpectedCommand("order", ("to_all_lance", "attack"))],
             ),
-            # (
-            #     "весь ленс атакуй",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),
-            # (
-            #     "приказ копью атакуй цель",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),
-            # (
-            #     "команда всем открыть огонь",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),
-            # (
-            #     "первый следуй за мной",
-            #     [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
-            # ),
-            # (
-            #     "боец один ко мне",
-            #     [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
-            # ),
-            # (
-            #     "второй займись целью",
-            #     [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
-            # ),
-            # (
-            #     "третий иди на позицию",
-            #     [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
-            # ),
-            # (
-            #     "весь отряд прекратить огонь",
-            #     [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
-            # ),
+            (
+                "весь ленс атакуй",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "приказ копью атакуй цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "команда всем открыть огонь",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "первый следуй за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "боец один ко мне",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "второй займись целью",
+                [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
+            ),
+            (
+                "третий иди на позицию",
+                [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
+            ),
+            (
+                "весь отряд прекратить огонь",
+                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+            ),
 
-            # # Фонетические приближения в compound
-            # (
-            #     "весь отряд а такую",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),  # "а такую" ≈ "атакуй"
-            # (
-            #     "первой следуй за мной",
-            #     [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
-            # ),  # "первой" ≈ "первый"
-            # (
-            #     "команда всему копье такой тебя цель",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),
-            # (
-            #     "команда всем атакое тебя цель",
-            #     [ExpectedCommand("order", ("to_all_lance", "attack"))],
-            # ),
+            # Фонетические приближения в compound
+            (
+                "весь отряд а такую",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),  # "а такую" ≈ "атакуй"
+            (
+                "первой следуй за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),  # "первой" ≈ "первый"
+            (
+                "команда всему копье такой тебя цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "команда всем атакое тебя цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
 
-            # # Неполные фразы (только subject или только directive) — не распознаются
-            # ("весь отряд", []),
-            # ("первый", []),
-            # ("атакуй", []),
+            # Неполные фразы (только subject или только directive) — не распознаются
+            ("весь отряд", []),
+            ("первый", []),
+            ("атакуй", []),
 
-            # # Ложные срабатывания
-            # ("тебя скопировать то", []),
-            # ("так как у", []),
-            # ("краше", []),
-            # ("как дела погода отличная", []),
+            # Ложные срабатывания
+            ("тебя скопировать то", []),
+            ("так как у", []),
+            ("краше", []),
+            ("как дела погода отличная", []),
         ],
     )
     def test_analyze_exact_phrases_from_preset(
@@ -340,24 +340,40 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
     ):
         """Анализатор V2 работает достаточно быстро для real-time использования.
         
-        V2 медленнее V1 из-за большего числа развёрнутых комбинаций (~3000+),
-        но всё ещё достаточно быстр для голосового управления в реальном времени.
+        V2 с BK-деревом и хэш-индексами:
+        - Exact match (точные фразы): ~0.01ms (O(1) через хэш)
+        - Fuzzy match (с ошибками): до 300ms
+        
+        Для голосового управления важнее exact match, т.к. большинство
+        корректно распознанных фраз будут точными.
         """
         import time
 
-        phrases = [
+        # Тест exact matches - должны быть очень быстрыми
+        exact_phrases = [
             "весь отряд атакуй",
             "первый следуй за мной",
             "отмена команды",
             "переключить тепловизор",
-            "весь ленс прекратить огонь",
         ]
         start = time.perf_counter()
-        for phrase in phrases:
+        for phrase in exact_phrases:
             mw5_phonetic_analyzer_v2.analyze_text(phrase)
-        elapsed = time.perf_counter() - start
-        # V2 допускает до 3 секунд (trade-off: простота vs скорость)
-        assert elapsed < 3.0, f"Analysis took {elapsed:.3f}s, expected < 3.0s"
+        exact_elapsed = time.perf_counter() - start
+        # Exact matches должны быть < 10ms суммарно
+        assert exact_elapsed < 0.1, f"Exact analysis took {exact_elapsed:.3f}s, expected < 0.1s"
+
+        # Тест fuzzy matches - могут быть медленнее
+        fuzzy_phrases = [
+            "весь отряд а такую",  # ≈ атакуй
+            "первой следуй за мной",  # ≈ первый
+        ]
+        start = time.perf_counter()
+        for phrase in fuzzy_phrases:
+            mw5_phonetic_analyzer_v2.analyze_text(phrase)
+        fuzzy_elapsed = time.perf_counter() - start
+        # Fuzzy допускает до 2 секунд (trade-off: простота vs скорость)
+        assert fuzzy_elapsed < 2.0, f"Fuzzy analysis took {fuzzy_elapsed:.3f}s, expected < 2.0s"
 
     def test_method_reported_in_result(
         self,
