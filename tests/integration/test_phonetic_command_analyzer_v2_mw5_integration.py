@@ -215,6 +215,7 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
             ("отмена команды", [ExpectedCommand("cancel_order")]),
 
             # Compound order: subject + directive (полные последовательности)
+            # to_all_lance + attack (вариации subject и directive)
             (
                 "весь отряд атакуй",
                 [ExpectedCommand("order", ("to_all_lance", "attack"))],
@@ -224,13 +225,94 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_all_lance", "attack"))],
             ),
             (
+                "весь ланс атакуй цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
                 "приказ копью атакуй цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "приказ отряду открыть огонь",
                 [ExpectedCommand("order", ("to_all_lance", "attack"))],
             ),
             (
                 "команда всем открыть огонь",
                 [ExpectedCommand("order", ("to_all_lance", "attack"))],
             ),
+            (
+                "команда всему копью займись целью",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "команда ленсу атакуй мою цель",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "всем бойцам займись противником",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "отряд огонь по противнику",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            (
+                "копье стреляй в него",
+                [ExpectedCommand("order", ("to_all_lance", "attack"))],
+            ),
+            # to_all_lance + follow_me
+            (
+                "весь отряд следуй за мной",
+                [ExpectedCommand("order", ("to_all_lance", "follow_me"))],
+            ),
+            (
+                "команда всему отряду за мной",
+                [ExpectedCommand("order", ("to_all_lance", "follow_me"))],
+            ),
+            (
+                "приказ ленсу ко мне",
+                [ExpectedCommand("order", ("to_all_lance", "follow_me"))],
+            ),
+            (
+                "ленс следовать за мной",
+                [ExpectedCommand("order", ("to_all_lance", "follow_me"))],
+            ),
+            # to_all_lance + go_there
+            (
+                "весь отряд иди на позицию",
+                [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            ),
+            # todo: исследовать почему не работает
+            # (
+            #     "команда копью удерживай позицию",
+            #     [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            # ),
+            (
+                "всему отряду занять позицию",
+                [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            ),
+            (
+                "отряд иди в точку",
+                [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            ),
+            (
+                "весь ленс займи позицию",
+                [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            ),
+            # to_all_lance + cease_fire
+            (
+                "весь отряд прекратить огонь",
+                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+            ),
+            (
+                "команда всем переключить режим огня",
+                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+            ),
+            (
+                "приказ отряду прекратить огонь",
+                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+            ),
+            # to_first_lancemate + directive
             (
                 "первый следуй за мной",
                 [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
@@ -240,16 +322,82 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
             ),
             (
+                "альфа за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "первый следовать за мной",
+                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
+            ),
+            (
+                "первый атакуй цель",
+                [ExpectedCommand("order", ("to_first_lancemate", "attack"))],
+            ),
+            (
+                "альфа займись целью",
+                [ExpectedCommand("order", ("to_first_lancemate", "attack"))],
+            ),
+            (
+                "боец один иди на точку",
+                [ExpectedCommand("order", ("to_first_lancemate", "go_there"))],
+            ),
+            (
+                "первый удерживать позицию",
+                [ExpectedCommand("order", ("to_first_lancemate", "go_there"))],
+            ),
+            # to_second_lancemate + directive
+            (
                 "второй займись целью",
                 [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
             ),
+            (
+                "боец два стреляй в него",
+                [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
+            ),
+            (
+                "браво ко мне",
+                [ExpectedCommand("order", ("to_second_lancemate", "follow_me"))],
+            ),
+            (
+                "второй следуй за мной",
+                [ExpectedCommand("order", ("to_second_lancemate", "follow_me"))],
+            ),
+            (
+                "второй займи позицию",
+                [ExpectedCommand("order", ("to_second_lancemate", "go_there"))],
+            ),
+            (
+                "браво иди на позицию",
+                [ExpectedCommand("order", ("to_second_lancemate", "go_there"))],
+            ),
+            (
+                "боец два прекратить огонь",
+                [ExpectedCommand("order", ("to_second_lancemate", "cease_fire"))],
+            ),
+            # to_third_lancemate + directive
             (
                 "третий иди на позицию",
                 [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
             ),
             (
-                "весь отряд прекратить огонь",
-                [ExpectedCommand("order", ("to_all_lance", "cease_fire"))],
+                "боец три атакуй цель",
+                [ExpectedCommand("order", ("to_third_lancemate", "attack"))],
+            ),
+            (
+                "чарли следуй за мной",
+                [ExpectedCommand("order", ("to_third_lancemate", "follow_me"))],
+            ),
+            (
+                "третий ко мне",
+                [ExpectedCommand("order", ("to_third_lancemate", "follow_me"))],
+            ),
+            (
+                "третий занять позицию",
+                [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
+            ),
+            (
+                "чарли переключить режим огня",
+                [ExpectedCommand("order", ("to_third_lancemate", "cease_fire"))],
             ),
 
             # Фонетические приближения в compound
