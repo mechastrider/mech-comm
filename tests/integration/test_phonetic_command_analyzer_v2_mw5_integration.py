@@ -292,6 +292,10 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_all_lance", "go_there"))],
             ),
             (
+                "все занять позицию",
+                [ExpectedCommand("order", ("to_all_lance", "go_there"))],
+            ),
+            (
                 "отряд иди в точку",
                 [ExpectedCommand("order", ("to_all_lance", "go_there"))],
             ),
