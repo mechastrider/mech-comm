@@ -1,72 +1,229 @@
 {
-  "title": "MechWarrior 5 Clans (default)",
+  "title": "MechWarrior 5 Clans (Wolves of Tukayyid)",
   "commands": [
     {
-      "name": "fire",
-      "phrase_variations": [
-        "огонь",
-        "открыть огонь",
-        "стреляй",
-        "атака",
-        "пли"
-      ],
-      "priority": 1,
-      "action": {
-        "type": "key_press",
-        "key": "space"
-      }
+      "name": "order",
+      "type": "sequence",
+      "commands": [
+        {
+          "name": "subject",
+          "type": "oneOf",
+          "commands": [
+            {
+              "name": "to_all_star",
+              "phrase_variations": [
+                "всем бойцам",
+                "всему отряду",
+                "весь отряд",
+                "звезда",
+                "команда",
+                "отряд",
+                "все"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f1"
+              }
+            },
+            {
+              "name": "to_first_lancemate",
+              "phrase_variations": [
+                "первый",
+                "альфа"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f2"
+              }
+            },
+            {
+              "name": "to_second_lancemate",
+              "phrase_variations": [
+                "второй",
+                "браво"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f3"
+              }
+            },
+            {
+              "name": "to_third_lancemate",
+              "phrase_variations": [
+                "третий",
+                "чарли"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f4"
+              }
+            },
+            {
+              "name": "to_fourth_lancemate",
+              "phrase_variations": [
+                "четвертый",
+                "дельта"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f5"
+              }
+            },
+            {
+              "name": "to_elementals",
+              "phrase_variations": [
+                "элементали"
+              ],
+              "priority": 1,
+              "action": {
+                "type": "key_press",
+                "key": "f6"
+              }
+            }
+          ]
+        },
+        {
+          "name": "directive",
+          "type": "oneOf",
+          "commands": [
+            {
+              "name": "attack",
+              "phrase_variations": [
+                "атакуй мою цель",
+                "атакуй цель",
+                "атакуй",
+                "атакуем цель",
+                "атаковать",
+                "атаковать цель",
+                "открыть огонь",
+                "огонь по противнику",
+                "возьми его на себя",
+                "стреляй в него",
+                "займитесь противником",
+                "займись противником",
+                "займись целью",
+                "займись этим",
+                "займись им",
+                "займись врагом"
+              ],
+              "priority": 2,
+              "action": {
+                "type": "key_press",
+                "key": "f1"
+              }
+            },
+            {
+              "name": "follow_me",
+              "phrase_variations": [
+                "следовать за мной",
+                "следуй за мной",
+                "за мной",
+                "ко мне"
+              ],
+              "priority": 2,
+              "action": {
+                "type": "key_press",
+                "key": "f4"
+              }
+            },
+            {
+              "name": "go_there",
+              "phrase_variations": [
+                "пойти в указанную точку",
+                "пойти в точку",
+                "иди на точку",
+                "иди на позицию",
+                "удерживай позицию",
+                "удерживать позицию",
+                "перейти на позицию",
+                "занять позицию",
+                "займи позицию",
+                "на позицию"
+              ],
+              "priority": 2,
+              "action": {
+                "type": "key_press",
+                "key": "f3"
+              }
+            },
+            {
+              "name": "cease_fire",
+              "phrase_variations": [
+                "прекратить огонь",
+                "переключить режим огня"
+              ],
+              "priority": 2,
+              "action": {
+                "type": "key_press",
+                "key": "f5"
+              }
+            },
+            {
+              "name": "repair",
+              "phrase_variations": [
+                "на ремонт",
+                "ремонтируйся"
+              ],
+              "priority": 2,
+              "action": {
+                "type": "key_press",
+                "key": "f6"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "name": "call_star",
+      "name": "cancel_order",
       "phrase_variations": [
-        "звезда ко мне",
-        "все ко мне",
-        "звезда сюда",
-        "отряд ко мне"
+        "отмена команды",
+        "отмена приказа",
+        "отмена"
       ],
       "priority": 2,
       "action": {
         "type": "key_press",
-        "key": "f1"
+        "key": "esc"
       }
     },
     {
-      "name": "attack_target",
+      "name": "overheat",
       "phrase_variations": [
-        "атаковать цель",
-        "атакуйте цель",
-        "огонь по цели"
-      ],
-      "priority": 3,
-      "action": {
-        "type": "key_press",
-        "key": "f2"
-      }
-    },
-    {
-      "name": "reload",
-      "phrase_variations": [
-        "перезарядка",
-        "перезаряди"
+        "переключить тепловую перегрузку"
       ],
       "priority": 0,
       "action": {
         "type": "key_press",
-        "key": "r"
+        "key": "o"
       }
     },
     {
-      "name": "boost",
+      "name": "night_vision",
       "phrase_variations": [
-        "ускорение",
-        "буст",
-        "форсаж"
+        "переключить ночное видение"
       ],
       "priority": 0,
       "action": {
-        "type": "key_hold",
-        "key": "shift",
-        "duration_ms": 2000
+        "type": "key_press",
+        "key": "n"
+      }
+    },
+    {
+      "name": "artillery_mode",
+      "phrase_variations": [
+        "режим авиаудара",
+        "режим артиллерии"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "h"
       }
     }
   ]

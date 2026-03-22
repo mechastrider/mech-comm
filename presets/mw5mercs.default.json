@@ -32,7 +32,6 @@
             {
               "name": "to_first_lancemate",
               "phrase_variations": [
-                "боец один",
                 "первый",
                 "альфа"
               ],
@@ -45,7 +44,6 @@
             {
               "name": "to_second_lancemate",
               "phrase_variations": [
-                "боец два",
                 "второй",
                 "браво"
               ],
@@ -58,7 +56,6 @@
             {
               "name": "to_third_lancemate",
               "phrase_variations": [
-                "боец три",
                 "третий",
                 "чарли"
               ],
