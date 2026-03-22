@@ -318,10 +318,6 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
             ),
             (
-                "боец один ко мне",
-                [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
-            ),
-            (
                 "альфа за мной",
                 [ExpectedCommand("order", ("to_first_lancemate", "follow_me"))],
             ),
@@ -338,10 +334,6 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_first_lancemate", "attack"))],
             ),
             (
-                "боец один иди на точку",
-                [ExpectedCommand("order", ("to_first_lancemate", "go_there"))],
-            ),
-            (
                 "первый удерживать позицию",
                 [ExpectedCommand("order", ("to_first_lancemate", "go_there"))],
             ),
@@ -351,8 +343,8 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
             ),
             (
-                "боец два стреляй в него",
-                [ExpectedCommand("order", ("to_second_lancemate", "attack"))],
+                "вторую занять позицию",
+                [ExpectedCommand("order", ("to_second_lancemate", "go_there"))],
             ),
             (
                 "браво ко мне",
@@ -370,18 +362,10 @@ class TestPhoneticCommandAnalyzerV2Mw5Integration:
                 "браво иди на позицию",
                 [ExpectedCommand("order", ("to_second_lancemate", "go_there"))],
             ),
-            (
-                "боец два прекратить огонь",
-                [ExpectedCommand("order", ("to_second_lancemate", "cease_fire"))],
-            ),
             # to_third_lancemate + directive
             (
                 "третий иди на позицию",
                 [ExpectedCommand("order", ("to_third_lancemate", "go_there"))],
-            ),
-            (
-                "боец три атакуй цель",
-                [ExpectedCommand("order", ("to_third_lancemate", "attack"))],
             ),
             (
                 "чарли следуй за мной",

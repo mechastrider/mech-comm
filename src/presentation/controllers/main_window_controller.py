@@ -362,11 +362,24 @@ class MainWindowController:
             except Exception as e:
                 logger.error(f"Error in recognition callback: {e}", exc_info=True)
         
-        # Анализируем команды только для финальных результатов с словами
-        if self._command_analyzer and result.is_final and result.words:
+        # Финальный результат: Vosk заполняет words; faster-whisper без word_timestamps — только text
+        if self._command_analyzer and result.is_final:
             try:
-                recognized_commands = self._command_analyzer.analyze(result.words)
-                
+                if result.words:
+                    recognized_commands = self._command_analyzer.analyze(result.words)
+                else:
+                    text = (result.text or "").strip()
+                    if not text:
+                        recognized_commands = []
+                    else:
+                        analyze_text = getattr(self._command_analyzer, "analyze_text", None)
+                        if callable(analyze_text):
+                            recognized_commands = analyze_text(text)
+                        else:
+                            recognized_commands = self._command_analyzer.analyze(
+                                [w for w in text.lower().split() if w]
+                            )
+
                 if recognized_commands:
                     # Логируем распознанные команды
                     for cmd in recognized_commands:
