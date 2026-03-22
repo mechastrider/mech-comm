@@ -251,6 +251,7 @@ def create_dependencies(
         if fw_language is not None and isinstance(fw_language, str) and fw_language.lower() in ('', 'auto'):
             fw_language = None
         fw_beam = int(fw_cfg.get('beam_size', 5))
+        fw_max_pending = int(fw_cfg.get('max_pending_segments', 2))
         fw_prompt = fw_cfg.get('initial_prompt')
         fw_vad_filter = bool(fw_cfg.get('vad_filter', False))
         fw_word_ts = bool(fw_cfg.get('word_timestamps', False))
@@ -265,16 +266,19 @@ def create_dependencies(
             compute_type=fw_compute,
             language=fw_language,
             beam_size=fw_beam,
+            max_pending_segments=fw_max_pending,
             initial_prompt=fw_prompt,
             vad_filter=fw_vad_filter,
             word_timestamps=fw_word_ts,
         )
         logger.info(
-            "Using faster-whisper STT: model=%s device=%s compute_type=%s language=%s",
+            "Using faster-whisper STT: model=%s device=%s compute_type=%s language=%s beam=%s max_pending=%s",
             fw_model,
             fw_device,
             fw_compute,
             fw_language,
+            fw_beam,
+            fw_max_pending,
         )
     else:
         vosk_cfg = stt_config.get('vosk') or {}

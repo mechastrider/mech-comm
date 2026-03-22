@@ -14,14 +14,15 @@ stt:
     model: small
     device: cpu
     compute_type: int8
-    beam_size: 5
+    beam_size: 1
+    max_pending_segments: 2
     initial_prompt: null
     vad_filter: false
     word_timestamps: false
 vad:
   threshold: 0.5  # Порог вероятности речи (0.0-1.0), выше = меньше ложных срабатываний
   min_speech_duration_ms: 250  # Минимальная длительность речи для фильтрации шумов
-  min_silence_duration_ms: 300  # Минимальная длительность тишины для определения конца речи
+  min_silence_duration_ms: 220  # Минимальная длительность тишины для определения конца речи
   speech_pad_ms: 30  # Padding вокруг сегментов речи
   pre_buffer_duration_ms: 300  # Pre-buffer для захвата начала речи (мс)
 command_analyzer:

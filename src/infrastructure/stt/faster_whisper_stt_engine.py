@@ -36,6 +36,7 @@ class FasterWhisperSTTEngine:
         initial_prompt: Optional[str] = None,
         vad_filter: bool = False,
         word_timestamps: bool = False,
+        max_pending_segments: int = 2,
     ) -> None:
         if faster_whisper is None:
             raise ImportError(
@@ -60,6 +61,7 @@ class FasterWhisperSTTEngine:
         self._initial_prompt = initial_prompt
         self._vad_filter = vad_filter
         self._word_timestamps = word_timestamps
+        self._max_pending_segments = max(1, int(max_pending_segments))
 
         self._buffer = bytearray()
         self._buffer_lock = threading.Lock()
@@ -106,7 +108,10 @@ class FasterWhisperSTTEngine:
             self._buffer.clear()
         self._worker_thread = threading.Thread(target=self._worker_loop, daemon=True)
         self._worker_thread.start()
-        logger.info("Started faster-whisper STT streaming")
+        logger.info(
+            "Started faster-whisper STT streaming (max_pending_segments=%d)",
+            self._max_pending_segments,
+        )
 
     def stop_streaming(self) -> None:
         if not self._is_streaming:
@@ -152,6 +157,19 @@ class FasterWhisperSTTEngine:
                 _MIN_PCM_BYTES,
             )
             return
+        dropped = 0
+        while self._job_queue.qsize() >= self._max_pending_segments:
+            try:
+                old_item = self._job_queue.get_nowait()
+                if old_item is not None:
+                    dropped += 1
+            except queue.Empty:
+                break
+        if dropped:
+            logger.warning(
+                "Dropped %d pending faster-whisper segment(s) to limit latency",
+                dropped,
+            )
         self._job_queue.put(pcm_copy)
 
     def is_streaming(self) -> bool:
