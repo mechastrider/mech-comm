@@ -61,7 +61,11 @@ class ConfigRepositoryImpl:
         Returns:
             Путь к модели Vosk.
         """
-        return self._config.get('stt', {}).get('model_path', './models/vosk-model-ru-0.22')
+        stt = self._config.get('stt', {})
+        vosk = stt.get('vosk') or {}
+        return vosk.get('model_path') or stt.get(
+            'model_path', './models/vosk-model-ru-0.22'
+        )
     
     def save_stt_model_path(self, model_path: str) -> None:
         """Сохранить путь к модели STT.
@@ -71,11 +75,14 @@ class ConfigRepositoryImpl:
         """
         if 'stt' not in self._config:
             self._config['stt'] = {}
-        
-        self._config['stt']['model_path'] = model_path
-        
-        # Сохраняем только переопределение
-        self._config_loader.save_override({'stt': {'model_path': model_path}})
+        if 'vosk' not in self._config['stt']:
+            self._config['stt']['vosk'] = {}
+        self._config['stt']['vosk']['model_path'] = model_path
+        self._config['stt'].pop('model_path', None)
+
+        self._config_loader.save_override(
+            {'stt': {'vosk': {'model_path': model_path}}}
+        )
         logger.info(f"Saved STT model path: {model_path}")
     
     def scan_vosk_models(self, models_dir: str = "./models") -> List[str]:

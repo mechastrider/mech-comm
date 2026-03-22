@@ -3,11 +3,21 @@ audio:
   channels: 1
   chunk_size: 1024
 stt:
-  model_path: ./models/vosk-model-small-ru-0.22
+  engine: faster_whisper
   language: ru
-  processing_delay: 0.01
-  partial_words: true
-  max_queue_size: 10
+  vosk:
+    model_path: ./models/vosk-model-small-ru-0.22
+    processing_delay: 0.01
+    partial_words: true
+    max_queue_size: 10
+  faster_whisper:
+    model: small
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    initial_prompt: null
+    vad_filter: false
+    word_timestamps: false
 vad:
   threshold: 0.5  # Порог вероятности речи (0.0-1.0), выше = меньше ложных срабатываний
   min_speech_duration_ms: 250  # Минимальная длительность речи для фильтрации шумов

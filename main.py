@@ -238,25 +238,77 @@ def create_dependencies(
         device_index=device_index
     )
     
-    # Создание STT движка (Vosk - обязателен)
+    # Создание STT движка (Vosk по умолчанию или faster-whisper)
     stt_config = config.get('stt', {})
-    model_path = stt_config.get('model_path', './models/vosk-model-ru-0.42')
-    processing_delay = stt_config.get('processing_delay', 0.1)
-    partial_words = stt_config.get('partial_words', False)
-    max_queue_size = stt_config.get('max_queue_size', 100)
-    
-    update_status(f"Загрузка модели Vosk...")
-    
-    from src.infrastructure.stt.vosk_stt_engine import VoskSTTEngine
-    stt_engine = VoskSTTEngine(
-        model_path=model_path,
-        sample_rate=sample_rate,
-        processing_delay=processing_delay,
-        partial_words=partial_words,
-        max_queue_size=max_queue_size
-    )
-    logger.info(f"Using Vosk STT engine with model: {model_path}")
-    logger.info(f"STT parameters: processing_delay={processing_delay}s, partial_words={partial_words}, max_queue_size={max_queue_size}")
+    stt_engine_name = (stt_config.get('engine') or 'vosk').strip().lower()
+
+    if stt_engine_name.replace("-", "_") == "faster_whisper":
+        fw_cfg = stt_config.get('faster_whisper') or {}
+        fw_model = fw_cfg.get('model', 'small')
+        fw_device = fw_cfg.get('device', 'cpu')
+        fw_compute = fw_cfg.get('compute_type', 'int8')
+        fw_language = fw_cfg.get('language', stt_config.get('language', 'ru'))
+        if fw_language is not None and isinstance(fw_language, str) and fw_language.lower() in ('', 'auto'):
+            fw_language = None
+        fw_beam = int(fw_cfg.get('beam_size', 5))
+        fw_prompt = fw_cfg.get('initial_prompt')
+        fw_vad_filter = bool(fw_cfg.get('vad_filter', False))
+        fw_word_ts = bool(fw_cfg.get('word_timestamps', False))
+
+        update_status("Загрузка faster-whisper...")
+        from src.infrastructure.stt.faster_whisper_stt_engine import FasterWhisperSTTEngine
+
+        stt_engine = FasterWhisperSTTEngine(
+            model=fw_model,
+            sample_rate=sample_rate,
+            device=fw_device,
+            compute_type=fw_compute,
+            language=fw_language,
+            beam_size=fw_beam,
+            initial_prompt=fw_prompt,
+            vad_filter=fw_vad_filter,
+            word_timestamps=fw_word_ts,
+        )
+        logger.info(
+            "Using faster-whisper STT: model=%s device=%s compute_type=%s language=%s",
+            fw_model,
+            fw_device,
+            fw_compute,
+            fw_language,
+        )
+    else:
+        vosk_cfg = stt_config.get('vosk') or {}
+        model_path = vosk_cfg.get('model_path') or stt_config.get(
+            'model_path', './models/vosk-model-ru-0.42'
+        )
+        processing_delay = vosk_cfg.get(
+            'processing_delay', stt_config.get('processing_delay', 0.1)
+        )
+        partial_words = vosk_cfg.get(
+            'partial_words', stt_config.get('partial_words', False)
+        )
+        max_queue_size = vosk_cfg.get(
+            'max_queue_size', stt_config.get('max_queue_size', 100)
+        )
+
+        update_status("Загрузка модели Vosk...")
+
+        from src.infrastructure.stt.vosk_stt_engine import VoskSTTEngine
+
+        stt_engine = VoskSTTEngine(
+            model_path=model_path,
+            sample_rate=sample_rate,
+            processing_delay=processing_delay,
+            partial_words=partial_words,
+            max_queue_size=max_queue_size,
+        )
+        logger.info("Using Vosk STT engine with model: %s", model_path)
+        logger.info(
+            "STT parameters: processing_delay=%ss, partial_words=%s, max_queue_size=%s",
+            processing_delay,
+            partial_words,
+            max_queue_size,
+        )
     
     update_status("Инициализация VAD...")
     

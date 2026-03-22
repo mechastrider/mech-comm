@@ -8,12 +8,12 @@
 
 1. **AudioCapture** — захват аудио с микрофона
 2. **VAD (Voice Activity Detector)** — детектор голосовой активности (Silero VAD)
-3. **STT Engine** — движок распознавания речи (Vosk)
+3. **STT Engine** — движок распознавания речи: **Vosk** (по умолчанию) или **faster-whisper** (`stt.engine` в конфиге)
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌──────────────┐
 │  Микрофон   │ ──► │ AudioCapture│ ──► │     VAD     │ ──► │  STT Engine  │
-│             │     │             │     │ (Silero)    │     │   (Vosk)     │
+│             │     │             │     │ (Silero)    │     │ Vosk / faster│
 └─────────────┘     └─────────────┘     └─────────────┘     └──────────────┘
                                                │                    │
                                                ▼                    ▼
@@ -108,11 +108,15 @@ VAD хранит **pre-buffer** — последние N миллисекунд 
 
 ### Проблема
 
-Vosk использует собственную логику определения конца фразы. Когда VAD определяет `SPEECH_END`, Vosk может ещё не вернуть финальный результат.
+**Vosk:** использует собственную логику конца фразы; к моменту `SPEECH_END` финальный результат может быть ещё не готов.
+
+**faster-whisper:** потоковых «partial» как у Vosk нет; аудио сегмента накапливается в буфере между событиями VAD, а распознавание запускается при `finalize_utterance()` в **отдельном потоке**, чтобы не блокировать callback микрофона.
 
 ### Решение
 
 При `SPEECH_END` вызывается `finalize_utterance()`:
+
+**Vosk**
 
 ```
 VAD: SPEECH_END
@@ -123,6 +127,21 @@ VAD: SPEECH_END
 │   1. Vosk.FinalResult()       │ ──► Получить накопленный текст
 │   2. callback(result)         │ ──► Отправить результат
 │   3. Создать новый recognizer │ ──► Готов к следующей фразе
+└───────────────────────────────┘
+```
+
+**faster-whisper**
+
+```
+VAD: SPEECH_END
+        │
+        ▼
+┌───────────────────────────────┐
+│   finalize_utterance()        │
+│   1. Снять PCM из буфера      │ ──► Сегмент речи (уже отфильтрован VAD)
+│   2. Поставить задачу в очередь│ ──► Фоновый worker
+│   3. Worker: transcribe()      │ ──► Один финальный текст
+│   4. callback(result)         │ ──► is_final=true
 └───────────────────────────────┘
 ```
 
@@ -152,10 +171,11 @@ VAD: SPEECH_END
 │     • state == SPEECH_END → вызвать finalize_utterance()              │
 │                           │                                            │
 │                           ▼                                            │
-│  5. VoskSTTEngine обрабатывает аудио:                                 │
-│     • Добавляет в очередь                                             │
-│     • Фоновый поток извлекает и распознаёт                            │
-│     • При finalize_utterance() → FinalResult() + новый recognizer     │
+│  5. STT движок:                                                         │
+│     Vosk: очередь чанков, фоновый цикл, partial/final,                 │
+│            finalize → FinalResult() + новый recognizer                 │
+│     faster-whisper: буфер сегмента по чанкам речи, finalize →         │
+│            фоновый transcribe сегмента, без partial в UI               │
 │                           │                                            │
 │                           ▼                                            │
 │  6. Результат отправляется через callback в GUI                       │
@@ -209,10 +229,20 @@ audio:
 
 ```yaml
 stt:
-  model_path: ./models/vosk-model-small-ru-0.22
-  processing_delay: 0.01            # Задержка обработки (сек)
-  partial_words: true              # Промежуточные результаты
-  max_queue_size: 10               # Макс. размер очереди
+  engine: vosk
+  language: ru
+  vosk:
+    model_path: ./models/vosk-model-small-ru-0.22
+    processing_delay: 0.01
+    partial_words: true
+    max_queue_size: 10
+  faster_whisper:
+    model: small
+    device: cpu
+    compute_type: int8
+    beam_size: 5
+    vad_filter: false
+    word_timestamps: false
 ```
 
 ## Индикаторы в GUI

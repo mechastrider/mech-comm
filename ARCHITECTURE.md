@@ -186,11 +186,13 @@ audio:
   chunk_size: 1024
 
 stt:
-  model_path: ./models/vosk-model-small-ru-0.22
+  engine: vosk
   language: ru
-  processing_delay: 0.01
-  partial_words: true
-  max_queue_size: 10
+  vosk:
+    model_path: ./models/vosk-model-small-ru-0.22
+    processing_delay: 0.01
+    partial_words: true
+    max_queue_size: 10
 
 vad:
   threshold: 0.5

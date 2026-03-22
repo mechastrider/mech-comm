@@ -155,8 +155,11 @@ class ConfigLoader:
                 'chunk_size': 4096
             },
             'stt': {
-                'model_path': './models/vosk-model-ru-0.22',
-                'language': 'ru'
+                'engine': 'vosk',
+                'language': 'ru',
+                'vosk': {
+                    'model_path': './models/vosk-model-ru-0.22',
+                },
             },
             'gui': {
                 'theme': 'dark',
