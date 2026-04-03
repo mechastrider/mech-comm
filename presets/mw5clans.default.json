@@ -190,7 +190,7 @@
       "priority": 2,
       "action": {
         "type": "key_press",
-        "key": "esc"
+        "key": "f8"
       }
     },
     {

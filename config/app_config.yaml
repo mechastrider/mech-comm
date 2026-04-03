@@ -3,7 +3,7 @@ audio:
   channels: 1
   chunk_size: 1024
 stt:
-  engine: faster_whisper
+  engine: vosk
   language: ru
   vosk:
     model_path: ./models/vosk-model-small-ru-0.22
