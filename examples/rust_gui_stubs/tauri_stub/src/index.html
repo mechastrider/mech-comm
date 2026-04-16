@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MechComm Tauri Stub</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>MechComm - голосовое управление мехом (Tauri stub)</h1>
+
+      <section class="row">
+        <label class="toggle">
+          <input id="mic-toggle" type="checkbox" />
+          <span>Микрофон</span>
+        </label>
+        <label class="toggle">
+          <input id="voice-toggle" type="checkbox" checked />
+          <span>Голосовой ввод</span>
+        </label>
+      </section>
+
+      <section class="row indicators">
+        <div class="card">
+          <div class="label">Статус</div>
+          <div id="status-text">Остановлен</div>
+        </div>
+        <div class="card">
+          <div class="label">VAD</div>
+          <div id="vad-text">DISABLED</div>
+        </div>
+        <div class="card">
+          <div class="label">Метрики</div>
+          <div id="metrics-text">От начала: - ms | От конца: - ms</div>
+        </div>
+      </section>
+
+      <section class="row level-wrap">
+        <div class="label">Уровень записи</div>
+        <progress id="audio-level" max="100" value="0"></progress>
+      </section>
+
+      <section class="row">
+        <button id="demo-button">Demo key press</button>
+      </section>
+
+      <section class="log-wrap">
+        <div class="label">Журнал распознанных команд:</div>
+        <textarea id="log" readonly rows="12"></textarea>
+      </section>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
