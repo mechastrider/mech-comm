@@ -56,6 +56,7 @@ python main.py
 - [CONFIG.md](CONFIG.md) — параметры конфигурации
 - [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
 - [docs/TESTING.md](docs/TESTING.md) — запуск тестов
+- [docs/RUST_RECOMMENDATIONS.md](docs/RUST_RECOMMENDATIONS.md) — рекомендации по переходу на Rust (GUI + ввод клавиш)
 
 ## Лицензия
 
