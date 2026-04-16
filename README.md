@@ -57,6 +57,7 @@ python main.py
 - [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
 - [docs/TESTING.md](docs/TESTING.md) — запуск тестов
 - [docs/RUST_RECOMMENDATIONS.md](docs/RUST_RECOMMENDATIONS.md) — рекомендации по переходу на Rust (GUI + ввод клавиш)
+- [docs/RUST_ARCHITECTURE_DRAFT.md](docs/RUST_ARCHITECTURE_DRAFT.md) — черновик целевой архитектуры Rust-версии
 
 ## Лицензия
 
