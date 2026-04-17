@@ -4,7 +4,7 @@
 
 ## Структура
 
-- [`TASKS.md`](TASKS.md) — единый трекер задач (статус, ветка, ссылки на карточки).
+- [`TASKS.md`](TASKS.md) — единый трекер задач (статус, слаг, ссылки на карточки).
 - [`tasks/`](tasks/) — детальные карточки задач по одной на файл.
 - Опирается на:
   - [`../RUST_ARCHITECTURE_DRAFT.md`](../RUST_ARCHITECTURE_DRAFT.md)
@@ -15,14 +15,20 @@
 
 1. Взять следующую незакрытую задачу из [`TASKS.md`](TASKS.md) (или запустить команду `/continue`).
 2. Выполнить задачу по её карточке в [`tasks/`](tasks/).
-3. Завершить задачу командой `/complete` — агент создаст ветку, `git add`, `git commit` (без push), и проставит `[x]` в трекере.
+3. Завершить задачу командой `/complete` — агент прогоняет проверки, ставит `[x]` в трекере,
+   делает `git add`, `git commit` и `git push` на базовую ветку (`main`), без отдельных
+   веток под задачи.
 
-Команды агента описаны в [`.cursor/commands/continue.md`](../../.cursor/commands/continue.md) и
-[`.cursor/commands/complete.md`](../../.cursor/commands/complete.md).
+Команды агента (одинаковые по смыслу в Cursor и OpenCode):
+
+- [`.cursor/commands/continue.md`](../../.cursor/commands/continue.md)
+- [`.cursor/commands/complete.md`](../../.cursor/commands/complete.md)
+- [`.opencode/commands/continue.md`](../../.opencode/commands/continue.md)
+- [`.opencode/commands/complete.md`](../../.opencode/commands/complete.md)
 
 ## Соглашения
 
 - Все Rust-изменения идут в каталог `mech-comm-rs/` (workspace), Python-прототип не трогаем.
-- Ветки: `rust/<task-id>-<slug>`, напр. `rust/t01-workspace-setup`.
+- Разработка по плану — **линейно в одной ветке** (обычно `main`); колонка «Слаг» в трекере —
+  краткое имя задачи для ориентира, не имя git-ветки.
 - Commit message: `<task-id>: <заголовок задачи>` + короткое тело из DoD.
-- Нет push автоматически — только по явному запросу пользователя.

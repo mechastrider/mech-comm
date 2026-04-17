@@ -27,15 +27,14 @@
 
 ## Как брать задачу в работу
 
-Используй слэш-команды в `.cursor/commands/`:
+Используй слэш-команды (одинаковые тексты в `.cursor/commands/` и `.opencode/commands/`):
 
 1. `/continue` — выбирает следующую незакрытую задачу из `TASKS.md`,
    переводит её в `[~]` (in progress), открывает карточку, предупреждает о зависимостях.
-   Ветку **не создаёт**.
+   Коммит и push **не делает**.
 2. Работаешь по карточке `docs/rust-plan/tasks/TXX-*.md` — строго по её Definition of Done.
-3. `/complete` — прогоняет `cargo fmt/clippy/test`, ставит `[x]`, создаёт ветку
-   `rust/txx-slug`, делает `git add -A` и `git commit`. **Push не делает** —
-   только по явному запросу пользователя.
+3. `/complete` — прогоняет `cargo fmt/clippy/test`, ставит `[x]`, на базовой ветке (`main`)
+   делает `git add -A`, `git commit` и `git push` на `origin`.
 
 Правила статусов в трекере:
 
@@ -57,19 +56,20 @@ mech-comm/
 │       ├── infrastructure/
 │       ├── presentation_desktop/
 │       └── bootstrap/
-├── .cursor/commands/       — slash-команды /continue, /complete
+├── .cursor/commands/       — slash-команды /continue, /complete (Cursor)
+├── .opencode/commands/     — те же /continue, /complete (OpenCode)
 └── AGENTS.md               — этот файл
 ```
 
-Файлы вне `mech-comm-rs/`, `docs/rust-plan/`, `.cursor/commands/` трогать **только если
+Файлы вне `mech-comm-rs/`, `docs/rust-plan/`, `.cursor/commands/`, `.opencode/commands/` трогать **только если
 задача это явно требует**.
 
 ## Общие правила
 
 - Отвечай пользователю **по-русски**, если он пишет по-русски. Технические термины,
   названия crate-ов, функций, опций — на английском.
-- Не push-и и не открывай PR без явного запроса. `git commit` — только через
-  `/complete` или по прямой просьбе.
+- Завершение задачи по плану: `git commit` и push на `main` — через `/complete`.
+  Отдельные ветки под задачи Rust-плана не создаём. PR не открывай без явного запроса.
 - Не меняй `git config`, не делай `--amend` уже запушенных коммитов, не делай force-push.
 - Не вводи новых зависимостей без явной необходимости, зафиксированной в задаче.
   При добавлении — бери последние stable-версии с crates.io.
@@ -149,11 +149,11 @@ python main.py
 
 Логи — `prototype/app.log` (git-ignored).
 
-## Git и ветки
+## Git
 
-- Базовая ветка: `main`.
-- Ветки фич по Rust-плану: `rust/txx-slug` (создаёт `/complete`).
-- Произвольные фиксы: `fix/<short-slug>`, `docs/<short-slug>`.
+- Работа по Rust-плану — **в одной базовой ветке** (`main`), линейная история: задача
+  закрывается коммитом и push, отдельные ветки под задачи не создаём.
+- Слаг в `TASKS.md` и карточках (`rust/txx-slug`) — ориентир для текста коммита, не имя ветки.
 - Один коммит = одна осмысленная единица. Сообщение: заголовок до 72 символов,
   тело при необходимости, формат:
   ```
@@ -178,6 +178,8 @@ python main.py
 
 - План задач: [`docs/rust-plan/TASKS.md`](docs/rust-plan/TASKS.md)
 - Slash-команды: [`.cursor/commands/continue.md`](.cursor/commands/continue.md),
-  [`.cursor/commands/complete.md`](.cursor/commands/complete.md)
+  [`.cursor/commands/complete.md`](.cursor/commands/complete.md);
+  то же в [`.opencode/commands/continue.md`](.opencode/commands/continue.md),
+  [`.opencode/commands/complete.md`](.opencode/commands/complete.md)
 - Целевая архитектура: [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md)
 - Документация прототипа: [`prototype/README.md`](prototype/README.md), [`prototype/docs/`](prototype/docs/)

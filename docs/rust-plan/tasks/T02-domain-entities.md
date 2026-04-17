@@ -1,7 +1,7 @@
 # T02 — Domain: сущности и value-объекты
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t02-domain-entities`
+**Слаг:** `rust/t02-domain-entities`
 **Зависит от:** T01.
 
 ## Цель

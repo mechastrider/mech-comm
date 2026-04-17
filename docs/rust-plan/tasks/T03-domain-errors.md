@@ -1,7 +1,7 @@
 # T03 — Domain: ошибки и Result-алиасы
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t03-domain-errors`
+**Слаг:** `rust/t03-domain-errors`
 **Зависит от:** T02.
 
 ## Цель

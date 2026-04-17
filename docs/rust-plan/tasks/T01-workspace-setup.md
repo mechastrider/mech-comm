@@ -1,7 +1,7 @@
 # T01 — Cargo workspace и пустые крейты
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t01-workspace-setup`
+**Слаг:** `rust/t01-workspace-setup`
 
 ## Цель
 

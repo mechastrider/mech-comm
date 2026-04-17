@@ -12,7 +12,7 @@
 ## Правила работы
 
 - Одновременно в статусе `[~]` должна быть **не более одной задачи**.
-- Переход в `[x]` выполняется командой `/complete` (она же делает ветку и коммит).
+- Переход в `[x]` выполняется командой `/complete` (коммит и push на `main`, без отдельной ветки).
 - Новая задача берётся командой `/continue` (она же переводит её в `[~]`).
 
 ---
@@ -20,7 +20,7 @@
 ## Этап 1. Workspace и архитектурный каркас
 
 
-| ID  | Задача                                                                      | Ветка                                    | Статус |
+| ID  | Задача                                                                      | Слаг                                     | Статус |
 | --- | --------------------------------------------------------------------------- | ---------------------------------------- | ------ |
 | T01 | [Cargo workspace и пустые крейты](tasks/T01-workspace-setup.md)             | `rust/t01-workspace-setup`               | `[x]`  |
 | T02 | [Domain: сущности и value-объекты](tasks/T02-domain-entities.md)            | `rust/t02-domain-entities`               | `[x]`  |
@@ -34,7 +34,7 @@
 ## Этап 2. Keyboard adapter
 
 
-| ID  | Задача                                                                                       | Ветка                                 | Статус |
+| ID  | Задача                                                                                       | Слаг                                 | Статус |
 | --- | -------------------------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T08 | [Keyboard: noop/mock адаптер](tasks/T08-keyboard-noop.md)                                    | `rust/t08-keyboard-noop`              | `[ ]`  |
 | T09 | [Keyboard: Windows `SendInput` (tap/press/release)](tasks/T09-keyboard-windows-sendinput.md) | `rust/t09-keyboard-windows-sendinput` | `[ ]`  |
@@ -44,7 +44,7 @@
 ## Этап 3. Audio capture и VAD
 
 
-| ID  | Задача                                                                          | Ветка                             | Статус |
+| ID  | Задача                                                                          | Слаг                             | Статус |
 | --- | ------------------------------------------------------------------------------- | --------------------------------- | ------ |
 | T11 | [Audio: `cpal`-адаптер захвата](tasks/T11-audio-cpal.md)                        | `rust/t11-audio-cpal`             | `[ ]`  |
 | T12 | [Audio: устройства, переключение, метрики](tasks/T12-audio-device-switching.md) | `rust/t12-audio-device-switching` | `[ ]`  |
@@ -54,7 +54,7 @@
 ## Этап 4. STT adapter
 
 
-| ID  | Задача                                                                         | Ветка                           | Статус |
+| ID  | Задача                                                                         | Слаг                           | Статус |
 | --- | ------------------------------------------------------------------------------ | ------------------------------- | ------ |
 | T14 | [STT: Vosk adapter (streaming)](tasks/T14-stt-vosk-adapter.md)                 | `rust/t14-stt-vosk-adapter`     | `[ ]`  |
 | T15 | [STT: partial/final + `finalize_utterance](tasks/T15-stt-streaming-events.md)` | `rust/t15-stt-streaming-events` | `[ ]`  |
@@ -63,7 +63,7 @@
 ## Этап 5. Анализатор команд и выполнение
 
 
-| ID  | Задача                                                                             | Ветка                              | Статус |
+| ID  | Задача                                                                             | Слаг                              | Статус |
 | --- | ---------------------------------------------------------------------------------- | ---------------------------------- | ------ |
 | T16 | [Command analyzer (фонетика, n-gram, приоритеты)](tasks/T16-command-analyzer.md)   | `rust/t16-command-analyzer`        | `[ ]`  |
 | T17 | [Preset repository (JSON-пресеты)](tasks/T17-preset-repository.md)                 | `rust/t17-preset-repository`       | `[ ]`  |
@@ -74,7 +74,7 @@
 ## Этап 6. Desktop UI (egui / eframe)
 
 
-| ID  | Задача                                                                              | Ветка                                 | Статус |
+| ID  | Задача                                                                              | Слаг                                 | Статус |
 | --- | ----------------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T20 | [Presentation: скелет `eframe`-приложения](tasks/T20-presentation-egui-skeleton.md) | `rust/t20-presentation-egui-skeleton` | `[ ]`  |
 | T21 | [Presentation: controller и view-model](tasks/T21-presentation-controller.md)       | `rust/t21-presentation-controller`    | `[ ]`  |
@@ -84,7 +84,7 @@
 ## Этап 7. Интеграция, регрессия, релиз
 
 
-| ID  | Задача                                                                    | Ветка                                 | Статус |
+| ID  | Задача                                                                    | Слаг                                 | Статус |
 | --- | ------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T23 | [Интеграционные тесты пайплайна](tasks/T23-integration-pipeline-tests.md) | `rust/t23-integration-pipeline-tests` | `[ ]`  |
 | T24 | [Регрессия: паритет с Python-прототипом](tasks/T24-regression-parity.md)  | `rust/t24-regression-parity`          | `[ ]`  |
