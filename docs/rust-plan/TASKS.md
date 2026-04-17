@@ -26,7 +26,7 @@
 | T02 | [Domain: сущности и value-объекты](tasks/T02-domain-entities.md)            | `rust/t02-domain-entities`               | `[x]`  |
 | T03 | [Domain: ошибки (`AppError`) и `Result`-алиасы](tasks/T03-domain-errors.md) | `rust/t03-domain-errors`                 | `[x]`  |
 | T04 | [Application: ports (traits)](tasks/T04-application-ports.md)               | `rust/t04-application-ports`             | `[x]`  |
-| T05 | [Application: DTO (`AppConfig`, события)](tasks/T05-application-dto.md)     | `rust/t05-application-dto`               | `[ ]`  |
+| T05 | [Application: DTO (`AppConfig`, события)](tasks/T05-application-dto.md)     | `rust/t05-application-dto`               | `[x]`  |
 | T06 | [Application: скелеты use case](tasks/T06-application-usecases-skeleton.md) | `rust/t06-application-usecases-skeleton` | `[ ]`  |
 | T07 | [Bootstrap: логирование и panic hook](tasks/T07-bootstrap-logging.md)       | `rust/t07-bootstrap-logging`             | `[ ]`  |
 
