@@ -3,7 +3,8 @@
 # Cursor
 .cursor/plans/
 
-models/
+# Python prototype (STT models download here)
+prototype/models/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -72,8 +73,8 @@ venv.bak/
 app.log
 
 # User config overrides
-config/app_config.override.yaml
+prototype/config/app_config.override.yaml
 
 # User presets (system presets *.default.json are tracked)
-presets/*.json
-!presets/*.default.json
+prototype/presets/*.json
+!prototype/presets/*.default.json
