@@ -110,14 +110,12 @@ impl eframe::App for MechCommEguiApp {
                 };
                 if ui.button(voice_label).clicked() {
                     state.voice_input_on = !state.voice_input_on;
-                    state.recognition_log.push(format!(
+                    let voice_on = state.voice_input_on;
+                    let msg = format!(
                         "[ui] Голосовой ввод: {}",
-                        if state.voice_input_on {
-                            "вкл"
-                        } else {
-                            "выкл"
-                        }
-                    ));
+                        if voice_on { "вкл" } else { "выкл" }
+                    );
+                    state.recognition_log.push(msg);
                 }
             });
 
@@ -270,6 +268,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "MechComm egui stub",
         native_options,
-        Box::new(|_cc| Ok(Box::new(MechCommEguiApp::new()))),
+        Box::new(|_cc| Box::new(MechCommEguiApp::new())),
     )
 }

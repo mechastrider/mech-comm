@@ -2,7 +2,7 @@
 
 use std::thread;
 use std::time::Duration;
-use tauri::Manager;
+use tauri::Emitter;
 
 #[cfg(target_os = "windows")]
 mod keyboard_demo {
@@ -91,7 +91,7 @@ fn demo_key_press(app: tauri::AppHandle) -> Result<(), String> {
     let app_for_event = app.clone();
     thread::spawn(move || {
         keyboard_demo::run_demo();
-        let _ = app_for_event.emit_all("demo-finished", ());
+        let _ = app_for_event.emit("demo-finished", ());
     });
     Ok(())
 }
