@@ -9,8 +9,10 @@
     "frontendDist": "../src"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "MechComm (Tauri stub)",
         "width": 900,
         "height": 700
@@ -24,9 +26,5 @@
     "active": false,
     "targets": "all"
   },
-  "plugins": {
-    "shell": {
-      "open": false
-    }
-  }
+  "plugins": {}
 }
