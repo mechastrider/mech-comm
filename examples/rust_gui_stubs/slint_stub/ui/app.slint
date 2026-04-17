@@ -1,0 +1,93 @@
+export component AppWindow inherits Window {
+    in-out property <bool> mic_enabled: false;
+    in-out property <bool> voice_input_enabled: true;
+    in-out property <string> status_text: "Статус: Микрофон выключен";
+    in-out property <string> vad_text: "VAD: Отключен";
+    in-out property <string> metrics_text: "Метрики: start=-- ms, end=-- ms";
+    in-out property <string> audio_level_text: "Уровень записи: 0%";
+    in-out property <string> recognition_text: "Журнал распознанных команд:\n- Система инициализирована.\n- Заглушка управления (Slint).";
+    callback toggle_mic(bool);
+    callback toggle_voice_input(bool);
+    callback demo_keypress();
+
+    title: "MechComm Stub (Slint)";
+    width: 900px;
+    height: 700px;
+
+    Rectangle {
+        background: #1f1f1f;
+        border-radius: 8px;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            Text {
+                text: "MechComm - голосовое управление мехом (Stub)";
+                color: #f0f0f0;
+                font-size: 26px;
+                horizontal-alignment: center;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                CheckBox {
+                    text: "Микрофон";
+                    checked: root.mic_enabled;
+                    toggled => {
+                        root.toggle_mic(self.checked);
+                    }
+                }
+                CheckBox {
+                    text: "Голосовой ввод";
+                    checked: root.voice_input_enabled;
+                    toggled => {
+                        root.toggle_voice_input(self.checked);
+                    }
+                }
+                Button {
+                    text: "Demo key press";
+                    clicked => {
+                        root.demo_keypress();
+                    }
+                }
+            }
+
+            Rectangle {
+                background: #2d2d2d;
+                border-radius: 4px;
+                min-height: 42px;
+                HorizontalLayout {
+                    padding: 10px;
+                    Text { text: root.status_text; color: #f0f0f0; }
+                    Text { text: root.vad_text; color: #f0f0f0; }
+                    Text { text: root.metrics_text; color: #f0f0f0; }
+                }
+            }
+
+            Rectangle {
+                background: #2d2d2d;
+                border-radius: 4px;
+                min-height: 36px;
+                Text {
+                    text: root.audio_level_text;
+                    color: #f0f0f0;
+                    vertical-alignment: center;
+                    x: 10px;
+                }
+            }
+
+            Rectangle {
+                background: #2d2d2d;
+                border-radius: 4px;
+                min-height: 280px;
+                Text {
+                    text: root.recognition_text;
+                    color: #f0f0f0;
+                    x: 10px;
+                    y: 10px;
+                }
+            }
+        }
+    }
+}
