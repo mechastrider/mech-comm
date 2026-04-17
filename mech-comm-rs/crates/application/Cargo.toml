@@ -1,0 +1,7 @@
+[package]
+name = "mech-comm-application"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mech-comm-domain = { path = "../domain" }
