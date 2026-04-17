@@ -59,6 +59,8 @@ python main.py
 - [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
 - [docs/TESTING.md](docs/TESTING.md) — запуск тестов
 
+Материалы по **миграции на Rust** вынесены в корень репозитория: **[`../docs/README.md`](../docs/README.md)**.
+
 ## Лицензия
 
 См. файл [LICENSE](../LICENSE) в корне репозитория

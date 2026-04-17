@@ -6,63 +6,14 @@
 
 Активная разработка переносится на новый язык и стек. Текущая реализация на **Python** сохранена в каталоге [`prototype/`](prototype/) как рабочий ориентир по поведению, конфигурации и архитектуре.
 
-<<<<<<< HEAD
 Документация и инструкции по прототипу (установка, запуск, тесты) — в [`prototype/README.md`](prototype/README.md).
-=======
-## Возможности
 
-- 🎤 Потоковое распознавание речи в реальном времени
-- 📊 Визуализация уровня записи микрофона
-- 📝 Журнал распознанных команд
-- ⚙️ Настройка аудио устройств
-- 🔧 Гибкая конфигурация параметров распознавания
-
-## Требования
-
-- Python 3.8+
-- Модель Vosk (скачивается отдельно)
-- Микрофон
-
-## Установка
-
-1. Установите зависимости:
-```bash
-pip install -r requirements.txt
-```
-
-2. Скачайте модель Vosk для русского языка и поместите в папку `models/`:
-   - Рекомендуется: `vosk-model-small-ru-0.22` (лёгкая) или `vosk-model-ru-0.42` (полная)
-   - Скачать можно с [официального сайта Vosk](https://alphacephei.com/vosk/models)
-
-3. Настройте конфигурацию в файле `config/app_config.yaml` (см. [CONFIG.md](CONFIG.md))
-
-## Запуск
-
-```bash
-python main.py
-```
-
-## Использование
-
-1. Запустите приложение
-2. Выберите микрофон в настройках (если нужно)
-3. Нажмите кнопку "Включить микрофон"
-4. Говорите команды - они будут отображаться в журнале распознавания
-
-## Конфигурация
-
-Подробное описание всех параметров конфигурации доступно в файле [CONFIG.md](CONFIG.md). Команды задаются пресетами в `presets/` (например, `mw5mercs.default.json`); пресет по умолчанию указывается в `config/app_config.yaml` в секции `command_analyzer.commands_default_preset`.
+**Rust (целевой desktop GUI):** зафиксирован фреймворк **egui** (`eframe`). См. [`examples/rust_gui_stubs/README.md`](examples/rust_gui_stubs/README.md).
 
 ## Документация
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — общая архитектура приложения
-- [CONFIG.md](CONFIG.md) — параметры конфигурации
-- [docs/STT_FLOW.md](docs/STT_FLOW.md) — поток распознавания речи (VAD + STT)
-- [docs/TESTING.md](docs/TESTING.md) — запуск тестов
-- [docs/RUST_RECOMMENDATIONS.md](docs/RUST_RECOMMENDATIONS.md) — рекомендации по переходу на Rust (GUI + ввод клавиш)
-- [docs/RUST_ARCHITECTURE_DRAFT.md](docs/RUST_ARCHITECTURE_DRAFT.md) — черновик целевой архитектуры Rust-версии
-- [docs/RUST_MIGRATION_CHECKLIST.md](docs/RUST_MIGRATION_CHECKLIST.md) — практический чеклист миграции на Rust
->>>>>>> 49eeb6c9560a458ac305d75e23dfeea16c3d540c
+- **Миграция на Rust** — каталог [`docs/`](docs/) ([`docs/README.md`](docs/README.md))
+- **Python-прототип** — [`prototype/README.md`](prototype/README.md), [`prototype/docs/`](prototype/docs/)
 
 ## Лицензия
 
