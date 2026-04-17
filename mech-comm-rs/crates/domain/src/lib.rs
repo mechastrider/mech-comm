@@ -1,4 +1,9 @@
 //! Domain layer: entities, value objects, and error types.
 
-#[cfg(test)]
-mod tests {}
+pub mod entities;
+
+pub use entities::audio::{AudioChunk, AudioDevice};
+pub use entities::command::{CommandAction, CommandActionError, CommandSchema, CommandSchemaError};
+pub use entities::recognition_result::{
+    RecognitionResult, RecognizedCommand, RecognizedCommandError,
+};

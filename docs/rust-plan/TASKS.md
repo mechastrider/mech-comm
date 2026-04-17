@@ -23,7 +23,7 @@
 | ID  | Задача                                                                      | Ветка                                    | Статус |
 | --- | --------------------------------------------------------------------------- | ---------------------------------------- | ------ |
 | T01 | [Cargo workspace и пустые крейты](tasks/T01-workspace-setup.md)             | `rust/t01-workspace-setup`               | `[x]`  |
-| T02 | [Domain: сущности и value-объекты](tasks/T02-domain-entities.md)            | `rust/t02-domain-entities`               | `[ ]`  |
+| T02 | [Domain: сущности и value-объекты](tasks/T02-domain-entities.md)            | `rust/t02-domain-entities`               | `[x]`  |
 | T03 | [Domain: ошибки (`AppError`) и `Result`-алиасы](tasks/T03-domain-errors.md) | `rust/t03-domain-errors`                 | `[ ]`  |
 | T04 | [Application: ports (traits)](tasks/T04-application-ports.md)               | `rust/t04-application-ports`             | `[ ]`  |
 | T05 | [Application: DTO (`AppConfig`, события)](tasks/T05-application-dto.md)     | `rust/t05-application-dto`               | `[ ]`  |
