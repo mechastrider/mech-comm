@@ -6,7 +6,7 @@
 ## Цель
 
 Поднять Rust workspace `mech-comm-rs/` с пустыми крейтами согласно
-[`docs/RUST_ARCHITECTURE_DRAFT.md`](../../RUST_ARCHITECTURE_DRAFT.md).
+`[docs/RUST_ARCHITECTURE_DRAFT.md](../../RUST_ARCHITECTURE_DRAFT.md)`.
 
 ## Область изменений
 
@@ -29,11 +29,11 @@
 
 ## Definition of Done
 
-- [ ] `cargo build --workspace` проходит без ошибок.
-- [ ] `cargo test --workspace` проходит (даже если тестов пока нет).
-- [ ] `cargo fmt --all -- --check` проходит.
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings` проходит.
-- [ ] Структура каталогов соответствует `RUST_ARCHITECTURE_DRAFT.md`.
+- `cargo build --workspace` проходит без ошибок.
+- `cargo test --workspace` проходит (даже если тестов пока нет).
+- `cargo fmt --all -- --check` проходит.
+- `cargo clippy --workspace --all-targets -- -D warnings` проходит.
+- Структура каталогов соответствует `RUST_ARCHITECTURE_DRAFT.md`.
 
 ## Подсказки
 
