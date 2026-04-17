@@ -28,7 +28,7 @@
 | T04 | [Application: ports (traits)](tasks/T04-application-ports.md)               | `rust/t04-application-ports`             | `[x]`  |
 | T05 | [Application: DTO (`AppConfig`, события)](tasks/T05-application-dto.md)     | `rust/t05-application-dto`               | `[x]`  |
 | T06 | [Application: скелеты use case](tasks/T06-application-usecases-skeleton.md) | `rust/t06-application-usecases-skeleton` | `[x]`  |
-| T07 | [Bootstrap: логирование и panic hook](tasks/T07-bootstrap-logging.md)       | `rust/t07-bootstrap-logging`             | `[ ]`  |
+| T07 | [Bootstrap: логирование и panic hook](tasks/T07-bootstrap-logging.md)       | `rust/t07-bootstrap-logging`             | `[x]`  |
 
 
 ## Этап 2. Keyboard adapter
