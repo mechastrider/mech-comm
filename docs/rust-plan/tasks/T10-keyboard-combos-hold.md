@@ -1,7 +1,7 @@
 # T10 — Keyboard: combo, hold и scan codes
 
 **Этап:** 2. Keyboard adapter
-**Ветка:** `rust/t10-keyboard-combos-hold`
+**Слаг:** `rust/t10-keyboard-combos-hold`
 **Зависит от:** T09.
 
 ## Цель

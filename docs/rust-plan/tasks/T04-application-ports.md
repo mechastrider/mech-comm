@@ -1,7 +1,7 @@
 # T04 — Application: ports (traits)
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t04-application-ports`
+**Слаг:** `rust/t04-application-ports`
 **Зависит от:** T02, T03.
 
 ## Цель

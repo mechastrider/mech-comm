@@ -1,7 +1,7 @@
 # T15 — STT: partial/final и `finalize_utterance`
 
 **Этап:** 4. STT adapter
-**Ветка:** `rust/t15-stt-streaming-events`
+**Слаг:** `rust/t15-stt-streaming-events`
 **Зависит от:** T14, T13.
 
 ## Цель

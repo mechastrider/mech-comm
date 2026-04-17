@@ -1,7 +1,7 @@
 # T17 — Preset repository (JSON-пресеты)
 
 **Этап:** 5. Анализатор команд и выполнение
-**Ветка:** `rust/t17-preset-repository`
+**Слаг:** `rust/t17-preset-repository`
 **Зависит от:** T02, T04.
 
 ## Цель

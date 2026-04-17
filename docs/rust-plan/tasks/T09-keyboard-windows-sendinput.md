@@ -1,7 +1,7 @@
 # T09 — Keyboard: Windows `SendInput` (tap/press/release)
 
 **Этап:** 2. Keyboard adapter
-**Ветка:** `rust/t09-keyboard-windows-sendinput`
+**Слаг:** `rust/t09-keyboard-windows-sendinput`
 **Зависит от:** T08.
 
 ## Цель

@@ -1,7 +1,7 @@
 # T19 — ExecuteCommandUseCase: action → keyboard
 
 **Этап:** 5. Анализатор команд и выполнение
-**Ветка:** `rust/t19-execute-command-usecase`
+**Слаг:** `rust/t19-execute-command-usecase`
 **Зависит от:** T06, T08–T10, T16.
 
 ## Цель

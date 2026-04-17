@@ -1,7 +1,7 @@
 # T11 — Audio: `cpal`-адаптер захвата
 
 **Этап:** 3. Audio capture и VAD
-**Ветка:** `rust/t11-audio-cpal`
+**Слаг:** `rust/t11-audio-cpal`
 **Зависит от:** T04.
 
 ## Цель

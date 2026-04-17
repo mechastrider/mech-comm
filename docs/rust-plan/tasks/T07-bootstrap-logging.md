@@ -1,7 +1,7 @@
 # T07 — Bootstrap: логирование и panic hook
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t07-bootstrap-logging`
+**Слаг:** `rust/t07-bootstrap-logging`
 **Зависит от:** T01.
 
 ## Цель

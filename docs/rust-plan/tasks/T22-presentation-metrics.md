@@ -1,7 +1,7 @@
 # T22 — Presentation: метрики и лог событий в UI
 
 **Этап:** 6. Desktop UI
-**Ветка:** `rust/t22-presentation-metrics`
+**Слаг:** `rust/t22-presentation-metrics`
 **Зависит от:** T21.
 
 ## Цель

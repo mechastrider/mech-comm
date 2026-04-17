@@ -1,7 +1,7 @@
 # T14 — STT: Vosk adapter (streaming)
 
 **Этап:** 4. STT adapter
-**Ветка:** `rust/t14-stt-vosk-adapter`
+**Слаг:** `rust/t14-stt-vosk-adapter`
 **Зависит от:** T04.
 
 ## Цель

@@ -1,7 +1,7 @@
 # T05 — Application: DTO (AppConfig, события)
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t05-application-dto`
+**Слаг:** `rust/t05-application-dto`
 **Зависит от:** T02, T03.
 
 ## Цель

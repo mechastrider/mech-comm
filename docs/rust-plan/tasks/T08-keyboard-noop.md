@@ -1,7 +1,7 @@
 # T08 — Keyboard: noop/mock адаптер
 
 **Этап:** 2. Keyboard adapter
-**Ветка:** `rust/t08-keyboard-noop`
+**Слаг:** `rust/t08-keyboard-noop`
 **Зависит от:** T04.
 
 ## Цель

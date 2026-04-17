@@ -1,7 +1,7 @@
 # T16 — Command analyzer (фонетика, n-gram, приоритеты)
 
 **Этап:** 5. Анализатор команд и выполнение
-**Ветка:** `rust/t16-command-analyzer`
+**Слаг:** `rust/t16-command-analyzer`
 **Зависит от:** T02, T04.
 
 ## Цель

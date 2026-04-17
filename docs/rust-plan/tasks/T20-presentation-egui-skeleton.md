@@ -1,7 +1,7 @@
 # T20 — Presentation: скелет `eframe`-приложения
 
 **Этап:** 6. Desktop UI
-**Ветка:** `rust/t20-presentation-egui-skeleton`
+**Слаг:** `rust/t20-presentation-egui-skeleton`
 **Зависит от:** T01.
 
 ## Цель

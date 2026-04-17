@@ -1,7 +1,7 @@
 # T13 — VAD: Silero-адаптер с pre-buffer
 
 **Этап:** 3. Audio capture и VAD
-**Ветка:** `rust/t13-vad-silero`
+**Слаг:** `rust/t13-vad-silero`
 **Зависит от:** T04, T11.
 
 ## Цель

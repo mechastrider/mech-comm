@@ -1,7 +1,7 @@
 # T21 — Presentation: controller и view-model
 
 **Этап:** 6. Desktop UI
-**Ветка:** `rust/t21-presentation-controller`
+**Слаг:** `rust/t21-presentation-controller`
 **Зависит от:** T06, T07, T19, T20.
 
 ## Цель

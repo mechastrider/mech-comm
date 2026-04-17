@@ -1,7 +1,7 @@
 # T25 — Release build под Windows
 
 **Этап:** 7. Интеграция, регрессия, релиз
-**Ветка:** `rust/t25-release-build`
+**Слаг:** `rust/t25-release-build`
 **Зависит от:** T21, T23.
 
 ## Цель

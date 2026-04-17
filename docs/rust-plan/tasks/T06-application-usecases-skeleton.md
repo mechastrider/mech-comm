@@ -1,7 +1,7 @@
 # T06 — Application: скелеты use case
 
 **Этап:** 1. Workspace и архитектурный каркас
-**Ветка:** `rust/t06-application-usecases-skeleton`
+**Слаг:** `rust/t06-application-usecases-skeleton`
 **Зависит от:** T04, T05.
 
 ## Цель

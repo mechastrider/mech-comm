@@ -1,7 +1,7 @@
 # T12 — Audio: устройства, переключение, метрики
 
 **Этап:** 3. Audio capture и VAD
-**Ветка:** `rust/t12-audio-device-switching`
+**Слаг:** `rust/t12-audio-device-switching`
 **Зависит от:** T11.
 
 ## Цель
