@@ -8,4 +8,5 @@ pub use entities::command::{CommandAction, CommandActionError, CommandSchema, Co
 pub use entities::recognition_result::{
     RecognitionResult, RecognizedCommand, RecognizedCommandError,
 };
+pub use entities::vad::VadResult;
 pub use errors::{AppError, AppResult};
