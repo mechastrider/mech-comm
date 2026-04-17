@@ -1,0 +1,32 @@
+use mech_comm_domain::RecognizedCommand;
+
+pub trait CommandAnalyzer: Send + Sync {
+    fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct MockCommandAnalyzer;
+
+    impl CommandAnalyzer for MockCommandAnalyzer {
+        fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
+            vec![]
+        }
+    }
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    #[test]
+    fn mock_implements_trait() {
+        let analyzer = MockCommandAnalyzer;
+        let result = analyzer.analyze(&["test".into()]);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn trait_is_send_sync() {
+        assert_send_sync::<MockCommandAnalyzer>();
+    }
+}
