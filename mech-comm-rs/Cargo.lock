@@ -212,6 +212,7 @@ version = "0.1.0"
 dependencies = [
  "mech-comm-application",
  "mech-comm-domain",
+ "tracing",
 ]
 
 [[package]]

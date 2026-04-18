@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 mech-comm-domain = { path = "../domain" }
 mech-comm-application = { path = "../application" }
+tracing = "0.1"
