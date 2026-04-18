@@ -37,7 +37,7 @@
 | ID  | Задача                                                                                       | Слаг                                 | Статус |
 | --- | -------------------------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T08 | [Keyboard: noop/mock адаптер](tasks/T08-keyboard-noop.md)                                    | `rust/t08-keyboard-noop`              | `[x]`  |
-| T09 | [Keyboard: Windows `SendInput` (tap/press/release)](tasks/T09-keyboard-windows-sendinput.md) | `rust/t09-keyboard-windows-sendinput` | `[ ]`  |
+| T09 | [Keyboard: Windows `SendInput` (tap/press/release)](tasks/T09-keyboard-windows-sendinput.md) | `rust/t09-keyboard-windows-sendinput` | `[x]`  |
 | T10 | [Keyboard: combo, hold и scan codes](tasks/T10-keyboard-combos-hold.md)                      | `rust/t10-keyboard-combos-hold`       | `[ ]`  |
 
 
