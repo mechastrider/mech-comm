@@ -19,6 +19,7 @@ pub struct AudioConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VadConfig {
+    pub model_path: Option<String>,
     pub threshold: f32,
     pub pre_buffer_ms: u32,
     pub min_speech_ms: u32,
@@ -81,6 +82,7 @@ impl Default for AudioConfig {
 impl Default for VadConfig {
     fn default() -> Self {
         Self {
+            model_path: None,
             threshold: 0.5,
             pre_buffer_ms: 300,
             min_speech_ms: 100,
@@ -113,6 +115,7 @@ mod tests {
                 frame_ms: 30,
             },
             vad: VadConfig {
+                model_path: Some("models/silero_vad.onnx".into()),
                 threshold: 0.6,
                 pre_buffer_ms: 200,
                 min_speech_ms: 150,

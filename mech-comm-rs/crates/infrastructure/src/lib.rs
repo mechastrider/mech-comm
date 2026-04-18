@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod keyboard;
+pub mod vad;
 
 #[cfg(test)]
 mod tests {}

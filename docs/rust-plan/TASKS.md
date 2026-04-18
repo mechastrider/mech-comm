@@ -48,7 +48,7 @@
 | --- | ------------------------------------------------------------------------------- | --------------------------------- | ------ |
 | T11 | [Audio: `cpal`-адаптер захвата](tasks/T11-audio-cpal.md)                        | `rust/t11-audio-cpal`             | `[x]`  |
 | T12 | [Audio: устройства, переключение, метрики](tasks/T12-audio-device-switching.md) | `rust/t12-audio-device-switching` | `[x]`  |
-| T13 | [VAD: Silero-адаптер с pre-buffer](tasks/T13-vad-silero.md)                     | `rust/t13-vad-silero`             | `[ ]`  |
+| T13 | [VAD: Silero-адаптер с pre-buffer](tasks/T13-vad-silero.md)                     | `rust/t13-vad-silero`             | `[x]`  |
 
 
 ## Этап 4. STT adapter
