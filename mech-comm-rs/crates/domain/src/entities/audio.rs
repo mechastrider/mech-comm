@@ -13,6 +13,13 @@ pub struct AudioDevice {
     pub is_default: bool,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioCaptureMetrics {
+    pub captured: u64,
+    pub dropped: u64,
+    pub last_rms: f32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -37,5 +44,13 @@ mod tests {
             is_default: true,
         };
         assert!(device.is_default);
+    }
+
+    #[test]
+    fn audio_capture_metrics_default() {
+        let metrics = AudioCaptureMetrics::default();
+        assert_eq!(metrics.captured, 0);
+        assert_eq!(metrics.dropped, 0);
+        assert_eq!(metrics.last_rms, 0.0);
     }
 }

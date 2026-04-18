@@ -1,4 +1,4 @@
-use mech_comm_domain::{AppResult, AudioChunk, AudioDevice};
+use mech_comm_domain::{AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice};
 
 pub trait AudioCapture: Send {
     fn start(&mut self, on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>) -> AppResult<()>;
@@ -6,6 +6,7 @@ pub trait AudioCapture: Send {
     fn set_device(&mut self, device: Option<u32>) -> AppResult<()>;
     fn list_devices(&self) -> AppResult<Vec<AudioDevice>>;
     fn is_listening(&self) -> bool;
+    fn metrics(&self) -> AudioCaptureMetrics;
 }
 
 #[cfg(test)]
@@ -46,6 +47,10 @@ mod tests {
 
         fn is_listening(&self) -> bool {
             self.listening
+        }
+
+        fn metrics(&self) -> AudioCaptureMetrics {
+            AudioCaptureMetrics::default()
         }
     }
 

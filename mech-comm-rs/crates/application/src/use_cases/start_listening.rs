@@ -54,7 +54,7 @@ impl StartListeningUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_comm_domain::{AudioChunk, RecognitionResult, VadResult};
+    use mech_comm_domain::{AudioCaptureMetrics, AudioChunk, RecognitionResult, VadResult};
     use std::sync::atomic::{AtomicBool, Ordering};
 
     struct FakeAudioCapture {
@@ -89,6 +89,9 @@ mod tests {
         }
         fn is_listening(&self) -> bool {
             self.started.load(Ordering::SeqCst)
+        }
+        fn metrics(&self) -> AudioCaptureMetrics {
+            AudioCaptureMetrics::default()
         }
     }
 
