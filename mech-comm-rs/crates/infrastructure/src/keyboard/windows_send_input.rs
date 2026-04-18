@@ -1,12 +1,12 @@
-use mech_comm_application::dto::KeyInputMode;
+use mech_comm_application::dto::{KeyInputMode, KeyboardConfig};
 use mech_comm_application::ports::KeyboardController;
 use mech_comm_domain::{AppError, AppResult};
 
-#[derive(Debug)]
-struct KeyInfo {
-    vk: u16,
-    scan: u16,
-    extended: bool,
+#[derive(Debug, Clone)]
+pub(crate) struct KeyInfo {
+    pub vk: u16,
+    pub scan: u16,
+    pub extended: bool,
 }
 
 const LETTER_SCANS: [u16; 26] = [
@@ -16,7 +16,7 @@ const LETTER_SCANS: [u16; 26] = [
 
 const DIGIT_SCANS: [u16; 10] = [0x0B, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A];
 
-fn lookup_key(key: &str) -> AppResult<KeyInfo> {
+pub(crate) fn lookup_key(key: &str) -> AppResult<KeyInfo> {
     let lower = key.to_lowercase();
     let normalized = lower.as_str();
 
@@ -46,6 +46,7 @@ fn lookup_key(key: &str) -> AppResult<KeyInfo> {
     let (vk, scan, extended) = match normalized {
         "space" => (0x20, 0x39, false),
         "enter" => (0x0D, 0x1C, false),
+        "numpad_enter" => (0x0D, 0x1C, true),
         "tab" => (0x09, 0x0F, false),
         "esc" | "escape" => (0x1B, 0x01, false),
         "backspace" => (0x08, 0x0E, false),
@@ -107,10 +108,81 @@ fn lookup_key(key: &str) -> AppResult<KeyInfo> {
     Ok(KeyInfo { vk, scan, extended })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyboardProfile {
+    pub mode: KeyInputMode,
+    pub default_delay_ms: u64,
+}
+
+impl KeyboardProfile {
+    pub fn resolve(name: Option<&str>) -> Self {
+        match name {
+            Some("csgo") | Some("cs2") => Self {
+                mode: KeyInputMode::ScanCodeWithExtended,
+                default_delay_ms: 20,
+            },
+            Some("wow") => Self {
+                mode: KeyInputMode::ScanCodeWithExtended,
+                default_delay_ms: 80,
+            },
+            _ => Self {
+                mode: KeyInputMode::ScanCodeWithExtended,
+                default_delay_ms: 50,
+            },
+        }
+    }
+
+    pub fn from_config(config: &KeyboardConfig) -> Self {
+        Self {
+            mode: config.mode,
+            default_delay_ms: config.default_delay_ms,
+        }
+    }
+}
+
+impl Default for KeyboardProfile {
+    fn default() -> Self {
+        Self::resolve(None)
+    }
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KeyEvent {
+    vk: u16,
+    scan: u16,
+    extended: bool,
+    is_up: bool,
+}
+
+#[cfg(test)]
+fn build_combo_events(infos: &[KeyInfo]) -> Vec<KeyEvent> {
+    let n = infos.len();
+    let mut events = Vec::with_capacity(n * 2);
+    for info in infos {
+        events.push(KeyEvent {
+            vk: info.vk,
+            scan: info.scan,
+            extended: info.extended,
+            is_up: false,
+        });
+    }
+    for info in infos.iter().rev() {
+        events.push(KeyEvent {
+            vk: info.vk,
+            scan: info.scan,
+            extended: info.extended,
+            is_up: true,
+        });
+    }
+    events
+}
+
 #[cfg(target_os = "windows")]
 mod win_impl {
-    use super::{lookup_key, KeyInfo, KeyInputMode, KeyboardController};
+    use super::{lookup_key, KeyInfo, KeyInputMode, KeyboardController, KeyboardProfile};
     use mech_comm_domain::{AppError, AppResult};
+    use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -118,9 +190,35 @@ mod win_impl {
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, VIRTUAL_KEY,
     };
 
+    pub trait InputSender: Send + Sync {
+        fn send_inputs(&self, inputs: &[INPUT]) -> AppResult<()>;
+    }
+
+    pub struct RealInputSender;
+
+    impl InputSender for RealInputSender {
+        fn send_inputs(&self, inputs: &[INPUT]) -> AppResult<()> {
+            if inputs.is_empty() {
+                return Ok(());
+            }
+            let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as _) };
+            if sent as usize != inputs.len() {
+                return Err(AppError::Keyboard {
+                    msg: format!(
+                        "SendInput failed: expected {} events, sent {}",
+                        inputs.len(),
+                        sent
+                    ),
+                });
+            }
+            Ok(())
+        }
+    }
+
     pub struct WindowsSendInputKeyboard {
         mode: KeyInputMode,
         default_delay_ms: u64,
+        sender: Arc<dyn InputSender>,
     }
 
     impl WindowsSendInputKeyboard {
@@ -128,6 +226,23 @@ mod win_impl {
             Self {
                 mode,
                 default_delay_ms,
+                sender: Arc::new(RealInputSender),
+            }
+        }
+
+        pub fn from_profile(profile: &KeyboardProfile) -> Self {
+            Self::new(profile.mode, profile.default_delay_ms)
+        }
+
+        pub fn with_sender(
+            mode: KeyInputMode,
+            default_delay_ms: u64,
+            sender: Arc<dyn InputSender>,
+        ) -> Self {
+            Self {
+                mode,
+                default_delay_ms,
+                sender,
             }
         }
 
@@ -151,7 +266,19 @@ mod win_impl {
                         },
                     },
                 },
-                KeyInputMode::ScanCode => {
+                KeyInputMode::ScanCode => INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0),
+                            wScan: info.scan,
+                            dwFlags: up_flag | KEYEVENTF_SCANCODE,
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                },
+                KeyInputMode::ScanCodeWithExtended => {
                     let mut flags = up_flag | KEYEVENTF_SCANCODE;
                     if info.extended {
                         flags |= KEYEVENTF_EXTENDEDKEY;
@@ -173,32 +300,15 @@ mod win_impl {
         }
     }
 
-    unsafe fn send_inputs(inputs: &[INPUT]) -> AppResult<()> {
-        if inputs.is_empty() {
-            return Ok(());
-        }
-        let sent = SendInput(inputs, std::mem::size_of::<INPUT>() as _);
-        if sent as usize != inputs.len() {
-            return Err(AppError::Keyboard {
-                msg: format!(
-                    "SendInput failed: expected {} events, sent {}",
-                    inputs.len(),
-                    sent
-                ),
-            });
-        }
-        Ok(())
-    }
-
     impl KeyboardController for WindowsSendInputKeyboard {
         fn tap(&self, key: &str) -> AppResult<()> {
             let info = lookup_key(key)?;
             tracing::debug!(action = "tap", key, vk = info.vk, scan = info.scan);
             let down = self.build_input(&info, false);
             let up = self.build_input(&info, true);
-            unsafe { send_inputs(&[down])? };
+            self.sender.send_inputs(&[down])?;
             thread::sleep(Duration::from_millis(self.default_delay_ms));
-            unsafe { send_inputs(&[up])? };
+            self.sender.send_inputs(&[up])?;
             Ok(())
         }
 
@@ -206,34 +316,59 @@ mod win_impl {
             let info = lookup_key(key)?;
             tracing::debug!(action = "press", key, vk = info.vk, scan = info.scan);
             let input = self.build_input(&info, false);
-            unsafe { send_inputs(&[input]) }
+            self.sender.send_inputs(&[input])
         }
 
         fn release(&self, key: &str) -> AppResult<()> {
             let info = lookup_key(key)?;
             tracing::debug!(action = "release", key, vk = info.vk, scan = info.scan);
             let input = self.build_input(&info, true);
-            unsafe { send_inputs(&[input]) }
+            self.sender.send_inputs(&[input])
         }
 
+        /// Presses all keys simultaneously, then releases in reverse order.
+        ///
+        /// All `2 * N` events are sent in a **single** `SendInput` call (one syscall)
+        /// to minimize timing drift between key events:
+        ///
+        /// `key1-down, key2-down, …, keyN-down, keyN-up, …, key2-up, key1-up`
+        ///
+        /// # Error handling (rollback)
+        ///
+        /// All key lookups are performed **before** any events are sent. If any key is
+        /// unknown, the method returns `Err` and no keys are pressed — clean state.
+        ///
+        /// If the `SendInput` syscall reports a partial failure (fewer events sent than
+        /// requested), some keys may remain held. The caller should consider resetting
+        /// keyboard state or sending release events for the affected keys.
         fn combo(&self, keys: &[String]) -> AppResult<()> {
             let infos: Vec<KeyInfo> = keys
                 .iter()
                 .map(|k| lookup_key(k))
                 .collect::<Result<_, _>>()?;
-            tracing::debug!(action = "combo", keys = ?keys);
+            tracing::debug!(action = "combo", keys = ?keys, count = infos.len());
+
+            let mut inputs = Vec::with_capacity(infos.len() * 2);
             for info in &infos {
-                let input = self.build_input(info, false);
-                unsafe { send_inputs(&[input])? };
+                inputs.push(self.build_input(info, false));
             }
-            thread::sleep(Duration::from_millis(self.default_delay_ms));
             for info in infos.iter().rev() {
-                let input = self.build_input(info, true);
-                unsafe { send_inputs(&[input])? };
+                inputs.push(self.build_input(info, true));
             }
-            Ok(())
+            self.sender.send_inputs(&inputs)
         }
 
+        /// Holds a key for the specified duration without blocking the calling thread.
+        ///
+        /// The key-down event is sent synchronously. A background thread is then
+        /// spawned to sleep for `duration_ms` and send the key-up event.
+        ///
+        /// # Error handling
+        ///
+        /// If the key-down `SendInput` fails, the error is returned immediately and
+        /// no background thread is spawned. If the key-up fails inside the background
+        /// thread, the error is logged via `tracing::error` but **not** propagated to
+        /// the caller (the method has already returned `Ok(())`).
         fn hold(&self, key: &str, duration_ms: u64) -> AppResult<()> {
             let info = lookup_key(key)?;
             tracing::debug!(
@@ -245,9 +380,16 @@ mod win_impl {
             );
             let down = self.build_input(&info, false);
             let up = self.build_input(&info, true);
-            unsafe { send_inputs(&[down])? };
-            thread::sleep(Duration::from_millis(duration_ms));
-            unsafe { send_inputs(&[up])? };
+            self.sender.send_inputs(&[down])?;
+
+            let sender = self.sender.clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(duration_ms));
+                if let Err(e) = sender.send_inputs(&[up]) {
+                    tracing::error!(error = %e, "hold: key-up SendInput failed");
+                }
+            });
+
             Ok(())
         }
     }
@@ -255,6 +397,8 @@ mod win_impl {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use mech_comm_application::dto::KeyboardConfig;
+        use std::sync::Mutex;
 
         fn assert_send_sync<T: Send + Sync>() {}
 
@@ -266,8 +410,85 @@ mod win_impl {
         #[test]
         #[ignore]
         fn tap_space_sends_one_input_event() {
-            let kb = WindowsSendInputKeyboard::new(KeyInputMode::ScanCode, 50);
+            let kb = WindowsSendInputKeyboard::new(KeyInputMode::ScanCodeWithExtended, 50);
             kb.tap("space").unwrap();
+        }
+
+        struct RecordingInputSender {
+            events: Mutex<Vec<u8>>,
+        }
+
+        impl RecordingInputSender {
+            fn new() -> Self {
+                Self {
+                    events: Mutex::new(Vec::new()),
+                }
+            }
+
+            fn event_count(&self) -> usize {
+                self.events.lock().unwrap().len()
+            }
+        }
+
+        impl InputSender for RecordingInputSender {
+            fn send_inputs(&self, inputs: &[INPUT]) -> AppResult<()> {
+                let mut events = self.events.lock().unwrap();
+                for input in inputs {
+                    let is_up =
+                        unsafe { input.Anonymous.ki.dwFlags & KEYEVENTF_KEYUP == KEYEVENTF_KEYUP };
+                    events.push(if is_up { 1 } else { 0 });
+                }
+                Ok(())
+            }
+        }
+
+        fn make_recording_kb() -> (WindowsSendInputKeyboard, Arc<RecordingInputSender>) {
+            let recorder = Arc::new(RecordingInputSender::new());
+            let kb = WindowsSendInputKeyboard::with_sender(
+                KeyInputMode::ScanCodeWithExtended,
+                50,
+                recorder.clone(),
+            );
+            (kb, recorder)
+        }
+
+        #[test]
+        fn combo_sends_2n_events_in_one_batch() {
+            let (kb, recorder) = make_recording_kb();
+            kb.combo(&["a".into(), "b".into(), "c".into()]).unwrap();
+            let events = recorder.events.lock().unwrap();
+            assert_eq!(events.len(), 6, "combo of 3 keys should produce 6 events");
+            assert_eq!(&events[..3], &[0, 0, 0], "first half should be key-downs");
+            assert_eq!(&events[3..], &[1, 1, 1], "second half should be key-ups");
+        }
+
+        #[test]
+        fn combo_unknown_key_returns_error_no_events_sent() {
+            let (kb, recorder) = make_recording_kb();
+            let result = kb.combo(&["a".into(), "unknown_key".into()]);
+            assert!(result.is_err());
+            assert_eq!(recorder.event_count(), 0);
+        }
+
+        #[test]
+        fn from_profile_uses_profile_settings() {
+            let profile = KeyboardProfile::resolve(Some("csgo"));
+            let kb = WindowsSendInputKeyboard::from_profile(&profile);
+            assert_eq!(kb.mode, KeyInputMode::ScanCodeWithExtended);
+            assert_eq!(kb.default_delay_ms, 20);
+        }
+
+        #[test]
+        fn from_config_uses_config_values() {
+            let config = KeyboardConfig {
+                mode: KeyInputMode::VK,
+                default_delay_ms: 100,
+                profile: Some("csgo".into()),
+            };
+            let profile = KeyboardProfile::from_config(&config);
+            let kb = WindowsSendInputKeyboard::from_profile(&profile);
+            assert_eq!(kb.mode, KeyInputMode::VK);
+            assert_eq!(kb.default_delay_ms, 100);
         }
     }
 }
@@ -337,6 +558,14 @@ mod tests {
         assert_eq!(info.vk, 0x0D);
         assert_eq!(info.scan, 0x1C);
         assert!(!info.extended);
+    }
+
+    #[test]
+    fn lookup_numpad_enter_extended() {
+        let info = lookup_key("numpad_enter").unwrap();
+        assert_eq!(info.vk, 0x0D);
+        assert_eq!(info.scan, 0x1C);
+        assert!(info.extended);
     }
 
     #[test]
@@ -565,6 +794,141 @@ mod tests {
             let info = lookup_key(&ch.to_string()).unwrap();
             assert_eq!(info.vk, ch as u16);
             assert!(!info.extended);
+        }
+    }
+
+    #[test]
+    fn profile_default() {
+        let p = KeyboardProfile::resolve(None);
+        assert_eq!(p.mode, KeyInputMode::ScanCodeWithExtended);
+        assert_eq!(p.default_delay_ms, 50);
+    }
+
+    #[test]
+    fn profile_csgo() {
+        let p = KeyboardProfile::resolve(Some("csgo"));
+        assert_eq!(p.mode, KeyInputMode::ScanCodeWithExtended);
+        assert_eq!(p.default_delay_ms, 20);
+    }
+
+    #[test]
+    fn profile_cs2() {
+        let p = KeyboardProfile::resolve(Some("cs2"));
+        assert_eq!(p.default_delay_ms, 20);
+    }
+
+    #[test]
+    fn profile_wow() {
+        let p = KeyboardProfile::resolve(Some("wow"));
+        assert_eq!(p.mode, KeyInputMode::ScanCodeWithExtended);
+        assert_eq!(p.default_delay_ms, 80);
+    }
+
+    #[test]
+    fn profile_unknown_falls_back_to_default() {
+        let p = KeyboardProfile::resolve(Some("unknown"));
+        assert_eq!(p.default_delay_ms, 50);
+    }
+
+    #[test]
+    fn profile_from_config() {
+        let config = KeyboardConfig {
+            mode: KeyInputMode::VK,
+            default_delay_ms: 123,
+            profile: Some("csgo".into()),
+        };
+        let p = KeyboardProfile::from_config(&config);
+        assert_eq!(p.mode, KeyInputMode::VK);
+        assert_eq!(p.default_delay_ms, 123);
+    }
+
+    #[test]
+    fn build_combo_events_balanced() {
+        let keys = ["a", "b", "c"];
+        let infos: Vec<KeyInfo> = keys.iter().map(|k| lookup_key(k).unwrap()).collect();
+        let events = build_combo_events(&infos);
+        assert_eq!(events.len(), 6);
+        for e in &events[..3] {
+            assert!(!e.is_up);
+        }
+        for e in &events[3..] {
+            assert!(e.is_up);
+        }
+        assert_eq!(events[0].scan, infos[0].scan);
+        assert_eq!(events[1].scan, infos[1].scan);
+        assert_eq!(events[2].scan, infos[2].scan);
+        assert_eq!(events[3].scan, infos[2].scan);
+        assert_eq!(events[4].scan, infos[1].scan);
+        assert_eq!(events[5].scan, infos[0].scan);
+    }
+
+    #[test]
+    fn build_combo_events_single_key() {
+        let infos = vec![lookup_key("space").unwrap()];
+        let events = build_combo_events(&infos);
+        assert_eq!(events.len(), 2);
+        assert!(!events[0].is_up);
+        assert!(events[1].is_up);
+    }
+
+    mod proptests {
+        use super::*;
+
+        fn valid_key_strategy() -> impl proptest::strategy::Strategy<Value = String> {
+            proptest::sample::select(vec![
+                "a".to_string(),
+                "z".to_string(),
+                "0".to_string(),
+                "9".to_string(),
+                "space".to_string(),
+                "enter".to_string(),
+                "ctrl".to_string(),
+                "shift".to_string(),
+                "alt".to_string(),
+                "up".to_string(),
+                "down".to_string(),
+                "left".to_string(),
+                "right".to_string(),
+                "f1".to_string(),
+                "f12".to_string(),
+                "delete".to_string(),
+                "home".to_string(),
+                "end".to_string(),
+                "page_up".to_string(),
+                "page_down".to_string(),
+                "numpad_enter".to_string(),
+                "ctrl_r".to_string(),
+                "alt_r".to_string(),
+            ])
+        }
+
+        proptest::proptest! {
+            #[test]
+            fn combo_events_balanced_property(
+                keys in proptest::collection::vec(valid_key_strategy(), 1..=10)
+            ) {
+                let infos: Vec<KeyInfo> = keys.iter()
+                    .map(|k| lookup_key(k))
+                    .collect::<Result<_, _>>()
+                    .unwrap();
+                let n = infos.len();
+                let events = build_combo_events(&infos);
+
+                proptest::prop_assert_eq!(events.len(), 2 * n);
+
+                for i in 0..n {
+                    proptest::prop_assert!(!events[i].is_up);
+                    proptest::prop_assert_eq!(events[i].scan, infos[i].scan);
+                }
+                for i in 0..n {
+                    let up_idx = n + i;
+                    proptest::prop_assert!(events[up_idx].is_up);
+                    proptest::prop_assert_eq!(
+                        events[up_idx].scan,
+                        infos[n - 1 - i].scan
+                    );
+                }
+            }
         }
     }
 }

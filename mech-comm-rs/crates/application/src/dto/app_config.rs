@@ -48,6 +48,7 @@ pub struct KeyboardConfig {
 pub enum KeyInputMode {
     VK,
     ScanCode,
+    ScanCodeWithExtended,
 }
 
 impl Default for AppConfig {
@@ -91,7 +92,7 @@ impl Default for VadConfig {
 impl Default for KeyboardConfig {
     fn default() -> Self {
         Self {
-            mode: KeyInputMode::ScanCode,
+            mode: KeyInputMode::ScanCodeWithExtended,
             default_delay_ms: 50,
             profile: None,
         }
@@ -139,7 +140,7 @@ mod tests {
     fn app_config_default_values() {
         let config = AppConfig::default();
         assert_eq!(config.audio.sample_rate, 16000);
-        assert_eq!(config.keyboard.mode, KeyInputMode::ScanCode);
+        assert_eq!(config.keyboard.mode, KeyInputMode::ScanCodeWithExtended);
         assert!(config.active_preset_id.is_none());
     }
 }
