@@ -2112,6 +2112,8 @@ name = "mech-comm-bootstrap"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "eframe",
+ "egui",
  "mech-comm-application",
  "mech-comm-domain",
  "mech-comm-infrastructure",

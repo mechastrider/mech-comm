@@ -1,9 +1,114 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, RwLock};
 
 use eframe::NativeOptions;
+use mech_comm_application::ports::{
+    AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
+    SystemClock, VoiceActivityDetector,
+};
+use mech_comm_application::use_cases::{
+    ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
+};
+use mech_comm_domain::{
+    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandSchema, RecognitionResult,
+    RecognizedCommand, VadResult,
+};
 
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
+use mech_comm_presentation_desktop::controller::{
+    spawn_event_processor, ChannelEventSink, UiController,
+};
+
+struct NoopAudio;
+impl AudioCapture for NoopAudio {
+    fn start(&mut self, _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>) -> AppResult<()> {
+        Ok(())
+    }
+    fn stop(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
+        Ok(())
+    }
+    fn list_devices(&self) -> AppResult<Vec<AudioDevice>> {
+        Ok(vec![])
+    }
+    fn is_listening(&self) -> bool {
+        false
+    }
+    fn metrics(&self) -> AudioCaptureMetrics {
+        AudioCaptureMetrics::default()
+    }
+}
+
+struct NoopVad;
+impl VoiceActivityDetector for NoopVad {
+    fn process_chunk(&mut self, _chunk: &AudioChunk) -> VadResult {
+        VadResult::Silence
+    }
+    fn reset(&mut self) {}
+}
+
+struct NoopStt;
+impl SttEngine for NoopStt {
+    fn start_streaming(
+        &mut self,
+        _on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
+    ) -> AppResult<()> {
+        Ok(())
+    }
+    fn process_audio(&mut self, _chunk: AudioChunk) -> AppResult<()> {
+        Ok(())
+    }
+    fn finalize_utterance(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn stop_streaming(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn is_streaming(&self) -> bool {
+        false
+    }
+}
+
+struct NoopKeyboard;
+impl KeyboardController for NoopKeyboard {
+    fn tap(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn press(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn release(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn combo(&self, _keys: &[String]) -> AppResult<()> {
+        Ok(())
+    }
+    fn hold(&self, _key: &str, _duration_ms: u64) -> AppResult<()> {
+        Ok(())
+    }
+}
+
+struct NoopAnalyzer;
+impl CommandAnalyzer for NoopAnalyzer {
+    fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
+        vec![]
+    }
+}
+
+struct NoopPresetRepo;
+impl PresetRepository for NoopPresetRepo {
+    fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+        Ok(vec![])
+    }
+    fn list_presets(&self) -> AppResult<Vec<String>> {
+        Ok(vec![])
+    }
+    fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+        Ok(())
+    }
+}
 
 fn main() -> eframe::Result<()> {
     let options = NativeOptions {
@@ -13,11 +118,45 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    let state = Arc::new(SharedViewState::default());
+    let (rx, sink) = ChannelEventSink::create();
+
+    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(NoopAudio));
+    let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(NoopVad));
+    let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(NoopStt));
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+
+    let start_uc = Arc::new(StartListeningUseCase::new(
+        audio.clone(),
+        vad,
+        stt.clone(),
+        sink.clone(),
+        clock,
+    ));
+    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let execute_uc = Arc::new(ExecuteCommandUseCase::new(
+        Arc::new(NoopKeyboard),
+        Arc::new(NoopAnalyzer),
+        sink,
+        Arc::new(RwLock::new(vec![])),
+        0.5,
+    ));
+
+    let view_state = Arc::new(SharedViewState::default());
+    spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
+
+    let controller = Arc::new(UiController::new(
+        start_uc,
+        stop_uc,
+        execute_uc,
+        audio,
+        Arc::new(NoopPresetRepo),
+        Arc::new(RwLock::new(vec![])),
+        view_state,
+    ));
 
     eframe::run_native(
-        "Mech-Comm",
+        "Mech-Comm (demo)",
         options,
-        Box::new(move |_cc| Ok(Box::new(MechCommApp::new(state)))),
+        Box::new(move |_cc| Ok(Box::new(MechCommApp::new(controller)))),
     )
 }
