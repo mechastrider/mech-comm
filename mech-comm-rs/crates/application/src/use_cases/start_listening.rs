@@ -3,7 +3,7 @@ use std::sync::{
     Arc, Mutex,
 };
 
-use mech_comm_domain::AppResult;
+use mech_comm_domain::{AppResult, AudioChunk, VadResult};
 
 use crate::dto::PipelineEvent;
 use crate::ports::{AudioCapture, Clock, EventSink, SttEngine, VoiceActivityDetector};
@@ -49,6 +49,10 @@ impl StartListeningUseCase {
         let vad_shared = self.vad.clone();
         let stt_shared = self.stt.clone();
         let speech_end_at_ms = Arc::new(AtomicU64::new(0));
+        // Align with Silero VAD (512 samples @ 16 kHz mono): ~32 ms per frame.
+        const VAD_FRAME_SAMPLES: usize = 512;
+
+        let pcm_remainder: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
 
         {
             let sink_cb = sink.clone();
@@ -85,56 +89,80 @@ impl StartListeningUseCase {
                 .map_err(|e| mech_comm_domain::AppError::Other {
                     message: format!("audio lock poisoned: {e}"),
                 })?;
+            let pcm_remainder_cb = pcm_remainder.clone();
             audio.start(Box::new(move |chunk| {
-                let vad_result = {
-                    let mut v = match vad_shared.lock() {
-                        Ok(g) => g,
-                        Err(_) => return,
-                    };
-                    v.process_chunk(&chunk)
+                let mut rem = match pcm_remainder_cb.lock() {
+                    Ok(g) => g,
+                    Err(_) => return,
                 };
+                rem.extend_from_slice(&chunk.samples);
 
-                match vad_result {
-                    VadResult::SpeechStart => {
-                        let pre_chunks = {
-                            let mut v = match vad_shared.lock() {
-                                Ok(g) => g,
-                                Err(_) => return,
-                            };
-                            v.take_pre_buffer()
+                let mut frame_idx: u64 = 0;
+                while rem.len() >= VAD_FRAME_SAMPLES {
+                    let frame_samples: Vec<i16> = rem.drain(..VAD_FRAME_SAMPLES).collect();
+                    let ts = chunk
+                        .timestamp_ms
+                        .saturating_add(frame_idx.saturating_mul(32));
+                    frame_idx = frame_idx.saturating_add(1);
+                    let frame = AudioChunk {
+                        samples: frame_samples,
+                        sample_rate: chunk.sample_rate,
+                        channels: 1,
+                        timestamp_ms: ts,
+                    };
+
+                    let vad_results = {
+                        let mut v = match vad_shared.lock() {
+                            Ok(g) => g,
+                            Err(_) => return,
                         };
-                        if let Ok(mut s) = stt_shared.lock() {
-                            for pre in pre_chunks {
-                                if let Err(e) = s.process_audio(pre) {
-                                    tracing::error!(error = %e, "STT pre-buffer error");
+                        v.process_chunk(&frame)
+                    };
+
+                    for vad_result in vad_results {
+                        match vad_result {
+                            VadResult::SpeechStart => {
+                                let pre_chunks = {
+                                    let mut v = match vad_shared.lock() {
+                                        Ok(g) => g,
+                                        Err(_) => return,
+                                    };
+                                    v.take_pre_buffer()
+                                };
+                                if let Ok(mut s) = stt_shared.lock() {
+                                    for pre in pre_chunks {
+                                        if let Err(e) = s.process_audio(pre) {
+                                            tracing::error!(error = %e, "STT pre-buffer error");
+                                        }
+                                    }
+                                    if let Err(e) = s.process_audio(frame.clone()) {
+                                        tracing::error!(error = %e, "STT process audio error");
+                                    }
+                                }
+                                sink.emit(PipelineEvent::SpeechStart {
+                                    at_ms: clock.now_ms(),
+                                });
+                            }
+                            VadResult::Speech => {
+                                if let Ok(mut s) = stt_shared.lock() {
+                                    if let Err(e) = s.process_audio(frame.clone()) {
+                                        tracing::error!(error = %e, "STT process audio error");
+                                    }
                                 }
                             }
-                            if let Err(e) = s.process_audio(chunk) {
-                                tracing::error!(error = %e, "STT process audio error");
+                            VadResult::SpeechEnd => {
+                                let end_ms = clock.now_ms();
+                                speech_end_at_ms.store(end_ms, Ordering::Relaxed);
+                                sink.emit(PipelineEvent::SpeechEnd { at_ms: end_ms });
+                                if let Ok(mut s) = stt_shared.lock() {
+                                    if let Err(e) = s.finalize_utterance() {
+                                        tracing::error!(error = %e, "STT finalize_utterance error");
+                                    }
+                                }
                             }
-                        }
-                        sink.emit(PipelineEvent::SpeechStart {
-                            at_ms: clock.now_ms(),
-                        });
-                    }
-                    VadResult::Speech => {
-                        if let Ok(mut s) = stt_shared.lock() {
-                            if let Err(e) = s.process_audio(chunk) {
-                                tracing::error!(error = %e, "STT process audio error");
-                            }
+                            VadResult::Silence => {}
                         }
                     }
-                    VadResult::SpeechEnd => {
-                        let end_ms = clock.now_ms();
-                        speech_end_at_ms.store(end_ms, Ordering::Relaxed);
-                        sink.emit(PipelineEvent::SpeechEnd { at_ms: end_ms });
-                        if let Ok(mut s) = stt_shared.lock() {
-                            if let Err(e) = s.finalize_utterance() {
-                                tracing::error!(error = %e, "STT finalize_utterance error");
-                            }
-                        }
-                    }
-                    VadResult::Silence => {}
                 }
             }))?;
         }
@@ -142,8 +170,6 @@ impl StartListeningUseCase {
         Ok(())
     }
 }
-
-use mech_comm_domain::VadResult;
 
 #[cfg(test)]
 mod tests {
@@ -230,12 +256,17 @@ mod tests {
     }
 
     impl VoiceActivityDetector for FakeVad {
-        fn process_chunk(&mut self, _chunk: &AudioChunk) -> VadResult {
-            self.results
+        fn process_chunk(&mut self, _chunk: &AudioChunk) -> Vec<VadResult> {
+            let r = self
+                .results
                 .lock()
                 .unwrap()
                 .pop_front()
-                .unwrap_or(VadResult::Silence)
+                .unwrap_or(VadResult::Silence);
+            match r {
+                VadResult::Silence => Vec::new(),
+                other => vec![other],
+            }
         }
         fn reset(&mut self) {
             self.reset_called.store(true, Ordering::SeqCst);

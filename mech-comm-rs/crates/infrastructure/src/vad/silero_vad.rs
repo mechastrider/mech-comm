@@ -11,8 +11,13 @@ use mech_comm_domain::{AppError, AppResult, AudioChunk, VadResult};
 const CHUNK_SIZE: usize = 512;
 const TARGET_SAMPLE_RATE: u32 = 16000;
 const TARGET_CHANNELS: u16 = 1;
-const LSTM_HIDDEN: usize = 64;
-const LSTM_LAYERS: usize = 2;
+/// Legacy Silero ONNX (separate h/c): `[2, 1, 64]` each.
+const LEGACY_LSTM_HIDDEN: usize = 64;
+const LEGACY_LSTM_LAYERS: usize = 2;
+/// Current `silero_vad.onnx` from snakers4/silero-vad: single `state` tensor `[2, 1, 128]`.
+const MODERN_STATE_DIM: usize = 128;
+/// ONNX wrapper concatenates this much past audio before each 512-sample chunk (16 kHz).
+const MODERN_CONTEXT_16K: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InternalState {
@@ -116,10 +121,19 @@ impl VadStateMachine {
     }
 }
 
+enum SileroOnnxVariant {
+    /// Current upstream `silero_vad.onnx`: inputs `input`, `state`, `sr`; 512-sample chunks with 64-sample context.
+    ModernV5 {
+        state: Vec<f32>,
+        context: Vec<f32>,
+    },
+    /// Older export: four inputs including separate `h` and `c` (positional order must match the model).
+    LegacyV4 { h: Vec<f32>, c: Vec<f32> },
+}
+
 struct SileroSession {
     session: ort::session::Session,
-    h: Vec<f32>,
-    c: Vec<f32>,
+    variant: SileroOnnxVariant,
 }
 
 impl SileroSession {
@@ -130,74 +144,173 @@ impl SileroSession {
                 msg: format!("failed to load ONNX model '{}': {e}", model_path.display()),
             })?;
 
-        tracing::info!(path = %model_path.display(), "Silero VAD model loaded");
+        let input_count = session.inputs().len();
+        let variant = match input_count {
+            3 => {
+                tracing::info!(
+                    path = %model_path.display(),
+                    inputs = input_count,
+                    "Silero VAD model loaded (3-input / state tensor API)"
+                );
+                SileroOnnxVariant::ModernV5 {
+                    state: vec![0.0; LEGACY_LSTM_LAYERS * 1 * MODERN_STATE_DIM],
+                    context: vec![0.0; MODERN_CONTEXT_16K],
+                }
+            }
+            4 => {
+                tracing::info!(
+                    path = %model_path.display(),
+                    inputs = input_count,
+                    "Silero VAD model loaded (4-input h/c API)"
+                );
+                SileroOnnxVariant::LegacyV4 {
+                    h: vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN],
+                    c: vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN],
+                }
+            }
+            n => {
+                return Err(AppError::Vad {
+                    msg: format!(
+                        "unsupported Silero ONNX graph: expected 3 or 4 inputs, got {n}"
+                    ),
+                });
+            }
+        };
 
-        Ok(Self {
-            session,
-            h: vec![0.0; LSTM_LAYERS * LSTM_HIDDEN],
-            c: vec![0.0; LSTM_LAYERS * LSTM_HIDDEN],
-        })
+        Ok(Self { session, variant })
     }
 
     fn predict(&mut self, samples: &[f32]) -> AppResult<f32> {
-        let input =
-            Tensor::from_array(([1usize, samples.len()], samples.to_vec().into_boxed_slice()))
+        match &mut self.variant {
+            SileroOnnxVariant::ModernV5 { state, context } => {
+                let mut window = Vec::with_capacity(MODERN_CONTEXT_16K + samples.len());
+                window.extend_from_slice(context);
+                window.extend_from_slice(samples);
+
+                let input = Tensor::from_array(([1usize, window.len()], window.clone().into_boxed_slice()))
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("input tensor: {e}"),
+                    })?;
+                let state_tensor = Tensor::from_array((
+                    [LEGACY_LSTM_LAYERS, 1, MODERN_STATE_DIM],
+                    state.clone().into_boxed_slice(),
+                ))
+                .map_err(|e| AppError::Vad {
+                    msg: format!("state tensor: {e}"),
+                })?;
+                let sr = Tensor::from_array((
+                    [1usize],
+                    vec![TARGET_SAMPLE_RATE as i64].into_boxed_slice(),
+                ))
+                .map_err(|e| AppError::Vad {
+                    msg: format!("sr tensor: {e}"),
+                })?;
+
+                let outputs = self
+                    .session
+                    .run(ort::inputs! {
+                        "input" => input,
+                        "state" => state_tensor,
+                        "sr" => sr,
+                    })
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("inference: {e}"),
+                    })?;
+
+                let (_, prob_data) = outputs[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("output extract: {e}"),
+                    })?;
+                let prob = prob_data[0];
+
+                let (_, new_state) = outputs[1]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("state output extract: {e}"),
+                    })?;
+                *state = new_state.to_vec();
+
+                context.clear();
+                let start = window.len().saturating_sub(MODERN_CONTEXT_16K);
+                context.extend_from_slice(&window[start..]);
+
+                Ok(prob)
+            }
+            SileroOnnxVariant::LegacyV4 { h, c } => {
+                let input = Tensor::from_array((
+                    [1usize, samples.len()],
+                    samples.to_vec().into_boxed_slice(),
+                ))
                 .map_err(|e| AppError::Vad {
                     msg: format!("input tensor: {e}"),
                 })?;
-        let sr = Tensor::from_array(([1usize], vec![TARGET_SAMPLE_RATE as i64].into_boxed_slice()))
-            .map_err(|e| AppError::Vad {
-                msg: format!("sr tensor: {e}"),
-            })?;
-        let h = Tensor::from_array((
-            [LSTM_LAYERS, 1, LSTM_HIDDEN],
-            self.h.clone().into_boxed_slice(),
-        ))
-        .map_err(|e| AppError::Vad {
-            msg: format!("h tensor: {e}"),
-        })?;
-        let c_tensor = Tensor::from_array((
-            [LSTM_LAYERS, 1, LSTM_HIDDEN],
-            self.c.clone().into_boxed_slice(),
-        ))
-        .map_err(|e| AppError::Vad {
-            msg: format!("c tensor: {e}"),
-        })?;
+                let sr = Tensor::from_array((
+                    [1usize],
+                    vec![TARGET_SAMPLE_RATE as i64].into_boxed_slice(),
+                ))
+                .map_err(|e| AppError::Vad {
+                    msg: format!("sr tensor: {e}"),
+                })?;
+                let h_tensor = Tensor::from_array((
+                    [LEGACY_LSTM_LAYERS, 1, LEGACY_LSTM_HIDDEN],
+                    h.clone().into_boxed_slice(),
+                ))
+                .map_err(|e| AppError::Vad {
+                    msg: format!("h tensor: {e}"),
+                })?;
+                let c_tensor = Tensor::from_array((
+                    [LEGACY_LSTM_LAYERS, 1, LEGACY_LSTM_HIDDEN],
+                    c.clone().into_boxed_slice(),
+                ))
+                .map_err(|e| AppError::Vad {
+                    msg: format!("c tensor: {e}"),
+                })?;
 
-        let outputs = self
-            .session
-            .run(ort::inputs![input, sr, h, c_tensor])
-            .map_err(|e| AppError::Vad {
-                msg: format!("inference: {e}"),
-            })?;
+                let outputs = self
+                    .session
+                    .run(ort::inputs![input, sr, h_tensor, c_tensor])
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("inference: {e}"),
+                    })?;
 
-        let (_, prob_data) = outputs[0]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| AppError::Vad {
-                msg: format!("output extract: {e}"),
-            })?;
-        let prob = prob_data[0];
+                let (_, prob_data) = outputs[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("output extract: {e}"),
+                    })?;
+                let prob = prob_data[0];
 
-        let (_, h_data) = outputs[1]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| AppError::Vad {
-                msg: format!("h extract: {e}"),
-            })?;
-        let (_, c_data) = outputs[2]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| AppError::Vad {
-                msg: format!("c extract: {e}"),
-            })?;
+                let (_, h_data) = outputs[1]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("h extract: {e}"),
+                    })?;
+                let (_, c_data) = outputs[2]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| AppError::Vad {
+                        msg: format!("c extract: {e}"),
+                    })?;
 
-        self.h = h_data.to_vec();
-        self.c = c_data.to_vec();
+                *h = h_data.to_vec();
+                *c = c_data.to_vec();
 
-        Ok(prob)
+                Ok(prob)
+            }
+        }
     }
 
     fn reset(&mut self) {
-        self.h = vec![0.0; LSTM_LAYERS * LSTM_HIDDEN];
-        self.c = vec![0.0; LSTM_LAYERS * LSTM_HIDDEN];
+        match &mut self.variant {
+            SileroOnnxVariant::ModernV5 { state, context } => {
+                *state = vec![0.0; LEGACY_LSTM_LAYERS * 1 * MODERN_STATE_DIM];
+                *context = vec![0.0; MODERN_CONTEXT_16K];
+            }
+            SileroOnnxVariant::LegacyV4 { h, c } => {
+                *h = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
+                *c = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
+            }
+        }
     }
 }
 

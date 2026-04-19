@@ -1,7 +1,10 @@
 use mech_comm_domain::{AudioChunk, VadResult};
 
 pub trait VoiceActivityDetector: Send {
-    fn process_chunk(&mut self, chunk: &AudioChunk) -> VadResult;
+    /// Process one capture chunk. May return multiple transitions when the chunk spans
+    /// several internal VAD frames (e.g. 512-sample steps at 16 kHz).
+    /// Omit [`VadResult::Silence`] from the vector when there is nothing to report.
+    fn process_chunk(&mut self, chunk: &AudioChunk) -> Vec<VadResult>;
     fn reset(&mut self);
     fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
         Vec::new()
@@ -16,8 +19,8 @@ mod tests {
     struct MockVad;
 
     impl VoiceActivityDetector for MockVad {
-        fn process_chunk(&mut self, _chunk: &AudioChunk) -> VadResult {
-            VadResult::Silence
+        fn process_chunk(&mut self, _chunk: &AudioChunk) -> Vec<VadResult> {
+            Vec::new()
         }
 
         fn reset(&mut self) {}
@@ -34,7 +37,7 @@ mod tests {
             channels: 1,
             timestamp_ms: 0,
         };
-        assert_eq!(vad.process_chunk(&chunk), VadResult::Silence);
+        assert!(vad.process_chunk(&chunk).is_empty());
         vad.reset();
     }
 

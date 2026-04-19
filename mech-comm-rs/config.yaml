@@ -9,10 +9,11 @@ stt:
   language: ru
 
 vad:
+  model_path: ./models/silero_vad.onnx
   threshold: 0.5
+  pre_buffer_ms: 300
   min_speech_ms: 250
   min_silence_ms: 220
-  pre_buffer_ms: 300
 
 keyboard:
   mode: scan_code_with_extended
