@@ -656,6 +656,7 @@ dependencies = [
  "mech-comm-domain",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

@@ -3,6 +3,9 @@ use mech_comm_domain::{AudioChunk, VadResult};
 pub trait VoiceActivityDetector: Send {
     fn process_chunk(&mut self, chunk: &AudioChunk) -> VadResult;
     fn reset(&mut self);
+    fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

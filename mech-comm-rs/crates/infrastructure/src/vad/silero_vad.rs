@@ -301,6 +301,10 @@ impl VoiceActivityDetector for SileroVad {
         self.sample_buffer.clear();
         tracing::debug!("Silero VAD reset");
     }
+
+    fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
+        self.sm.take_pre_buffer()
+    }
 }
 
 fn chunk_duration_ms(chunk: &AudioChunk) -> u32 {
