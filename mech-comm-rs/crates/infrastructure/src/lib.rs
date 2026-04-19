@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod command;
+pub mod config;
 pub mod keyboard;
 #[cfg(feature = "vosk")]
 pub mod stt;
