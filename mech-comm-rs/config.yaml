@@ -1,0 +1,21 @@
+audio:
+  sample_rate: 16000
+  channels: 1
+  frame_ms: 30
+
+stt:
+  engine: vosk
+  model_path: ./models/vosk-model-small-ru-0.22
+  language: ru
+
+vad:
+  threshold: 0.5
+  min_speech_ms: 250
+  min_silence_ms: 220
+  pre_buffer_ms: 300
+
+keyboard:
+  mode: scan_code_with_extended
+  default_delay_ms: 50
+
+active_preset_id: null

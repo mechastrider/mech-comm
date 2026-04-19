@@ -104,7 +104,7 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus) {
     let (dot, color) = match status {
         StageStatus::Ok => ("\u{25cf}", Color32::GREEN),
-        StageStatus::Idle => ("\u{25cf}", Color32::YELLOW),
+        StageStatus::Idle => ("\u{25cf}", Color32::from_rgb(255, 200, 40)),
         StageStatus::Error(_) => ("\u{25cf}", Color32::RED),
     };
     let response = ui.label(RichText::new(format!("{dot} {label}")).color(color));

@@ -2,10 +2,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppConfig {
+    #[serde(default)]
     pub audio: AudioConfig,
+    #[serde(default)]
     pub vad: VadConfig,
+    #[serde(default)]
     pub stt: SttConfig,
+    #[serde(default)]
     pub keyboard: KeyboardConfig,
+    #[serde(default)]
     pub active_preset_id: Option<String>,
 }
 
@@ -28,13 +33,31 @@ pub struct VadConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SttConfig {
+    #[serde(default)]
     pub engine: SttEngineKind,
+    #[serde(default)]
     pub model_path: String,
+    #[serde(default = "default_language")]
     pub language: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+fn default_language() -> String {
+    "ru".into()
+}
+
+impl Default for SttConfig {
+    fn default() -> Self {
+        Self {
+            engine: SttEngineKind::Vosk,
+            model_path: String::new(),
+            language: default_language(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum SttEngineKind {
+    #[default]
     Vosk,
 }
 
@@ -45,9 +68,10 @@ pub struct KeyboardConfig {
     pub profile: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum KeyInputMode {
     VK,
+    #[default]
     ScanCode,
     ScanCodeWithExtended,
 }

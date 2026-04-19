@@ -6,6 +6,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
+use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
     SystemClock, VoiceActivityDetector,
@@ -40,9 +41,12 @@ fn main() {
     let cli = Cli::parse();
     init_telemetry(&cli.log_level);
 
+    let config = load_config(&cli.config);
+
     tracing::info!(
         config_path = %cli.config,
         fake = cli.fake,
+        stt_model = %config.stt.model_path,
         "mech-comm bootstrap starting"
     );
 
@@ -56,7 +60,7 @@ fn main() {
     if cli.fake {
         run_with_fake(&options);
     } else {
-        run_with_real(&options);
+        run_with_real(&options, &config);
     }
 }
 
@@ -100,7 +104,7 @@ fn run_with_fake(options: &eframe::NativeOptions) {
     launch_gui(options, controller);
 }
 
-fn run_with_real(options: &eframe::NativeOptions) {
+fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
     let (rx, sink) = ChannelEventSink::create();
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(
@@ -108,8 +112,7 @@ fn run_with_real(options: &eframe::NativeOptions) {
     ));
 
     let vad: Arc<Mutex<dyn VoiceActivityDetector>> = {
-        let vad_config = mech_comm_application::dto::VadConfig::default();
-        match mech_comm_infrastructure::vad::SileroVad::new(&vad_config) {
+        match mech_comm_infrastructure::vad::SileroVad::new(&config.vad) {
             Ok(v) => Arc::new(Mutex::new(v)),
             Err(e) => {
                 tracing::warn!(error = %e, "VAD init failed, falling back to fake");
@@ -118,7 +121,7 @@ fn run_with_real(options: &eframe::NativeOptions) {
         }
     };
 
-    let stt: Arc<Mutex<dyn SttEngine>> = create_stt_engine();
+    let stt: Arc<Mutex<dyn SttEngine>> = create_stt_engine(&config.stt);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     let keyboard: Arc<dyn KeyboardController> =
@@ -161,9 +164,8 @@ fn run_with_real(options: &eframe::NativeOptions) {
 }
 
 #[cfg(feature = "vosk")]
-fn create_stt_engine() -> Arc<Mutex<dyn SttEngine>> {
-    let stt_config = mech_comm_application::dto::SttConfig::default();
-    match mech_comm_infrastructure::stt::VoskSttEngine::new(&stt_config) {
+fn create_stt_engine(config: &mech_comm_application::dto::SttConfig) -> Arc<Mutex<dyn SttEngine>> {
+    match mech_comm_infrastructure::stt::VoskSttEngine::new(config) {
         Ok(engine) => Arc::new(Mutex::new(engine)),
         Err(e) => {
             tracing::warn!(error = %e, "Vosk STT init failed, falling back to fake");
@@ -173,9 +175,28 @@ fn create_stt_engine() -> Arc<Mutex<dyn SttEngine>> {
 }
 
 #[cfg(not(feature = "vosk"))]
-fn create_stt_engine() -> Arc<Mutex<dyn SttEngine>> {
+fn create_stt_engine(_config: &mech_comm_application::dto::SttConfig) -> Arc<Mutex<dyn SttEngine>> {
     tracing::warn!("Vosk feature not enabled, using fake STT");
     Arc::new(Mutex::new(FakeStt))
+}
+
+fn load_config(path: &str) -> AppConfig {
+    match std::fs::read_to_string(path) {
+        Ok(contents) => match serde_yaml::from_str(&contents) {
+            Ok(config) => {
+                tracing::info!(path, "config loaded");
+                config
+            }
+            Err(e) => {
+                tracing::warn!(path, error = %e, "config parse failed, using defaults");
+                AppConfig::default()
+            }
+        },
+        Err(e) => {
+            tracing::warn!(path, error = %e, "config file not found, using defaults");
+            AppConfig::default()
+        }
+    }
 }
 
 fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
