@@ -7,8 +7,154 @@ use std::sync::Arc;
 use std::time::Instant;
 
 const TARGET_SAMPLE_RATE: u32 = 16000;
-const TARGET_CHANNELS: u16 = 1;
 const CHANNEL_CAPACITY: usize = 200;
+
+struct ResolvedCapture {
+    config: cpal::StreamConfig,
+    sample_format: cpal::SampleFormat,
+}
+
+fn pick_rate_in_range(
+    c: &cpal::SupportedStreamConfigRange,
+    target: cpal::SampleRate,
+) -> cpal::SampleRate {
+    target.clamp(c.min_sample_rate(), c.max_sample_rate())
+}
+
+fn score_input_config(channels: u16, fmt: cpal::SampleFormat, rate: cpal::SampleRate) -> i32 {
+    let mut score: i32 = 0;
+    match channels {
+        1 => score += 500,
+        2 => score += 200,
+        _ => score += 50,
+    }
+    if fmt == cpal::SampleFormat::F32 {
+        score += 50;
+    }
+    if rate == TARGET_SAMPLE_RATE {
+        score += 1000;
+    }
+    score -= ((rate as i32) - (TARGET_SAMPLE_RATE as i32)).abs() / 50;
+    score
+}
+
+fn resolve_capture_config(device: &cpal::Device) -> AppResult<ResolvedCapture> {
+    let supported: Vec<_> = device
+        .supported_input_configs()
+        .map_err(|e| AppError::Audio {
+            msg: format!("failed to query supported configs: {e}"),
+        })?
+        .collect();
+
+    if supported.is_empty() {
+        return Err(AppError::Audio {
+            msg: "no supported input configurations for device".into(),
+        });
+    }
+
+    let mut best: Option<(ResolvedCapture, i32)> = None;
+    for c in supported {
+        let fmt = c.sample_format();
+        if !matches!(fmt, cpal::SampleFormat::F32 | cpal::SampleFormat::I16) {
+            continue;
+        }
+        let rate = pick_rate_in_range(&c, TARGET_SAMPLE_RATE);
+        let score = score_input_config(c.channels(), fmt, rate);
+        let candidate = ResolvedCapture {
+            config: c.with_sample_rate(rate).config(),
+            sample_format: fmt,
+        };
+        match &best {
+            None => best = Some((candidate, score)),
+            Some((_, s0)) if score > *s0 => best = Some((candidate, score)),
+            _ => {}
+        }
+    }
+
+    best.map(|(c, _)| c).ok_or_else(|| AppError::Audio {
+        msg: "device does not support f32 or i16 PCM input (needed for capture)".into(),
+    })
+}
+
+fn trim_to_full_frames(data_len: usize, channels: usize) -> usize {
+    if channels == 0 {
+        return 0;
+    }
+    (data_len / channels) * channels
+}
+
+fn interleaved_to_mono_f32(data: &[f32], channels: usize) -> Vec<f32> {
+    let len = trim_to_full_frames(data.len(), channels);
+    let data = &data[..len];
+    if channels <= 1 || data.is_empty() {
+        return data.to_vec();
+    }
+    let frames = data.len() / channels;
+    let mut out = Vec::with_capacity(frames);
+    for i in 0..frames {
+        let base = i * channels;
+        let sum: f32 = data[base..base + channels].iter().sum();
+        out.push(sum / channels as f32);
+    }
+    out
+}
+
+fn interleaved_to_mono_f32_from_i16(data: &[i16], channels: usize) -> Vec<f32> {
+    const SCALE: f32 = 32768.0;
+    let len = trim_to_full_frames(data.len(), channels);
+    let data = &data[..len];
+    if data.is_empty() {
+        return Vec::new();
+    }
+    if channels <= 1 {
+        return data.iter().map(|&s| s as f32 / SCALE).collect();
+    }
+    let frames = data.len() / channels;
+    let mut out = Vec::with_capacity(frames);
+    for i in 0..frames {
+        let base = i * channels;
+        let sum: f32 = data[base..base + channels].iter().map(|&s| s as f32).sum();
+        out.push((sum / channels as f32) / SCALE);
+    }
+    out
+}
+
+fn resample_linear_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> {
+    if input.is_empty() || from_rate == 0 || to_rate == 0 {
+        return Vec::new();
+    }
+    if from_rate == to_rate {
+        return input.to_vec();
+    }
+    let out_len =
+        ((input.len() as u64 * to_rate as u64 + from_rate as u64 - 1) / from_rate as u64) as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for j in 0..out_len {
+        let src_pos = (j as f64 * from_rate as f64) / to_rate as f64;
+        let i0 = src_pos.floor() as usize;
+        let frac = (src_pos - i0 as f64) as f32;
+        let s0 = *input.get(i0).unwrap_or(&0.0);
+        let s1 = *input.get(i0 + 1).unwrap_or(&s0);
+        out.push(s0 + frac * (s1 - s0));
+    }
+    out
+}
+
+fn process_capture_f32(data: &[f32], channels: usize, in_rate: u32) -> (Vec<i16>, f32) {
+    let mono = interleaved_to_mono_f32(data, channels);
+    let resampled = resample_linear_f32(&mono, in_rate, TARGET_SAMPLE_RATE);
+    let rms = compute_rms(&resampled);
+    let samples = resampled.iter().map(|&s| f32_to_i16(s)).collect();
+    (samples, rms)
+}
+
+fn process_capture_i16(data: &[i16], channels: usize, in_rate: u32) -> (Vec<i16>, f32) {
+    let mono = interleaved_to_mono_f32_from_i16(data, channels);
+    let resampled = resample_linear_f32(&mono, in_rate, TARGET_SAMPLE_RATE);
+    let rms = compute_rms(&resampled);
+    let samples = resampled.iter().map(|&s| f32_to_i16(s)).collect();
+    (samples, rms)
+}
 
 struct SharedState {
     stream: parking_lot::Mutex<Option<cpal::Stream>>,
@@ -49,58 +195,46 @@ impl CpalAudioCapture {
         self.rx.lock().clone()
     }
 
-    fn build_stream_config(device: &cpal::Device) -> AppResult<cpal::StreamConfig> {
-        let supported = device
-            .supported_input_configs()
-            .map_err(|e| AppError::Audio {
-                msg: format!("failed to query supported configs: {e}"),
-            })?
-            .find(|c| {
-                c.channels() == TARGET_CHANNELS
-                    && c.min_sample_rate() <= TARGET_SAMPLE_RATE
-                    && c.max_sample_rate() >= TARGET_SAMPLE_RATE
-                    && c.sample_format() == cpal::SampleFormat::F32
-            })
-            .ok_or_else(|| AppError::Audio {
-                msg: format!(
-                    "device does not support {}ch f32 @ {TARGET_SAMPLE_RATE}Hz",
-                    TARGET_CHANNELS
-                ),
-            })?;
+    fn open_stream_on_device(
+        device: &cpal::Device,
+        state: &Arc<SharedState>,
+        tx: Sender<AudioChunk>,
+    ) -> AppResult<cpal::Stream> {
+        let resolved = resolve_capture_config(device)?;
+        let in_rate = resolved.config.sample_rate;
+        let ch = resolved.config.channels as usize;
 
-        Ok(supported.with_sample_rate(TARGET_SAMPLE_RATE).config())
-    }
+        tracing::info!(
+            device_in_hz = in_rate,
+            device_channels = ch,
+            pcm = ?resolved.sample_format,
+            output_hz = TARGET_SAMPLE_RATE,
+            output_channels = 1_u16,
+            "audio capture stream (host format → 16 kHz mono)"
+        );
 
-    fn open_stream(state: &Arc<SharedState>, tx: Sender<AudioChunk>) -> AppResult<cpal::Stream> {
-        let host = cpal::default_host();
-        let device = host.default_input_device().ok_or_else(|| AppError::Audio {
-            msg: "no default input device available".into(),
-        })?;
-        let config = Self::build_stream_config(&device)?;
-        let sample_rate = config.sample_rate;
-        let channels = config.channels;
         let start_instant = Instant::now();
         let state = state.clone();
 
-        let stream = device
-            .build_input_stream(
-                &config,
+        let stream = match resolved.sample_format {
+            cpal::SampleFormat::F32 => device.build_input_stream(
+                &resolved.config,
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                     if !state.listening.load(Ordering::Relaxed) {
                         return;
                     }
-                    let samples: Vec<i16> = data.iter().map(|&s| f32_to_i16(s)).collect();
+                    let (samples, rms) = process_capture_f32(data, ch, in_rate);
+                    if samples.is_empty() {
+                        return;
+                    }
                     let timestamp_ms = start_instant.elapsed().as_millis() as u64;
                     let chunk = AudioChunk {
                         samples,
-                        sample_rate,
-                        channels,
+                        sample_rate: TARGET_SAMPLE_RATE,
+                        channels: 1,
                         timestamp_ms,
                     };
-
-                    let rms = compute_rms(data);
                     *state.last_rms.lock() = rms;
-
                     if tx.try_send(chunk).is_err() {
                         state.dropped.fetch_add(1, Ordering::Relaxed);
                     } else {
@@ -111,12 +245,55 @@ impl CpalAudioCapture {
                     tracing::error!("audio stream error: {err}");
                 },
                 None,
-            )
-            .map_err(|e| AppError::Audio {
-                msg: format!("failed to build stream: {e}"),
-            })?;
+            ),
+            cpal::SampleFormat::I16 => device.build_input_stream(
+                &resolved.config,
+                move |data: &[i16], _: &cpal::InputCallbackInfo| {
+                    if !state.listening.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let (samples, rms) = process_capture_i16(data, ch, in_rate);
+                    if samples.is_empty() {
+                        return;
+                    }
+                    let timestamp_ms = start_instant.elapsed().as_millis() as u64;
+                    let chunk = AudioChunk {
+                        samples,
+                        sample_rate: TARGET_SAMPLE_RATE,
+                        channels: 1,
+                        timestamp_ms,
+                    };
+                    *state.last_rms.lock() = rms;
+                    if tx.try_send(chunk).is_err() {
+                        state.dropped.fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        state.captured.fetch_add(1, Ordering::Relaxed);
+                    }
+                },
+                |err| {
+                    tracing::error!("audio stream error: {err}");
+                },
+                None,
+            ),
+            _ => {
+                return Err(AppError::Audio {
+                    msg: "unsupported PCM format after resolution".into(),
+                });
+            }
+        }
+        .map_err(|e| AppError::Audio {
+            msg: format!("failed to build stream: {e}"),
+        })?;
 
         Ok(stream)
+    }
+
+    fn open_stream(state: &Arc<SharedState>, tx: Sender<AudioChunk>) -> AppResult<cpal::Stream> {
+        let host = cpal::default_host();
+        let device = host.default_input_device().ok_or_else(|| AppError::Audio {
+            msg: "no default input device available".into(),
+        })?;
+        Self::open_stream_on_device(&device, state, tx)
     }
 
     fn open_stream_for_device(
@@ -138,47 +315,7 @@ impl CpalAudioCapture {
             .ok_or_else(|| AppError::Audio {
                 msg: format!("device not found: {device_name}"),
             })?;
-        let config = Self::build_stream_config(&device)?;
-        let sample_rate = config.sample_rate;
-        let channels = config.channels;
-        let start_instant = Instant::now();
-        let state = state.clone();
-
-        let stream = device
-            .build_input_stream(
-                &config,
-                move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    if !state.listening.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let samples: Vec<i16> = data.iter().map(|&s| f32_to_i16(s)).collect();
-                    let timestamp_ms = start_instant.elapsed().as_millis() as u64;
-                    let chunk = AudioChunk {
-                        samples,
-                        sample_rate,
-                        channels,
-                        timestamp_ms,
-                    };
-
-                    let rms = compute_rms(data);
-                    *state.last_rms.lock() = rms;
-
-                    if tx.try_send(chunk).is_err() {
-                        state.dropped.fetch_add(1, Ordering::Relaxed);
-                    } else {
-                        state.captured.fetch_add(1, Ordering::Relaxed);
-                    }
-                },
-                |err| {
-                    tracing::error!("audio stream error: {err}");
-                },
-                None,
-            )
-            .map_err(|e| AppError::Audio {
-                msg: format!("failed to build stream: {e}"),
-            })?;
-
-        Ok(stream)
+        Self::open_stream_on_device(&device, state, tx)
     }
 
     fn spawn_consumer_thread(
@@ -370,6 +507,29 @@ pub fn f32_to_i16(sample: f32) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resample_linear_identity() {
+        let v = vec![0.5f32, -0.25, 0.0];
+        let out = resample_linear_f32(&v, 16000, 16000);
+        assert_eq!(out, v);
+    }
+
+    #[test]
+    fn resample_linear_downsample_48k_to_16k_count() {
+        let input = vec![1.0f32; 4800];
+        let out = resample_linear_f32(&input, 48000, 16000);
+        assert_eq!(out.len(), 1600);
+    }
+
+    #[test]
+    fn interleaved_stereo_to_mono_f32() {
+        let data = vec![1.0f32, -1.0f32, 0.5f32, 0.5f32];
+        let m = interleaved_to_mono_f32(&data, 2);
+        assert_eq!(m.len(), 2);
+        assert!((m[0] - 0.0).abs() < 1e-6);
+        assert!((m[1] - 0.5).abs() < 1e-6);
+    }
 
     #[test]
     fn f32_to_i16_zero() {
