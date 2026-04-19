@@ -1,4 +1,2 @@
-//! Presentation layer: desktop GUI (egui/eframe).
-
-#[cfg(test)]
-mod tests {}
+pub mod app;
+pub mod app_view_state;
