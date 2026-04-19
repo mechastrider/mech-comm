@@ -1,8 +1,10 @@
+use std::collections::VecDeque;
 use std::sync::RwLock;
 
 use mech_comm_application::dto::PipelineEvent;
 
-const MAX_EVENTS: usize = 200;
+const MAX_EVENTS: usize = 1000;
+const LATENCY_WINDOW: usize = 32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PipelineStatus {
@@ -11,10 +13,142 @@ pub enum PipelineStatus {
     Error(String),
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum StageStatus {
+    Idle,
+    Ok,
+    Error(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct StageStates {
+    pub mic: StageStatus,
+    pub vad: StageStatus,
+    pub stt: StageStatus,
+    pub input: StageStatus,
+}
+
+impl Default for StageStates {
+    fn default() -> Self {
+        Self {
+            mic: StageStatus::Idle,
+            vad: StageStatus::Idle,
+            stt: StageStatus::Idle,
+            input: StageStatus::Idle,
+        }
+    }
+}
+
+impl StageStates {
+    pub fn reset_all(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PipelineMetrics {
+    latency_samples: VecDeque<u64>,
+    latency_sum: u64,
+    pub command_count: u64,
+    pub error_count: u64,
+    pub dropped_chunks: u64,
+}
+
+impl Default for PipelineMetrics {
+    fn default() -> Self {
+        Self {
+            latency_samples: VecDeque::with_capacity(LATENCY_WINDOW),
+            latency_sum: 0,
+            command_count: 0,
+            error_count: 0,
+            dropped_chunks: 0,
+        }
+    }
+}
+
+impl PipelineMetrics {
+    pub fn push_latency(&mut self, latency_ms: u64) {
+        if self.latency_samples.len() >= LATENCY_WINDOW {
+            if let Some(old) = self.latency_samples.pop_front() {
+                self.latency_sum = self.latency_sum.saturating_sub(old);
+            }
+        }
+        self.latency_samples.push_back(latency_ms);
+        self.latency_sum += latency_ms;
+    }
+
+    pub fn avg_latency_ms(&self) -> f64 {
+        if self.latency_samples.is_empty() {
+            0.0
+        } else {
+            self.latency_sum as f64 / self.latency_samples.len() as f64
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventCategory {
+    Audio,
+    Speech,
+    Stt,
+    Command,
+    Error,
+}
+
+impl From<&PipelineEvent> for EventCategory {
+    fn from(event: &PipelineEvent) -> Self {
+        match event {
+            PipelineEvent::AudioStarted { .. } | PipelineEvent::AudioStopped => Self::Audio,
+            PipelineEvent::SpeechStart { .. } | PipelineEvent::SpeechEnd { .. } => Self::Speech,
+            PipelineEvent::PartialText { .. } | PipelineEvent::FinalText { .. } => Self::Stt,
+            PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
+                Self::Command
+            }
+            PipelineEvent::Error { .. } => Self::Error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EventFilter {
+    pub audio: bool,
+    pub speech: bool,
+    pub stt: bool,
+    pub command: bool,
+    pub error: bool,
+}
+
+impl Default for EventFilter {
+    fn default() -> Self {
+        Self {
+            audio: true,
+            speech: true,
+            stt: true,
+            command: true,
+            error: true,
+        }
+    }
+}
+
+impl EventFilter {
+    pub fn matches(&self, event: &PipelineEvent) -> bool {
+        match EventCategory::from(event) {
+            EventCategory::Audio => self.audio,
+            EventCategory::Speech => self.speech,
+            EventCategory::Stt => self.stt,
+            EventCategory::Command => self.command,
+            EventCategory::Error => self.error,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct AppViewState {
     pub status: PipelineStatus,
+    pub stages: StageStates,
+    pub metrics: PipelineMetrics,
     pub events: Vec<PipelineEvent>,
+    pub event_filter: EventFilter,
     pub devices: Vec<String>,
     pub selected_device: Option<usize>,
     pub presets: Vec<String>,
@@ -25,7 +159,10 @@ impl Default for AppViewState {
     fn default() -> Self {
         Self {
             status: PipelineStatus::Idle,
+            stages: StageStates::default(),
+            metrics: PipelineMetrics::default(),
             events: Vec::new(),
+            event_filter: EventFilter::default(),
             devices: Vec::new(),
             selected_device: None,
             presets: Vec::new(),

@@ -5,7 +5,7 @@ use eframe::App;
 use egui::{Color32, RichText, ScrollArea, Ui};
 use mech_comm_application::dto::PipelineEvent;
 
-use crate::app_view_state::{AppViewState, PipelineStatus, SharedViewState};
+use crate::app_view_state::{PipelineStatus, SharedViewState, StageStatus};
 use crate::controller::UiController;
 
 pub struct MechCommApp {
@@ -33,6 +33,8 @@ impl App for MechCommApp {
             self.controller.refresh_presets();
         }
 
+        self.controller.refresh_metrics();
+
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("Mech-Comm");
@@ -47,11 +49,11 @@ impl App for MechCommApp {
             .resizable(true)
             .show(ctx, |ui| {
                 side_panel_settings(ui, &self.controller, &self.state);
+                side_panel_metrics(ui, &self.state);
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            let state = self.state.read().unwrap();
-            central_panel_events(ui, &state);
+            central_panel_events(ui, &self.state);
         });
 
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -83,15 +85,32 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 
     ui.separator();
 
-    let (status_text, status_color) = {
-        let s = state.read().unwrap();
-        match &s.status {
-            PipelineStatus::Idle => ("Idle".into(), Color32::GRAY),
-            PipelineStatus::Running => ("Running".into(), Color32::GREEN),
-            PipelineStatus::Error(e) => (e.clone(), Color32::RED),
-        }
+    let s = state.read().unwrap();
+    let (status_text, status_color) = match &s.status {
+        PipelineStatus::Idle => ("Idle".into(), Color32::GRAY),
+        PipelineStatus::Running => ("Running".into(), Color32::GREEN),
+        PipelineStatus::Error(e) => (e.clone(), Color32::RED),
     };
     ui.label(RichText::new(&status_text).color(status_color));
+
+    ui.separator();
+
+    stage_indicator(ui, "mic", &s.stages.mic);
+    stage_indicator(ui, "vad", &s.stages.vad);
+    stage_indicator(ui, "stt", &s.stages.stt);
+    stage_indicator(ui, "input", &s.stages.input);
+}
+
+fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus) {
+    let (dot, color) = match status {
+        StageStatus::Ok => ("\u{25cf}", Color32::GREEN),
+        StageStatus::Idle => ("\u{25cf}", Color32::YELLOW),
+        StageStatus::Error(_) => ("\u{25cf}", Color32::RED),
+    };
+    let response = ui.label(RichText::new(format!("{dot} {label}")).color(color));
+    if let StageStatus::Error(msg) = status {
+        response.on_hover_text(msg);
+    }
 }
 
 fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedViewState) {
@@ -158,43 +177,113 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
     });
 }
 
-fn central_panel_events(ui: &mut Ui, state: &AppViewState) {
-    ui.heading("Event Log");
+fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
     ui.separator();
+    ui.collapsing("Metrics", |ui| {
+        let s = state.read().unwrap();
+        let avg = s.metrics.avg_latency_ms();
+        ui.label(format!("Avg latency: {avg:.1} ms"));
+        ui.label(format!("Commands: {}", s.metrics.command_count));
+        ui.label(format!("Errors: {}", s.metrics.error_count));
+        ui.label(format!("Dropped chunks: {}", s.metrics.dropped_chunks));
+    });
+}
 
-    ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-        for event in &state.events {
-            let text = match event {
-                PipelineEvent::AudioStarted { device } => {
-                    format!("[AudioStarted] device={device}")
-                }
-                PipelineEvent::AudioStopped => "[AudioStopped]".into(),
-                PipelineEvent::SpeechStart { at_ms } => {
-                    format!("[SpeechStart] at={at_ms}ms")
-                }
-                PipelineEvent::SpeechEnd { at_ms } => {
-                    format!("[SpeechEnd] at={at_ms}ms")
-                }
-                PipelineEvent::PartialText { text } => {
-                    format!("[Partial] {text}")
-                }
-                PipelineEvent::FinalText { text, latency_ms } => {
-                    format!("[Final] {text}  ({latency_ms}ms)")
-                }
-                PipelineEvent::CommandRecognized {
-                    schema_id,
-                    confidence,
-                } => {
-                    format!("[Command] {schema_id} (conf={confidence:.2})")
-                }
-                PipelineEvent::CommandExecuted { schema_id, action } => {
-                    format!("[Executed] {schema_id} \u{2192} {action}")
-                }
-                PipelineEvent::Error { source, context } => {
-                    format!("[Error] {source}: {context}")
-                }
-            };
-            ui.label(text);
+fn central_panel_events(ui: &mut Ui, state: &SharedViewState) {
+    let filter = state.read().unwrap().event_filter.clone();
+    let mut local = filter.clone();
+    let mut do_copy = false;
+
+    ui.horizontal(|ui| {
+        ui.heading("Event Log");
+        ui.separator();
+        ui.checkbox(&mut local.audio, "Audio");
+        ui.checkbox(&mut local.speech, "Speech");
+        ui.checkbox(&mut local.stt, "STT");
+        ui.checkbox(&mut local.command, "Cmd");
+        ui.checkbox(&mut local.error, "Err");
+        if ui.button("Copy").clicked() {
+            do_copy = true;
         }
     });
+
+    if local != filter {
+        state.write().unwrap().event_filter = local;
+    }
+
+    ui.separator();
+
+    if do_copy {
+        let s = state.read().unwrap();
+        let text: String = s
+            .events
+            .iter()
+            .filter(|e| s.event_filter.matches(e))
+            .map(format_event)
+            .collect::<Vec<_>>()
+            .join("\n");
+        ui.ctx().copy_text(text);
+    }
+
+    let s = state.read().unwrap();
+    ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
+        for event in &s.events {
+            if !s.event_filter.matches(event) {
+                continue;
+            }
+            let text = format_event(event);
+            match event_color(event) {
+                Some(color) => {
+                    ui.label(RichText::new(&text).color(color));
+                }
+                None => {
+                    ui.label(&text);
+                }
+            }
+        }
+    });
+}
+
+fn format_event(event: &PipelineEvent) -> String {
+    match event {
+        PipelineEvent::AudioStarted { device } => {
+            format!("[AudioStarted] device={device}")
+        }
+        PipelineEvent::AudioStopped => "[AudioStopped]".into(),
+        PipelineEvent::SpeechStart { at_ms } => {
+            format!("[SpeechStart] at={at_ms}ms")
+        }
+        PipelineEvent::SpeechEnd { at_ms } => {
+            format!("[SpeechEnd] at={at_ms}ms")
+        }
+        PipelineEvent::PartialText { text } => {
+            format!("[Partial] {text}")
+        }
+        PipelineEvent::FinalText { text, latency_ms } => {
+            format!("[Final] {text}  ({latency_ms}ms)")
+        }
+        PipelineEvent::CommandRecognized {
+            schema_id,
+            confidence,
+        } => {
+            format!("[Command] {schema_id} (conf={confidence:.2})")
+        }
+        PipelineEvent::CommandExecuted { schema_id, action } => {
+            format!("[Executed] {schema_id} \u{2192} {action}")
+        }
+        PipelineEvent::Error { source, context } => {
+            format!("[Error] {source}: {context}")
+        }
+    }
+}
+
+fn event_color(event: &PipelineEvent) -> Option<Color32> {
+    match event {
+        PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
+        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
+            Some(Color32::from_rgb(120, 255, 120))
+        }
+        PipelineEvent::PartialText { .. } => Some(Color32::GRAY),
+        _ => None,
+    }
 }

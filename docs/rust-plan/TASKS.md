@@ -78,7 +78,7 @@
 | --- | ----------------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T20 | [Presentation: скелет `eframe`-приложения](tasks/T20-presentation-egui-skeleton.md) | `rust/t20-presentation-egui-skeleton` | `[x]`  |
 | T21 | [Presentation: controller и view-model](tasks/T21-presentation-controller.md)       | `rust/t21-presentation-controller`    | `[x]` |
-| T22 | [Presentation: метрики и лог событий в UI](tasks/T22-presentation-metrics.md)       | `rust/t22-presentation-metrics`       | `[ ]`  |
+| T22 | [Presentation: метрики и лог событий в UI](tasks/T22-presentation-metrics.md)       | `rust/t22-presentation-metrics`       | `[x]`  |
 
 
 ## Этап 7. Интеграция, регрессия, релиз

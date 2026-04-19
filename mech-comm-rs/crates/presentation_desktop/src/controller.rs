@@ -8,7 +8,7 @@ use mech_comm_application::use_cases::{
 };
 use mech_comm_domain::CommandSchema;
 
-use crate::app_view_state::{PipelineStatus, SharedViewState};
+use crate::app_view_state::{AppViewState, PipelineStatus, SharedViewState, StageStatus};
 
 const CHANNEL_BOUND: usize = 500;
 const MAX_BATCH: usize = 100;
@@ -93,6 +93,7 @@ impl UiController {
         }
         let mut s = self.view_state.write().unwrap();
         s.status = PipelineStatus::Idle;
+        s.stages.reset_all();
     }
 
     pub fn on_device_changed(&self, idx: usize) {
@@ -135,6 +136,15 @@ impl UiController {
             s.presets = names;
         }
     }
+
+    pub fn refresh_metrics(&self) {
+        if let Ok(audio) = self.audio.lock() {
+            let m = audio.metrics();
+            drop(audio);
+            let mut s = self.view_state.write().unwrap();
+            s.metrics.dropped_chunks = m.dropped;
+        }
+    }
 }
 
 pub fn spawn_event_processor(
@@ -158,6 +168,7 @@ pub fn spawn_event_processor(
                     let mut s = view_state.write().unwrap();
                     for ev in &batch {
                         s.push_event(ev.clone());
+                        apply_event_to_stages(&mut s, ev);
                     }
                     batch
                         .iter()
@@ -177,4 +188,46 @@ pub fn spawn_event_processor(
             tracing::info!("event processor thread stopped");
         })
         .expect("failed to spawn event processor thread");
+}
+
+fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
+    match event {
+        PipelineEvent::AudioStarted { .. } => {
+            s.stages.mic = StageStatus::Ok;
+        }
+        PipelineEvent::AudioStopped => {
+            s.stages.reset_all();
+        }
+        PipelineEvent::SpeechStart { .. } => {
+            s.stages.vad = StageStatus::Ok;
+        }
+        PipelineEvent::SpeechEnd { .. } => {
+            s.stages.vad = StageStatus::Idle;
+        }
+        PipelineEvent::PartialText { .. } => {
+            s.stages.stt = StageStatus::Ok;
+        }
+        PipelineEvent::FinalText { latency_ms, .. } => {
+            s.stages.stt = StageStatus::Ok;
+            s.metrics.push_latency(*latency_ms);
+        }
+        PipelineEvent::CommandRecognized { .. } => {
+            s.stages.input = StageStatus::Ok;
+        }
+        PipelineEvent::CommandExecuted { .. } => {
+            s.stages.input = StageStatus::Ok;
+            s.metrics.command_count += 1;
+        }
+        PipelineEvent::Error { source, context } => {
+            s.metrics.error_count += 1;
+            let msg = context.clone();
+            match source.as_str() {
+                "audio" => s.stages.mic = StageStatus::Error(msg),
+                "vad" => s.stages.vad = StageStatus::Error(msg),
+                "stt" => s.stages.stt = StageStatus::Error(msg),
+                "keyboard" => s.stages.input = StageStatus::Error(msg),
+                _ => {}
+            }
+        }
+    }
 }
