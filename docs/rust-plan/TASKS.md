@@ -65,7 +65,7 @@
 
 | ID  | Задача                                                                             | Слаг                              | Статус |
 | --- | ---------------------------------------------------------------------------------- | ---------------------------------- | ------ |
-| T16 | [Command analyzer (фонетика, n-gram, приоритеты)](tasks/T16-command-analyzer.md)   | `rust/t16-command-analyzer`        | `[ ]`  |
+| T16 | [Command analyzer (фонетика, n-gram, приоритеты)](tasks/T16-command-analyzer.md)   | `rust/t16-command-analyzer`        | `[x]`  |
 | T17 | [Preset repository (JSON-пресеты)](tasks/T17-preset-repository.md)                 | `rust/t17-preset-repository`       | `[ ]`  |
 | T18 | [Config: YAML-репозиторий конфигурации](tasks/T18-config-yaml.md)                  | `rust/t18-config-yaml`             | `[ ]`  |
 | T19 | `[ExecuteCommandUseCase`: action → keyboard](tasks/T19-execute-command-usecase.md) | `rust/t19-execute-command-usecase` | `[ ]`  |
