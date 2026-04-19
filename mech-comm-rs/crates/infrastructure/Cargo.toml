@@ -5,7 +5,7 @@ edition = "2021"
 
 [features]
 default = []
-vosk = ["dep:vosk", "dep:serde_json"]
+vosk = ["dep:vosk"]
 
 [dependencies]
 mech-comm-domain = { path = "../domain" }
@@ -15,8 +15,9 @@ tracing = "0.1"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
 ort = "2.0.0-rc.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 vosk = { version = "0.3", optional = true }
-serde_json = { version = "1", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
@@ -26,3 +27,4 @@ windows = { version = "0.58", features = [
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"
