@@ -56,6 +56,7 @@ impl Default for SttConfig {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
 pub enum SttEngineKind {
     #[default]
     Vosk,
@@ -69,6 +70,7 @@ pub struct KeyboardConfig {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum KeyInputMode {
     VK,
     #[default]
