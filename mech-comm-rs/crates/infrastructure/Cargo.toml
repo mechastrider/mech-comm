@@ -3,6 +3,10 @@ name = "mech-comm-infrastructure"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = []
+vosk = ["dep:vosk", "dep:serde_json"]
+
 [dependencies]
 mech-comm-domain = { path = "../domain" }
 mech-comm-application = { path = "../application" }
@@ -11,6 +15,8 @@ tracing = "0.1"
 crossbeam-channel = "0.5"
 parking_lot = "0.12"
 ort = "2.0.0-rc.12"
+vosk = { version = "0.3", optional = true }
+serde_json = { version = "1", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [

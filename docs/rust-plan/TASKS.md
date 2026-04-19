@@ -56,7 +56,7 @@
 
 | ID  | Задача                                                                         | Слаг                           | Статус |
 | --- | ------------------------------------------------------------------------------ | ------------------------------- | ------ |
-| T14 | [STT: Vosk adapter (streaming)](tasks/T14-stt-vosk-adapter.md)                 | `rust/t14-stt-vosk-adapter`     | `[ ]`  |
+| T14 | [STT: Vosk adapter (streaming)](tasks/T14-stt-vosk-adapter.md)                 | `rust/t14-stt-vosk-adapter`     | `[x]`  |
 | T15 | [STT: partial/final + `finalize_utterance](tasks/T15-stt-streaming-events.md)` | `rust/t15-stt-streaming-events` | `[ ]`  |
 
 

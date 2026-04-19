@@ -2,6 +2,8 @@
 
 pub mod audio;
 pub mod keyboard;
+#[cfg(feature = "vosk")]
+pub mod stt;
 pub mod vad;
 
 #[cfg(test)]

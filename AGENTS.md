@@ -99,6 +99,24 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+### Опциональные Cargo-фичи
+
+Некоторые адаптеры зависят от нативных библиотек, отсутствующих на CI / чистой машине.
+Они вынесены в **опциональные фичи** (`infrastructure/Cargo.toml`) и **выключены по умолчанию**:
+
+| Фича   | Зависимости        | Что подключает                         |
+|--------|--------------------|----------------------------------------|
+| `vosk` | `vosk`, `serde_json` | `stt::VoskSttEngine` (STT через Vosk) |
+
+Правила работы:
+
+- **`cargo test --workspace`** и **`cargo clippy --workspace`** запускаются **без этих фич** —
+  они должны проходить чисто на любой машине.
+- Если задача добавляет новую FFI-зависимость — оформи её как optional dep + feature gate
+  (пример: см. `vosk` в `infrastructure/Cargo.toml`). В `lib.rs` — `#[cfg(feature = "vosk")] pub mod stt`.
+- Интеграционные тесты, требующие нативной библиотеки, помечай `#[ignore]`.
+- Для ручной проверки с Vosk: `cargo test -p mech-comm-infrastructure --features vosk`.
+
 Дополнительно:
 
 - Все публичные типы — `Debug`, `Clone` (если разумно).
