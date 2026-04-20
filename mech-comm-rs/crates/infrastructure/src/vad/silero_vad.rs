@@ -123,10 +123,7 @@ impl VadStateMachine {
 
 enum SileroOnnxVariant {
     /// Current upstream `silero_vad.onnx`: inputs `input`, `state`, `sr`; 512-sample chunks with 64-sample context.
-    ModernV5 {
-        state: Vec<f32>,
-        context: Vec<f32>,
-    },
+    ModernV5 { state: Vec<f32>, context: Vec<f32> },
     /// Older export: four inputs including separate `h` and `c` (positional order must match the model).
     LegacyV4 { h: Vec<f32>, c: Vec<f32> },
 }
@@ -170,9 +167,7 @@ impl SileroSession {
             }
             n => {
                 return Err(AppError::Vad {
-                    msg: format!(
-                        "unsupported Silero ONNX graph: expected 3 or 4 inputs, got {n}"
-                    ),
+                    msg: format!("unsupported Silero ONNX graph: expected 3 or 4 inputs, got {n}"),
                 });
             }
         };
@@ -187,10 +182,11 @@ impl SileroSession {
                 window.extend_from_slice(context);
                 window.extend_from_slice(samples);
 
-                let input = Tensor::from_array(([1usize, window.len()], window.clone().into_boxed_slice()))
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("input tensor: {e}"),
-                    })?;
+                let input =
+                    Tensor::from_array(([1usize, window.len()], window.clone().into_boxed_slice()))
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("input tensor: {e}"),
+                        })?;
                 let state_tensor = Tensor::from_array((
                     [LEGACY_LSTM_LAYERS, 1, MODERN_STATE_DIM],
                     state.clone().into_boxed_slice(),
@@ -217,18 +213,20 @@ impl SileroSession {
                         msg: format!("inference: {e}"),
                     })?;
 
-                let (_, prob_data) = outputs[0]
-                    .try_extract_tensor::<f32>()
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("output extract: {e}"),
-                    })?;
+                let (_, prob_data) =
+                    outputs[0]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("output extract: {e}"),
+                        })?;
                 let prob = prob_data[0];
 
-                let (_, new_state) = outputs[1]
-                    .try_extract_tensor::<f32>()
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("state output extract: {e}"),
-                    })?;
+                let (_, new_state) =
+                    outputs[1]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("state output extract: {e}"),
+                        })?;
                 *state = new_state.to_vec();
 
                 context.clear();
@@ -274,23 +272,26 @@ impl SileroSession {
                         msg: format!("inference: {e}"),
                     })?;
 
-                let (_, prob_data) = outputs[0]
-                    .try_extract_tensor::<f32>()
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("output extract: {e}"),
-                    })?;
+                let (_, prob_data) =
+                    outputs[0]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("output extract: {e}"),
+                        })?;
                 let prob = prob_data[0];
 
-                let (_, h_data) = outputs[1]
-                    .try_extract_tensor::<f32>()
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("h extract: {e}"),
-                    })?;
-                let (_, c_data) = outputs[2]
-                    .try_extract_tensor::<f32>()
-                    .map_err(|e| AppError::Vad {
-                        msg: format!("c extract: {e}"),
-                    })?;
+                let (_, h_data) =
+                    outputs[1]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("h extract: {e}"),
+                        })?;
+                let (_, c_data) =
+                    outputs[2]
+                        .try_extract_tensor::<f32>()
+                        .map_err(|e| AppError::Vad {
+                            msg: format!("c extract: {e}"),
+                        })?;
 
                 *h = h_data.to_vec();
                 *c = c_data.to_vec();
@@ -377,10 +378,10 @@ impl SileroVad {
 }
 
 impl VoiceActivityDetector for SileroVad {
-    fn process_chunk(&mut self, chunk: &AudioChunk) -> VadResult {
+    fn process_chunk(&mut self, chunk: &AudioChunk) -> Vec<VadResult> {
         if let Err(e) = Self::validate_chunk(chunk) {
             tracing::warn!(error = %e, "invalid chunk for Silero VAD");
-            return VadResult::Silence;
+            return Vec::new();
         }
 
         self.sm.update_pre_buffer(chunk);
@@ -388,24 +389,23 @@ impl VoiceActivityDetector for SileroVad {
         let f32_samples = Self::i16_to_f32(&chunk.samples);
         self.sample_buffer.extend_from_slice(&f32_samples);
 
-        let mut probabilities: Vec<f32> = Vec::new();
+        let mut out = Vec::new();
         while self.sample_buffer.len() >= CHUNK_SIZE {
             let sub: Vec<f32> = self.sample_buffer.drain(..CHUNK_SIZE).collect();
-            match self.model.predict(&sub) {
-                Ok(prob) => probabilities.push(prob),
+            let prob = match self.model.predict(&sub) {
+                Ok(p) => p,
                 Err(e) => {
                     tracing::error!(error = %e, "Silero inference error");
-                    return VadResult::Silence;
+                    return out;
                 }
+            };
+            let frame_chunk = frame_chunk_from_f32(&sub, chunk.timestamp_ms);
+            match self.sm.process(prob, &frame_chunk) {
+                VadResult::Silence => {}
+                other => out.push(other),
             }
         }
-
-        if probabilities.is_empty() {
-            return VadResult::Silence;
-        }
-
-        let avg_prob = probabilities.iter().sum::<f32>() / probabilities.len() as f32;
-        self.sm.process(avg_prob, chunk)
+        out
     }
 
     fn reset(&mut self) {
@@ -417,6 +417,19 @@ impl VoiceActivityDetector for SileroVad {
 
     fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
         self.sm.take_pre_buffer()
+    }
+}
+
+fn frame_chunk_from_f32(samples: &[f32], timestamp_ms: u64) -> AudioChunk {
+    let samples: Vec<i16> = samples
+        .iter()
+        .map(|&f| (f.clamp(-1.0, 1.0) * 32767.0) as i16)
+        .collect();
+    AudioChunk {
+        samples,
+        sample_rate: TARGET_SAMPLE_RATE,
+        channels: TARGET_CHANNELS,
+        timestamp_ms,
     }
 }
 
@@ -640,7 +653,7 @@ mod tests {
         let mut vad = SileroVad::new(&config).expect("model load");
         for i in 0..20 {
             let chunk = silence_chunk(i * 32, CHUNK_SIZE);
-            assert_eq!(vad.process_chunk(&chunk), VadResult::Silence);
+            assert!(vad.process_chunk(&chunk).is_empty());
         }
     }
 
@@ -653,11 +666,11 @@ mod tests {
         let mut states = vec![];
         for i in 0..30 {
             let chunk = sine_chunk(300.0, i * 32, CHUNK_SIZE);
-            states.push(vad.process_chunk(&chunk));
+            states.extend(vad.process_chunk(&chunk));
         }
         for i in 30..60 {
             let chunk = silence_chunk(i * 32, CHUNK_SIZE);
-            states.push(vad.process_chunk(&chunk));
+            states.extend(vad.process_chunk(&chunk));
         }
 
         assert!(

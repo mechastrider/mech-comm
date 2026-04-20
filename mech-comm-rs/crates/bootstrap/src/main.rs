@@ -274,8 +274,8 @@ impl AudioCapture for FakeAudio {
 struct FakeVad;
 
 impl VoiceActivityDetector for FakeVad {
-    fn process_chunk(&mut self, _chunk: &AudioChunk) -> VadResult {
-        VadResult::Silence
+    fn process_chunk(&mut self, _chunk: &AudioChunk) -> Vec<VadResult> {
+        Vec::new()
     }
     fn reset(&mut self) {}
 }
