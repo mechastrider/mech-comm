@@ -12,6 +12,8 @@ mech-comm-domain = { path = "crates/domain" }
 mech-comm-application = { path = "crates/application" }
 mech-comm-infrastructure = { path = "crates/infrastructure" }
 tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [workspace]
 resolver = "2"

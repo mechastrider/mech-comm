@@ -2158,6 +2158,8 @@ dependencies = [
  "mech-comm-application",
  "mech-comm-domain",
  "mech-comm-infrastructure",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 

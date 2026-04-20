@@ -87,7 +87,7 @@
 | ID  | Задача                                                                    | Слаг                                 | Статус |
 | --- | ------------------------------------------------------------------------- | ------------------------------------- | ------ |
 | T23 | [Интеграционные тесты пайплайна](tasks/T23-integration-pipeline-tests.md) | `rust/t23-integration-pipeline-tests` | `[x]`  |
-| T24 | [Регрессия: паритет с Python-прототипом](tasks/T24-regression-parity.md)  | `rust/t24-regression-parity`          | `[ ]`  |
+| T24 | [Регрессия: паритет с Python-прототипом](tasks/T24-regression-parity.md)  | `rust/t24-regression-parity`          | `[x]`  |
 | T25 | [Release build под Windows](tasks/T25-release-build.md)                   | `rust/t25-release-build`              | `[ ]`  |
 
 
