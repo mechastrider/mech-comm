@@ -44,6 +44,7 @@ fn main() {
     let config = load_config(&cli.config);
 
     tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
         config_path = %cli.config,
         fake = cli.fake,
         stt_model = %config.stt.model_path,

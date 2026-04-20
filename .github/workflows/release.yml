@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            mech-comm-rs/target
+          key: ${{ runner.os }}-cargo-release-${{ hashFiles('mech-comm-rs/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-release-
+
+      - name: Build release
+        run: cargo build --release -p mech-comm-bootstrap --target x86_64-pc-windows-msvc
+        working-directory: mech-comm-rs
+
+      - name: Prepare dist
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^v',''
+          $distName = "mech-comm-$version-win-x64"
+          $distPath = "dist/$distName"
+
+          New-Item -ItemType Directory -Path $distPath -Force
+
+          Copy-Item "mech-comm-rs/target/x86_64-pc-windows-msvc/release/mech-comm.exe" "$distPath/mech-comm.exe"
+          Copy-Item "mech-comm-rs/config.example.yaml" $distPath
+
+          if (Test-Path "prototype/presets") {
+            Copy-Item "prototype/presets" "$distPath/presets" -Recurse
+          } else {
+            New-Item -ItemType Directory -Path "$distPath/presets" -Force
+          }
+
+          Copy-Item "mech-comm-rs/dist-readme.txt" "$distPath/README.txt"
+          Copy-Item "LICENSE" $distPath
+
+          Compress-Archive -Path $distPath -DestinationPath "dist/$distName.zip"
+
+          $size = (Get-Item "dist/$distName.zip").Length / 1MB
+          Write-Host "Archive: dist/$distName.zip ($([math]::Round($size,1)) MB)"
+
+      - name: Upload release artifact
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
