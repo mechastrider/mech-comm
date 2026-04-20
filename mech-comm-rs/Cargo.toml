@@ -1,3 +1,18 @@
+[package]
+name = "mech-comm-integration-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+vosk = ["mech-comm-infrastructure/vosk"]
+
+[dependencies]
+mech-comm-domain = { path = "crates/domain" }
+mech-comm-application = { path = "crates/application" }
+mech-comm-infrastructure = { path = "crates/infrastructure" }
+tracing = "0.1"
+
 [workspace]
 resolver = "2"
 members = [

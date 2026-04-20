@@ -150,6 +150,7 @@ impl SileroSession {
                     "Silero VAD model loaded (3-input / state tensor API)"
                 );
                 SileroOnnxVariant::ModernV5 {
+                    #[allow(clippy::identity_op)]
                     state: vec![0.0; LEGACY_LSTM_LAYERS * 1 * MODERN_STATE_DIM],
                     context: vec![0.0; MODERN_CONTEXT_16K],
                 }
@@ -161,7 +162,9 @@ impl SileroSession {
                     "Silero VAD model loaded (4-input h/c API)"
                 );
                 SileroOnnxVariant::LegacyV4 {
+                    #[allow(clippy::identity_op)]
                     h: vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN],
+                    #[allow(clippy::identity_op)]
                     c: vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN],
                 }
             }
@@ -304,12 +307,18 @@ impl SileroSession {
     fn reset(&mut self) {
         match &mut self.variant {
             SileroOnnxVariant::ModernV5 { state, context } => {
-                *state = vec![0.0; LEGACY_LSTM_LAYERS * 1 * MODERN_STATE_DIM];
+                #[allow(clippy::identity_op)]
+                let new_state: Vec<f32> = vec![0.0; LEGACY_LSTM_LAYERS * 1 * MODERN_STATE_DIM];
+                *state = new_state;
                 *context = vec![0.0; MODERN_CONTEXT_16K];
             }
             SileroOnnxVariant::LegacyV4 { h, c } => {
-                *h = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
-                *c = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
+                #[allow(clippy::identity_op)]
+                let new_h: Vec<f32> = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
+                #[allow(clippy::identity_op)]
+                let new_c: Vec<f32> = vec![0.0; LEGACY_LSTM_LAYERS * 1 * LEGACY_LSTM_HIDDEN];
+                *h = new_h;
+                *c = new_c;
             }
         }
     }

@@ -126,8 +126,7 @@ fn resample_linear_f32(input: &[f32], from_rate: u32, to_rate: u32) -> Vec<f32> 
     if from_rate == to_rate {
         return input.to_vec();
     }
-    let out_len =
-        ((input.len() as u64 * to_rate as u64 + from_rate as u64 - 1) / from_rate as u64) as usize;
+    let out_len = ((input.len() as u64 * to_rate as u64).div_ceil(from_rate as u64)) as usize;
     let mut out = Vec::with_capacity(out_len);
     for j in 0..out_len {
         let src_pos = (j as f64 * from_rate as f64) / to_rate as f64;

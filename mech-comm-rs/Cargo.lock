@@ -2152,6 +2152,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mech-comm-integration-tests"
+version = "0.1.0"
+dependencies = [
+ "mech-comm-application",
+ "mech-comm-domain",
+ "mech-comm-infrastructure",
+ "tracing",
+]
+
+[[package]]
 name = "mech-comm-presentation-desktop"
 version = "0.1.0"
 dependencies = [
