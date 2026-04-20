@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
+use std::thread;
+use std::time::Duration;
 
-use mech_comm_domain::{AppResult, CommandAction, CommandSchema};
+use mech_comm_domain::{AppResult, CommandAction, CommandSchema, RecognizedCommand};
 use tracing::{info, warn};
 
 use crate::dto::{CommandExecution, PipelineEvent};
@@ -34,50 +36,107 @@ impl ExecuteCommandUseCase {
 
     pub fn execute(&self, text: &str) -> AppResult<Vec<CommandExecution>> {
         let words: Vec<String> = text.split_whitespace().map(String::from).collect();
-        let recognized = self.analyzer.analyze(&words);
+        let compounds = self.analyzer.analyze_compound(&words);
+        let compound_spans: Vec<(usize, usize)> = compounds.iter().map(|c| c.word_span).collect();
+
+        let flat = self.analyzer.analyze(&words);
+        let flat_filtered: Vec<RecognizedCommand> = flat
+            .into_iter()
+            .filter(|r| match r.word_span {
+                None => true,
+                Some(span) => !compound_spans.iter().any(|cs| spans_overlap(span, *cs)),
+            })
+            .collect();
+
+        #[derive(Clone)]
+        enum RunKind {
+            Compound(Vec<RecognizedCommand>),
+            Simple(RecognizedCommand),
+        }
+
+        let mut work: Vec<(usize, u8, RunKind)> = Vec::new();
+        for c in &compounds {
+            work.push((
+                c.word_span.0,
+                0,
+                RunKind::Compound(c.matched_leaves.clone()),
+            ));
+        }
+        for r in flat_filtered {
+            let start = r.word_span.map(|s| s.0).unwrap_or(usize::MAX);
+            work.push((start, 1, RunKind::Simple(r)));
+        }
+        work.sort_by(|(a, ka, _), (b, kb, _)| (a, ka).cmp(&(b, kb)));
+
         let schema_map = self.build_schema_map();
+        let mut results = Vec::new();
+        let mut need_delay = false;
 
-        let mut results = Vec::with_capacity(recognized.len());
-
-        for cmd in &recognized {
-            if cmd.confidence < self.min_confidence {
-                continue;
+        for (_, _, kind) in work {
+            match kind {
+                RunKind::Compound(leaves) => {
+                    for cmd in leaves {
+                        if need_delay {
+                            thread::sleep(Duration::from_millis(50));
+                        }
+                        self.execute_one_recognized(&cmd, &schema_map, &mut results);
+                        need_delay = true;
+                    }
+                }
+                RunKind::Simple(cmd) => {
+                    if need_delay {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                    self.execute_one_recognized(&cmd, &schema_map, &mut results);
+                    need_delay = true;
+                }
             }
-
-            let Some(schema) = schema_map.get(&cmd.schema_id) else {
-                warn!(schema_id = %cmd.schema_id, "schema not found for recognized command");
-                self.event_sink.emit(PipelineEvent::Error {
-                    source: "execute_command".into(),
-                    context: format!("schema not found: {}", cmd.schema_id),
-                });
-                continue;
-            };
-
-            let action = schema.action.clone();
-            let success = self.execute_action(&action);
-
-            if success {
-                info!(schema_id = %cmd.schema_id, "command executed");
-                self.event_sink.emit(PipelineEvent::CommandExecuted {
-                    schema_id: cmd.schema_id.clone(),
-                    action: format!("{:?}", action),
-                });
-            } else {
-                warn!(schema_id = %cmd.schema_id, "keyboard action failed");
-                self.event_sink.emit(PipelineEvent::Error {
-                    source: "keyboard".into(),
-                    context: format!("failed to execute action for {}", cmd.schema_id),
-                });
-            }
-
-            results.push(CommandExecution {
-                schema_id: cmd.schema_id.clone(),
-                action,
-                success,
-            });
         }
 
         Ok(results)
+    }
+
+    fn execute_one_recognized(
+        &self,
+        cmd: &RecognizedCommand,
+        schema_map: &HashMap<String, CommandSchema>,
+        results: &mut Vec<CommandExecution>,
+    ) {
+        if cmd.confidence < self.min_confidence {
+            return;
+        }
+
+        let Some(schema) = schema_map.get(&cmd.schema_id) else {
+            warn!(schema_id = %cmd.schema_id, "schema not found for recognized command");
+            self.event_sink.emit(PipelineEvent::Error {
+                source: "execute_command".into(),
+                context: format!("schema not found: {}", cmd.schema_id),
+            });
+            return;
+        };
+
+        let action = schema.action.clone();
+        let success = self.execute_action(&action);
+
+        if success {
+            info!(schema_id = %cmd.schema_id, "command executed");
+            self.event_sink.emit(PipelineEvent::CommandExecuted {
+                schema_id: cmd.schema_id.clone(),
+                action: format!("{:?}", action),
+            });
+        } else {
+            warn!(schema_id = %cmd.schema_id, "keyboard action failed");
+            self.event_sink.emit(PipelineEvent::Error {
+                source: "keyboard".into(),
+                context: format!("failed to execute action for {}", cmd.schema_id),
+            });
+        }
+
+        results.push(CommandExecution {
+            schema_id: cmd.schema_id.clone(),
+            action,
+            success,
+        });
     }
 
     fn build_schema_map(&self) -> HashMap<String, CommandSchema> {
@@ -100,10 +159,14 @@ impl ExecuteCommandUseCase {
     }
 }
 
+fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_comm_domain::RecognizedCommand;
+    use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
     use std::sync::Mutex;
 
     struct VecSink {
@@ -140,6 +203,21 @@ mod tests {
     impl CommandAnalyzer for FakeCommandAnalyzer {
         fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
             self.commands.clone()
+        }
+    }
+
+    struct DualFakeAnalyzer {
+        compounds: Vec<CompoundRecognizedCommand>,
+        flat: Vec<RecognizedCommand>,
+    }
+
+    impl CommandAnalyzer for DualFakeAnalyzer {
+        fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
+            self.flat.clone()
+        }
+
+        fn analyze_compound(&self, _words: &[String]) -> Vec<CompoundRecognizedCommand> {
+            self.compounds.clone()
         }
     }
 
@@ -494,5 +572,92 @@ mod tests {
         assert!(results[1].success);
         assert_eq!(keyboard.taps(), vec!["f"]);
         assert_eq!(keyboard.holds(), vec![("r".into(), 500)]);
+    }
+
+    #[test]
+    fn spans_overlap_detects_shared_token() {
+        assert!(super::spans_overlap((0, 2), (1, 3)));
+        assert!(!super::spans_overlap((0, 1), (1, 2)));
+    }
+
+    #[test]
+    fn compound_leaves_executed_before_non_overlapping_flat() {
+        let l1 = RecognizedCommand::new_with_word_span("leaf1", 0.95, "a", Some((0, 1))).unwrap();
+        let l2 = RecognizedCommand::new_with_word_span("leaf2", 0.95, "b", Some((1, 2))).unwrap();
+        let compound =
+            CompoundRecognizedCommand::new("root", vec![l1, l2], 0.95, vec![], (0, 2)).unwrap();
+        let cancel =
+            RecognizedCommand::new_with_word_span("cancel", 0.95, "c", Some((2, 3))).unwrap();
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound],
+            flat: vec![cancel],
+        });
+        let keyboard = make_keyboard();
+        let schemas = vec![
+            CommandSchema::new(
+                "leaf1",
+                vec!["x".into()],
+                CommandAction::key_press("k1"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "leaf2",
+                vec!["y".into()],
+                CommandAction::key_press("k2"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "cancel",
+                vec!["z".into()],
+                CommandAction::key_press("k3"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+        let uc = make_uc(keyboard.clone(), analyzer, schemas);
+        let results = uc.execute("dummy").unwrap();
+        assert_eq!(results.len(), 3);
+        assert_eq!(keyboard.taps(), vec!["k1", "k2", "k3"]);
+    }
+
+    #[test]
+    fn flat_skipped_when_overlapping_compound_span() {
+        let l1 = RecognizedCommand::new_with_word_span("leaf1", 0.95, "a", Some((0, 1))).unwrap();
+        let compound =
+            CompoundRecognizedCommand::new("root", vec![l1], 0.95, vec![], (0, 2)).unwrap();
+        let overlap_flat =
+            RecognizedCommand::new_with_word_span("other", 0.95, "b", Some((1, 2))).unwrap();
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound],
+            flat: vec![overlap_flat],
+        });
+        let keyboard = make_keyboard();
+        let schemas = vec![
+            CommandSchema::new(
+                "leaf1",
+                vec!["x".into()],
+                CommandAction::key_press("k1"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "other",
+                vec!["y".into()],
+                CommandAction::key_press("k9"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+        let uc = make_uc(keyboard.clone(), analyzer, schemas);
+        let results = uc.execute("dummy").unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(keyboard.taps(), vec!["k1"]);
     }
 }

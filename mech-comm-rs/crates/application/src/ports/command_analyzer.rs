@@ -1,7 +1,11 @@
-use mech_comm_domain::RecognizedCommand;
+use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
 
 pub trait CommandAnalyzer: Send + Sync {
     fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand>;
+
+    fn analyze_compound(&self, _words: &[String]) -> Vec<CompoundRecognizedCommand> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

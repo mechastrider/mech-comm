@@ -2,3 +2,7 @@
 /target
 *.dll
 *.pdb
+
+# User presets (system presets *.default.json are tracked)
+/presets/*.json
+!/presets/*.default.json

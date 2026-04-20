@@ -6,11 +6,18 @@ use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
 };
-use mech_comm_domain::CommandSchema;
+use mech_comm_domain::{CommandNode, CommandSchema};
 
 use crate::app_view_state::{AppViewState, PipelineStatus, SharedViewState, StageStatus};
 
 const CHANNEL_BOUND: usize = 500;
+
+/// Shared preset data: flat leaf schemas for execution lookup and command tree for compound matching.
+#[derive(Clone)]
+pub struct PresetBuffers {
+    pub schemas: Arc<RwLock<Vec<CommandSchema>>>,
+    pub command_nodes: Arc<RwLock<Vec<CommandNode>>>,
+}
 const MAX_BATCH: usize = 100;
 
 pub struct ChannelEventSink {
@@ -38,7 +45,7 @@ pub struct UiController {
     execute_uc: Arc<ExecuteCommandUseCase>,
     audio: Arc<Mutex<dyn AudioCapture>>,
     preset_repo: Arc<dyn PresetRepository>,
-    schemas: Arc<RwLock<Vec<CommandSchema>>>,
+    preset_buffers: PresetBuffers,
     view_state: Arc<SharedViewState>,
 }
 
@@ -49,7 +56,7 @@ impl UiController {
         execute_uc: Arc<ExecuteCommandUseCase>,
         audio: Arc<Mutex<dyn AudioCapture>>,
         preset_repo: Arc<dyn PresetRepository>,
-        schemas: Arc<RwLock<Vec<CommandSchema>>>,
+        preset_buffers: PresetBuffers,
         view_state: Arc<SharedViewState>,
     ) -> Self {
         Self {
@@ -58,7 +65,7 @@ impl UiController {
             execute_uc,
             audio,
             preset_repo,
-            schemas,
+            preset_buffers,
             view_state,
         }
     }
@@ -109,7 +116,7 @@ impl UiController {
     pub fn on_preset_changed(&self, name: &str) {
         match self.preset_repo.load_preset(name) {
             Ok(new_schemas) => {
-                if let Ok(mut guard) = self.schemas.write() {
+                if let Ok(mut guard) = self.preset_buffers.schemas.write() {
                     *guard = new_schemas;
                 }
                 let mut s = self.view_state.write().unwrap();
@@ -117,6 +124,19 @@ impl UiController {
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to load preset");
+            }
+        }
+        match self.preset_repo.load_preset_nodes(name) {
+            Ok(nodes) => {
+                if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
+                    *guard = nodes;
+                }
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "failed to load preset command tree");
+                if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
+                    guard.clear();
+                }
             }
         }
     }

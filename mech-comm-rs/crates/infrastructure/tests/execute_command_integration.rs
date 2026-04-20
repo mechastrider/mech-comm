@@ -53,8 +53,11 @@ fn integration_schemas() -> Vec<CommandSchema> {
 #[test]
 fn execute_with_real_analyzer_and_noop_keyboard() {
     let schemas = integration_schemas();
-    let analyzer =
-        PhoneticCommandAnalyzer::new(schemas.clone(), Box::new(RussianPhoneticEncoder), 0.70);
+    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
+        schemas.clone(),
+        Box::new(RussianPhoneticEncoder),
+        0.70,
+    );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());
 
@@ -82,8 +85,11 @@ fn execute_with_real_analyzer_and_noop_keyboard() {
 #[test]
 fn execute_multiple_commands_with_real_analyzer() {
     let schemas = integration_schemas();
-    let analyzer =
-        PhoneticCommandAnalyzer::new(schemas.clone(), Box::new(RussianPhoneticEncoder), 0.70);
+    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
+        schemas.clone(),
+        Box::new(RussianPhoneticEncoder),
+        0.70,
+    );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());
 
@@ -109,8 +115,11 @@ fn execute_multiple_commands_with_real_analyzer() {
 #[test]
 fn execute_no_match_with_real_analyzer() {
     let schemas = integration_schemas();
-    let analyzer =
-        PhoneticCommandAnalyzer::new(schemas.clone(), Box::new(RussianPhoneticEncoder), 0.70);
+    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
+        schemas.clone(),
+        Box::new(RussianPhoneticEncoder),
+        0.70,
+    );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());
 

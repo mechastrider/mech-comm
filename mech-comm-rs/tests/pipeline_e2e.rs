@@ -21,7 +21,8 @@ use mech_comm_application::ports::{
 };
 use mech_comm_application::use_cases::{ExecuteCommandUseCase, StartListeningUseCase};
 use mech_comm_domain::{
-    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandAction, CommandSchema,
+    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandAction, CommandNode,
+    CommandSchema,
 };
 use mech_comm_infrastructure::command::{PhoneticCommandAnalyzer, RussianPhoneticEncoder};
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
@@ -374,12 +375,14 @@ impl PipelineRunner {
         start_uc.execute().expect("StartListeningUseCase::execute");
 
         let keyboard: Arc<dyn KeyboardController> = Arc::new(NoopKeyboardController);
+        let schemas = Arc::new(RwLock::new(test_schemas()));
+        let command_nodes = Arc::new(RwLock::new(Vec::new()));
         let analyzer = Arc::new(PhoneticCommandAnalyzer::new(
-            test_schemas(),
+            Arc::clone(&schemas),
+            Arc::clone(&command_nodes),
             Box::new(RussianPhoneticEncoder),
             0.5,
         ));
-        let schemas = Arc::new(RwLock::new(test_schemas()));
         let execute_uc = Arc::new(ExecuteCommandUseCase::new(
             keyboard,
             analyzer,

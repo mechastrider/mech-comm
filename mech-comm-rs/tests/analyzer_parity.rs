@@ -111,7 +111,7 @@ fn parity_schemas() -> Vec<CommandSchema> {
 }
 
 fn create_parity_analyzer() -> PhoneticCommandAnalyzer {
-    PhoneticCommandAnalyzer::new(parity_schemas(), Box::new(RussianPhoneticEncoder), 0.70)
+    PhoneticCommandAnalyzer::new_flat_only(parity_schemas(), Box::new(RussianPhoneticEncoder), 0.70)
 }
 
 #[test]

@@ -9,14 +9,14 @@ use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
-    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandSchema, RecognitionResult,
-    RecognizedCommand, VadResult,
+    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
+    RecognitionResult, RecognizedCommand, VadResult,
 };
 
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
-    spawn_event_processor, ChannelEventSink, UiController,
+    spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
 
 struct NoopAudio;
@@ -144,13 +144,17 @@ fn main() -> eframe::Result<()> {
     let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
+    let preset_buffers = PresetBuffers {
+        schemas: Arc::new(RwLock::new(vec![])),
+        command_nodes: Arc::new(RwLock::new(Vec::<CommandNode>::new())),
+    };
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
         execute_uc,
         audio,
         Arc::new(NoopPresetRepo),
-        Arc::new(RwLock::new(vec![])),
+        preset_buffers,
         view_state,
     ));
 

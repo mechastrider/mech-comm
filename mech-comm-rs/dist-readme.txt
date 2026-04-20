@@ -18,8 +18,10 @@ COMMAND-LINE OPTIONS
 
 PRESETS
 -------
-Place JSON preset files in the ./presets/ directory.
-See the bundled examples for the expected format.
+The workspace ships example presets under mech-comm-rs/presets/ (copied from the Python prototype).
+At runtime the app reads ./presets/ relative to the process current directory — run mech-comm from
+inside the mech-comm-rs folder, or copy that presets folder next to the executable.
+You can add your own *.json files there; see those examples for the expected format.
 
 MODELS
 ------

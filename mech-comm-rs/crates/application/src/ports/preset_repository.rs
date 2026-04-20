@@ -1,9 +1,13 @@
-use mech_comm_domain::{AppResult, CommandSchema};
+use mech_comm_domain::{AppResult, CommandNode, CommandSchema};
 
 pub trait PresetRepository: Send + Sync {
     fn load_preset(&self, name: &str) -> AppResult<Vec<CommandSchema>>;
     fn list_presets(&self) -> AppResult<Vec<String>>;
     fn save_preset(&self, name: &str, schemas: &[CommandSchema]) -> AppResult<()>;
+
+    fn load_preset_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(test)]

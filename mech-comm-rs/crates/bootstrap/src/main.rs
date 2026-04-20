@@ -15,13 +15,13 @@ use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
-    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandSchema, RecognitionResult,
-    RecognizedCommand, VadResult,
+    AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
+    RecognitionResult, RecognizedCommand, VadResult,
 };
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
-    spawn_event_processor, ChannelEventSink, UiController,
+    spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
 
 #[derive(Parser)]
@@ -81,24 +81,30 @@ fn run_with_fake(options: &eframe::NativeOptions) {
         clock,
     ));
     let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
+    let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
         Arc::new(FakeAnalyzer),
         sink,
-        Arc::new(RwLock::new(vec![])),
+        schemas.clone(),
         0.5,
     ));
 
     let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
+    let preset_buffers = PresetBuffers {
+        schemas,
+        command_nodes,
+    };
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
         execute_uc,
         audio,
         Arc::new(FakePresetRepo),
-        Arc::new(RwLock::new(vec![])),
+        preset_buffers,
         view_state,
     ));
 
@@ -127,10 +133,18 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
 
     let keyboard: Arc<dyn KeyboardController> =
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController);
-    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(FakeAnalyzer);
     let preset_repo: Arc<dyn PresetRepository> =
         Arc::new(mech_comm_infrastructure::command::JsonPresetRepository::with_default_dir());
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
+    let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
+    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(
+        mech_comm_infrastructure::command::PhoneticCommandAnalyzer::new(
+            Arc::clone(&schemas),
+            Arc::clone(&command_nodes),
+            Box::new(mech_comm_infrastructure::command::RussianPhoneticEncoder),
+            0.5,
+        ),
+    );
 
     let start_uc = Arc::new(StartListeningUseCase::new(
         audio.clone(),
@@ -151,13 +165,17 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
     let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
+    let preset_buffers = PresetBuffers {
+        schemas,
+        command_nodes,
+    };
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
         execute_uc,
         audio,
         preset_repo,
-        schemas,
+        preset_buffers,
         view_state,
     ));
 

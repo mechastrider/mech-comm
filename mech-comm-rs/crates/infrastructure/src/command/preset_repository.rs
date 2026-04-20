@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use mech_comm_application::ports::preset_repository::PresetRepository;
-use mech_comm_domain::{AppError, AppResult, CommandAction, CommandSchema};
+use mech_comm_domain::{
+    AppError, AppResult, CommandAction, CommandNode, CommandNodeError, CommandSchema,
+};
 use serde::{Deserialize, Serialize};
 use tracing;
 
@@ -66,12 +68,111 @@ impl JsonPresetRepository {
         }
     }
 
+    fn node_type_or_command(raw: &RawCommandNode) -> &str {
+        raw.node_type.as_deref().unwrap_or("command")
+    }
+
+    fn parse_command_node(node: &RawCommandNode) -> AppResult<CommandNode> {
+        match Self::node_type_or_command(node) {
+            "sequence" => Self::parse_sequence(node),
+            "oneOf" => Self::parse_one_of(node),
+            "command" => Self::parse_leaf_node(node),
+            other => {
+                tracing::warn!(
+                    name = %node.name,
+                    node_type = %other,
+                    "unknown command node type, attempting leaf parse"
+                );
+                Self::parse_leaf_node(node)
+            }
+        }
+    }
+
+    fn parse_sequence(node: &RawCommandNode) -> AppResult<CommandNode> {
+        if node.commands.is_empty() {
+            return Err(AppError::Preset {
+                msg: format!(
+                    "sequence command '{}' must have a non-empty 'commands' array",
+                    node.name
+                ),
+            });
+        }
+        let mut children = Vec::with_capacity(node.commands.len());
+        for child in &node.commands {
+            children.push(Self::parse_command_node(child)?);
+        }
+        CommandNode::sequence(&node.name, children).map_err(Self::node_err)
+    }
+
+    fn parse_one_of(node: &RawCommandNode) -> AppResult<CommandNode> {
+        if node.commands.is_empty() {
+            return Err(AppError::Preset {
+                msg: format!(
+                    "oneOf command '{}' must have a non-empty 'commands' array",
+                    node.name
+                ),
+            });
+        }
+        let mut children = Vec::with_capacity(node.commands.len());
+        for child in &node.commands {
+            children.push(Self::parse_command_node(child)?);
+        }
+        CommandNode::one_of(&node.name, children).map_err(Self::node_err)
+    }
+
+    fn parse_leaf_node(node: &RawCommandNode) -> AppResult<CommandNode> {
+        let action = match &node.action {
+            Some(a) => Self::json_action_to_domain(a)?,
+            None => {
+                return Err(AppError::Preset {
+                    msg: format!("command '{}' is missing action", node.name),
+                });
+            }
+        };
+        CommandNode::leaf(
+            &node.name,
+            node.phrase_variations.clone(),
+            action,
+            node.priority.unwrap_or(0),
+            node.name.clone(),
+        )
+        .map_err(Self::node_err)
+    }
+
+    fn node_err(e: CommandNodeError) -> AppError {
+        AppError::Preset {
+            msg: format!("invalid command node: {e:?}"),
+        }
+    }
+
+    fn json_action_to_domain(action: &JsonAction) -> AppResult<CommandAction> {
+        match action {
+            JsonAction::KeyPress { key } => Ok(CommandAction::key_press(key)),
+            JsonAction::KeyHold { key, duration_ms } => CommandAction::key_hold(key, *duration_ms)
+                .map_err(|e| AppError::Preset {
+                    msg: format!("invalid key_hold action: {e:?}"),
+                }),
+            JsonAction::Combo { keys } => {
+                CommandAction::combo(keys.clone()).map_err(|e| AppError::Preset {
+                    msg: format!("invalid combo action: {e:?}"),
+                })
+            }
+            JsonAction::SystemAction { name } => {
+                CommandAction::system_action(name).map_err(|e| AppError::Preset {
+                    msg: format!("invalid system_action: {e:?}"),
+                })
+            }
+        }
+    }
+
     fn try_convert_leaf(node: &RawCommandNode) -> Option<CommandSchema> {
         let action = match &node.action {
             Some(JsonAction::KeyPress { key }) => CommandAction::key_press(key),
             Some(JsonAction::KeyHold { key, duration_ms }) => {
                 CommandAction::key_hold(key, *duration_ms).ok()?
             }
+            Some(JsonAction::Combo { keys }) => CommandAction::combo(keys.clone()).ok()?,
+            Some(JsonAction::SystemAction { name }) => CommandAction::system_action(name).ok()?,
             None => {
                 tracing::warn!(
                     name = %node.name,
@@ -93,6 +194,16 @@ impl JsonPresetRepository {
 }
 
 impl PresetRepository for JsonPresetRepository {
+    fn load_preset_nodes(&self, name: &str) -> AppResult<Vec<CommandNode>> {
+        let path = self.preset_path(name);
+        let preset = self.load_file(&path)?;
+        let mut roots = Vec::with_capacity(preset.commands.len());
+        for node in &preset.commands {
+            roots.push(Self::parse_command_node(node)?);
+        }
+        Ok(roots)
+    }
+
     fn load_preset(&self, name: &str) -> AppResult<Vec<CommandSchema>> {
         let path = self.preset_path(name);
         let preset = self.load_file(&path)?;
@@ -205,6 +316,8 @@ struct RawCommandNode {
 enum JsonAction {
     KeyPress { key: String },
     KeyHold { key: String, duration_ms: u64 },
+    Combo { keys: Vec<String> },
+    SystemAction { name: String },
 }
 
 impl From<CommandAction> for JsonAction {
@@ -212,10 +325,8 @@ impl From<CommandAction> for JsonAction {
         match action {
             CommandAction::KeyPress { key } => JsonAction::KeyPress { key },
             CommandAction::KeyHold { key, duration_ms } => JsonAction::KeyHold { key, duration_ms },
-            CommandAction::Combo { keys } => JsonAction::KeyPress {
-                key: keys.join("+"),
-            },
-            CommandAction::SystemAction { name } => JsonAction::KeyPress { key: name },
+            CommandAction::Combo { keys } => JsonAction::Combo { keys },
+            CommandAction::SystemAction { name } => JsonAction::SystemAction { name },
         }
     }
 }
@@ -223,7 +334,7 @@ impl From<CommandAction> for JsonAction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_comm_domain::CommandAction;
+    use mech_comm_domain::{CommandAction, CommandNode};
 
     fn setup_tmp_dir() -> (tempfile::TempDir, JsonPresetRepository) {
         let dir = tempfile::tempdir().unwrap();
@@ -399,5 +510,52 @@ mod tests {
         assert!(names.contains(&"to_all"));
         assert!(names.contains(&"to_first"));
         assert!(names.contains(&"fire"));
+    }
+
+    #[test]
+    fn load_preset_nodes_keeps_tree_shape() {
+        let json = r#"{
+            "title": "test",
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "sequence",
+                    "commands": [
+                        {
+                            "name": "subject",
+                            "type": "oneOf",
+                            "commands": [
+                                {
+                                    "name": "to_all",
+                                    "phrase_variations": ["все", "отряд"],
+                                    "priority": 1,
+                                    "action": { "type": "key_press", "key": "f1" }
+                                },
+                                {
+                                    "name": "to_first",
+                                    "phrase_variations": ["первый"],
+                                    "priority": 1,
+                                    "action": { "type": "key_press", "key": "f2" }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "name": "fire",
+                    "phrase_variations": ["огонь"],
+                    "priority": 5,
+                    "action": { "type": "key_press", "key": "f" }
+                }
+            ]
+        }"#;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("nested.json"), json).unwrap();
+        let repo = JsonPresetRepository::new(dir.path());
+        let nodes = repo.load_preset_nodes("nested").unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert!(matches!(&nodes[0], CommandNode::Sequence { .. }));
+        assert!(matches!(&nodes[1], CommandNode::Leaf { .. }));
     }
 }
