@@ -2,7 +2,7 @@
 //! MW5 Mercenaries preset, compound `order` command, flat top-level commands, phonetic approximations,
 //! incomplete phrases and false positives.
 //!
-//! System-command cases from Python are omitted (no system phrases in the MW5 JSON preset).
+//! Built-in system commands are prepended in the desktop preset load; this harness uses raw JSON from the repo only.
 
 use std::collections::HashSet;
 use std::path::PathBuf;

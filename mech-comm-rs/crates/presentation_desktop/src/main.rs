@@ -1,9 +1,10 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
 use eframe::NativeOptions;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
-    SystemClock, VoiceActivityDetector,
+    SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
@@ -18,6 +19,8 @@ use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
+
+use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
 
 struct NoopAudio;
 impl AudioCapture for NoopAudio {
@@ -133,15 +136,23 @@ fn main() -> eframe::Result<()> {
         clock,
     ));
     let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let view_state = Arc::new(SharedViewState::default());
+    let voice_input_enabled = Arc::new(AtomicBool::new(true));
+    let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
+        voice_input_enabled: voice_input_enabled.clone(),
+        stop_listening: stop_uc.clone(),
+        view_state: view_state.clone(),
+    });
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(NoopKeyboard),
         Arc::new(NoopAnalyzer),
         sink,
         Arc::new(RwLock::new(vec![])),
         0.5,
+        voice_input_enabled.clone(),
+        system_effects,
     ));
 
-    let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
     let preset_buffers = PresetBuffers {
@@ -156,6 +167,7 @@ fn main() -> eframe::Result<()> {
         Arc::new(NoopPresetRepo),
         preset_buffers,
         view_state,
+        voice_input_enabled,
     ));
 
     eframe::run_native(

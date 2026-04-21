@@ -1,7 +1,8 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::PipelineEvent;
-use mech_comm_application::ports::EventSink;
+use mech_comm_application::ports::{EventSink, NoopSystemCommandEffects};
 use mech_comm_application::use_cases::ExecuteCommandUseCase;
 use mech_comm_domain::{CommandAction, CommandSchema};
 
@@ -67,6 +68,8 @@ fn execute_with_real_analyzer_and_noop_keyboard() {
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
         0.5,
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
     );
 
     let results = uc.execute("огонь").unwrap();
@@ -99,6 +102,8 @@ fn execute_multiple_commands_with_real_analyzer() {
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
         0.5,
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
     );
 
     let results = uc.execute("огонь перезарядка").unwrap();
@@ -129,6 +134,8 @@ fn execute_no_match_with_real_analyzer() {
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
         0.5,
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
     );
 
     let results = uc.execute("привет мир").unwrap();

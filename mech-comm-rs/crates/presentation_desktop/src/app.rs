@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -92,6 +93,18 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         PipelineStatus::Error(e) => (e.clone(), Color32::RED),
     };
     ui.label(RichText::new(&status_text).color(status_color));
+
+    ui.separator();
+
+    let voice_on = controller
+        .voice_input_enabled()
+        .load(Ordering::Relaxed);
+    let (mech_label, mech_color) = if voice_on {
+        ("MechComm: on", Color32::GREEN)
+    } else {
+        ("MechComm: off", Color32::from_rgb(255, 200, 40))
+    };
+    ui.label(RichText::new(mech_label).color(mech_color));
 
     ui.separator();
 

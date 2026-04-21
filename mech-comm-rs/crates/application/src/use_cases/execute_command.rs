@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
@@ -7,7 +8,7 @@ use mech_comm_domain::{AppResult, CommandAction, CommandSchema, RecognizedComman
 use tracing::{info, warn};
 
 use crate::dto::{CommandExecution, PipelineEvent};
-use crate::ports::{CommandAnalyzer, EventSink, KeyboardController};
+use crate::ports::{CommandAnalyzer, EventSink, KeyboardController, SystemCommandEffects};
 
 pub struct ExecuteCommandUseCase {
     keyboard: Arc<dyn KeyboardController>,
@@ -15,6 +16,8 @@ pub struct ExecuteCommandUseCase {
     event_sink: Arc<dyn EventSink>,
     schemas: Arc<RwLock<Vec<CommandSchema>>>,
     min_confidence: f32,
+    voice_input_enabled: Arc<AtomicBool>,
+    system_effects: Arc<dyn SystemCommandEffects>,
 }
 
 impl ExecuteCommandUseCase {
@@ -24,6 +27,8 @@ impl ExecuteCommandUseCase {
         event_sink: Arc<dyn EventSink>,
         schemas: Arc<RwLock<Vec<CommandSchema>>>,
         min_confidence: f32,
+        voice_input_enabled: Arc<AtomicBool>,
+        system_effects: Arc<dyn SystemCommandEffects>,
     ) -> Self {
         Self {
             keyboard,
@@ -31,6 +36,8 @@ impl ExecuteCommandUseCase {
             event_sink,
             schemas,
             min_confidence,
+            voice_input_enabled,
+            system_effects,
         }
     }
 
@@ -75,11 +82,22 @@ impl ExecuteCommandUseCase {
         for (_, _, kind) in work {
             match kind {
                 RunKind::Compound(leaves) => {
+                    let compound_has_system = leaves.iter().any(|c| {
+                        schema_map
+                            .get(&c.schema_id)
+                            .map(|s| matches!(s.action, CommandAction::SystemAction { .. }))
+                            .unwrap_or(false)
+                    });
                     for cmd in leaves {
                         if need_delay {
                             thread::sleep(Duration::from_millis(50));
                         }
-                        self.execute_one_recognized(&cmd, &schema_map, &mut results);
+                        self.execute_one_recognized(
+                            &cmd,
+                            &schema_map,
+                            &mut results,
+                            compound_has_system,
+                        );
                         need_delay = true;
                     }
                 }
@@ -87,7 +105,7 @@ impl ExecuteCommandUseCase {
                     if need_delay {
                         thread::sleep(Duration::from_millis(50));
                     }
-                    self.execute_one_recognized(&cmd, &schema_map, &mut results);
+                    self.execute_one_recognized(&cmd, &schema_map, &mut results, false);
                     need_delay = true;
                 }
             }
@@ -101,6 +119,7 @@ impl ExecuteCommandUseCase {
         cmd: &RecognizedCommand,
         schema_map: &HashMap<String, CommandSchema>,
         results: &mut Vec<CommandExecution>,
+        compound_contains_any_system: bool,
     ) {
         if cmd.confidence < self.min_confidence {
             return;
@@ -114,6 +133,12 @@ impl ExecuteCommandUseCase {
             });
             return;
         };
+
+        let is_system = matches!(schema.action, CommandAction::SystemAction { .. });
+        let voice_on = self.voice_input_enabled.load(Ordering::Relaxed);
+        if !leaf_should_run(is_system, compound_contains_any_system, voice_on) {
+            return;
+        }
 
         let action = schema.action.clone();
         let success = self.execute_action(&action);
@@ -152,11 +177,28 @@ impl ExecuteCommandUseCase {
             }
             CommandAction::Combo { keys } => self.keyboard.combo(keys).is_ok(),
             CommandAction::SystemAction { name } => {
-                info!(action = %name, "system action dispatched (no-op)");
-                true
+                let ok = self.system_effects.dispatch(name);
+                if ok {
+                    info!(action = %name, "system action dispatched");
+                } else {
+                    warn!(action = %name, "unknown or failed system action");
+                }
+                ok
             }
         }
     }
+}
+
+/// Mirrors Python `MainWindowController`: system leaves always run; keyboard runs only if voice is on;
+/// if a compound match includes any system leaf, keyboard leaves in that compound are skipped.
+fn leaf_should_run(is_system: bool, compound_contains_any_system: bool, voice_on: bool) -> bool {
+    if is_system {
+        return true;
+    }
+    if compound_contains_any_system {
+        return false;
+    }
+    voice_on
 }
 
 fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
@@ -166,7 +208,9 @@ fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ports::{NoopSystemCommandEffects, SystemCommandEffects};
     use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
+    use std::sync::atomic::AtomicBool;
     use std::sync::Mutex;
 
     struct VecSink {
@@ -349,7 +393,15 @@ mod tests {
         analyzer: Arc<dyn CommandAnalyzer>,
         schemas: Vec<CommandSchema>,
     ) -> ExecuteCommandUseCase {
-        ExecuteCommandUseCase::new(keyboard, analyzer, make_sink(), make_schemas(schemas), 0.5)
+        ExecuteCommandUseCase::new(
+            keyboard,
+            analyzer,
+            make_sink(),
+            make_schemas(schemas),
+            0.5,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(NoopSystemCommandEffects),
+        )
     }
 
     fn make_uc_with_sink(
@@ -358,7 +410,51 @@ mod tests {
         schemas: Vec<CommandSchema>,
         sink: Arc<VecSink>,
     ) -> ExecuteCommandUseCase {
-        ExecuteCommandUseCase::new(keyboard, analyzer, sink, make_schemas(schemas), 0.5)
+        ExecuteCommandUseCase::new(
+            keyboard,
+            analyzer,
+            sink,
+            make_schemas(schemas),
+            0.5,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(NoopSystemCommandEffects),
+        )
+    }
+
+    fn make_uc_voice_and_effects(
+        keyboard: Arc<FakeKeyboardController>,
+        analyzer: Arc<dyn CommandAnalyzer>,
+        schemas: Vec<CommandSchema>,
+        voice: Arc<AtomicBool>,
+        effects: Arc<dyn SystemCommandEffects>,
+    ) -> ExecuteCommandUseCase {
+        ExecuteCommandUseCase::new(
+            keyboard,
+            analyzer,
+            make_sink(),
+            make_schemas(schemas),
+            0.5,
+            voice,
+            effects,
+        )
+    }
+
+    #[derive(Debug, Default)]
+    struct RecordingSystemEffects {
+        names: Mutex<Vec<String>>,
+    }
+
+    impl RecordingSystemEffects {
+        fn names(&self) -> Vec<String> {
+            self.names.lock().unwrap().clone()
+        }
+    }
+
+    impl SystemCommandEffects for RecordingSystemEffects {
+        fn dispatch(&self, action_name: &str) -> bool {
+            self.names.lock().unwrap().push(action_name.to_string());
+            true
+        }
     }
 
     #[test]
@@ -422,12 +518,19 @@ mod tests {
     }
 
     #[test]
-    fn system_action_is_noop_but_success() {
+    fn system_action_dispatches_effects() {
         let toggle = RecognizedCommand::new("toggle", 0.90, "переключить").unwrap();
         let analyzer = make_analyzer(vec![toggle]);
         let keyboard = make_keyboard();
+        let effects = Arc::new(RecordingSystemEffects::default());
 
-        let uc = make_uc(keyboard.clone(), analyzer, test_schemas());
+        let uc = make_uc_voice_and_effects(
+            keyboard.clone(),
+            analyzer,
+            test_schemas(),
+            Arc::new(AtomicBool::new(true)),
+            effects.clone(),
+        );
         let results = uc.execute("переключить").unwrap();
 
         assert_eq!(results.len(), 1);
@@ -438,9 +541,99 @@ mod tests {
                 name: "toggle_listening".into(),
             }
         );
+        assert_eq!(effects.names(), vec!["toggle_listening".to_string()]);
         assert!(keyboard.taps().is_empty());
         assert!(keyboard.holds().is_empty());
         assert!(keyboard.combos().is_empty());
+    }
+
+    #[test]
+    fn keyboard_skipped_when_voice_input_disabled() {
+        let fire = RecognizedCommand::new("fire", 0.95, "огонь").unwrap();
+        let analyzer = make_analyzer(vec![fire]);
+        let keyboard = make_keyboard();
+        let uc = make_uc_voice_and_effects(
+            keyboard.clone(),
+            analyzer,
+            test_schemas(),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(NoopSystemCommandEffects),
+        );
+        let results = uc.execute("огонь").unwrap();
+        assert!(results.is_empty());
+        assert!(keyboard.taps().is_empty());
+    }
+
+    #[test]
+    fn system_action_runs_when_voice_input_disabled() {
+        let toggle = RecognizedCommand::new("toggle", 0.90, "переключить").unwrap();
+        let analyzer = make_analyzer(vec![toggle]);
+        let keyboard = make_keyboard();
+        let effects = Arc::new(RecordingSystemEffects::default());
+        let uc = make_uc_voice_and_effects(
+            keyboard.clone(),
+            analyzer,
+            test_schemas(),
+            Arc::new(AtomicBool::new(false)),
+            effects.clone(),
+        );
+        let results = uc.execute("переключить").unwrap();
+        assert_eq!(results.len(), 1);
+        assert!(results[0].success);
+        assert_eq!(effects.names(), vec!["toggle_listening".to_string()]);
+    }
+
+    #[test]
+    fn compound_with_system_skips_keyboard_leaves() {
+        let sys = RecognizedCommand::new_with_word_span(
+            "toggle",
+            0.95,
+            "x",
+            Some((0, 1)),
+        )
+        .unwrap();
+        let key = RecognizedCommand::new_with_word_span("fire", 0.95, "y", Some((1, 2))).unwrap();
+        let compound =
+            CompoundRecognizedCommand::new("root", vec![sys, key], 0.95, vec![], (0, 2)).unwrap();
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound],
+            flat: vec![],
+        });
+        let keyboard = make_keyboard();
+        let effects = Arc::new(RecordingSystemEffects::default());
+        let schemas = vec![
+            CommandSchema::new(
+                "toggle",
+                vec!["a".into()],
+                CommandAction::system_action("enable_mechcomm").unwrap(),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "fire",
+                vec!["b".into()],
+                CommandAction::key_press("f"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+        let uc = make_uc_voice_and_effects(
+            keyboard.clone(),
+            analyzer,
+            schemas,
+            Arc::new(AtomicBool::new(true)),
+            effects.clone(),
+        );
+        let results = uc.execute("dummy").unwrap();
+        assert_eq!(results.len(), 1);
+        assert!(matches!(
+            results[0].action,
+            CommandAction::SystemAction { .. }
+        ));
+        assert!(keyboard.taps().is_empty());
+        assert_eq!(effects.names(), vec!["enable_mechcomm"]);
     }
 
     #[test]

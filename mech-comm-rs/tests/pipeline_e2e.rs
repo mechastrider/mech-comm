@@ -12,12 +12,13 @@
 #![allow(dead_code, unused_imports)]
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use mech_comm_application::dto::{PipelineEvent, SttConfig, VadConfig};
 use mech_comm_application::ports::{
-    AudioCapture, Clock, EventSink, KeyboardController, SttEngine, VoiceActivityDetector,
+    AudioCapture, Clock, EventSink, KeyboardController, NoopSystemCommandEffects, SttEngine,
+    VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{ExecuteCommandUseCase, StartListeningUseCase};
 use mech_comm_domain::{
@@ -389,6 +390,8 @@ impl PipelineRunner {
             sink.clone(),
             schemas,
             0.5,
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(NoopSystemCommandEffects),
         ));
 
         Self {

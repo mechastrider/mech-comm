@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -7,6 +8,7 @@ use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{CommandNode, CommandSchema};
+use mech_comm_infrastructure::command::{merge_nodes_with_system, merge_schemas_with_system};
 
 use crate::app_view_state::{AppViewState, PipelineStatus, SharedViewState, StageStatus};
 
@@ -47,6 +49,8 @@ pub struct UiController {
     preset_repo: Arc<dyn PresetRepository>,
     preset_buffers: PresetBuffers,
     view_state: Arc<SharedViewState>,
+    /// Voice-to-keyboard gate (system commands `disable_mechcomm` / `enable_mechcomm`).
+    voice_input_enabled: Arc<AtomicBool>,
 }
 
 impl UiController {
@@ -58,6 +62,7 @@ impl UiController {
         preset_repo: Arc<dyn PresetRepository>,
         preset_buffers: PresetBuffers,
         view_state: Arc<SharedViewState>,
+        voice_input_enabled: Arc<AtomicBool>,
     ) -> Self {
         Self {
             start_uc,
@@ -67,11 +72,16 @@ impl UiController {
             preset_repo,
             preset_buffers,
             view_state,
+            voice_input_enabled,
         }
     }
 
     pub fn view_state(&self) -> &Arc<SharedViewState> {
         &self.view_state
+    }
+
+    pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
+        &self.voice_input_enabled
     }
 
     pub fn execute_text(&self, text: &str) {
@@ -116,8 +126,9 @@ impl UiController {
     pub fn on_preset_changed(&self, name: &str) {
         match self.preset_repo.load_preset(name) {
             Ok(new_schemas) => {
+                let merged = merge_schemas_with_system(new_schemas);
                 if let Ok(mut guard) = self.preset_buffers.schemas.write() {
-                    *guard = new_schemas;
+                    *guard = merged;
                 }
                 let mut s = self.view_state.write().unwrap();
                 s.selected_preset = Some(name.to_string());
@@ -128,8 +139,9 @@ impl UiController {
         }
         match self.preset_repo.load_preset_nodes(name) {
             Ok(nodes) => {
+                let merged = merge_nodes_with_system(nodes);
                 if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
-                    *guard = nodes;
+                    *guard = merged;
                 }
             }
             Err(e) => {

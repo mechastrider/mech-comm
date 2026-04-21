@@ -2171,6 +2171,7 @@ dependencies = [
  "egui",
  "mech-comm-application",
  "mech-comm-domain",
+ "mech-comm-infrastructure",
  "tracing",
 ]
 

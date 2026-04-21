@@ -1,4 +1,5 @@
 use std::panic;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
 use clap::Parser;
@@ -9,7 +10,7 @@ use tracing_subscriber::EnvFilter;
 use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
-    SystemClock, VoiceActivityDetector,
+    SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
@@ -23,6 +24,7 @@ use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
+use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
 
 #[derive(Parser)]
 #[command(name = "mech-comm", version, about = "Voice-controlled game input")]
@@ -83,15 +85,23 @@ fn run_with_fake(options: &eframe::NativeOptions) {
     let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
+    let view_state = Arc::new(SharedViewState::default());
+    let voice_input_enabled = Arc::new(AtomicBool::new(true));
+    let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
+        voice_input_enabled: voice_input_enabled.clone(),
+        stop_listening: stop_uc.clone(),
+        view_state: view_state.clone(),
+    });
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
         Arc::new(FakeAnalyzer),
         sink,
         schemas.clone(),
         0.5,
+        voice_input_enabled.clone(),
+        system_effects,
     ));
 
-    let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
     let preset_buffers = PresetBuffers {
@@ -106,6 +116,7 @@ fn run_with_fake(options: &eframe::NativeOptions) {
         Arc::new(FakePresetRepo),
         preset_buffers,
         view_state,
+        voice_input_enabled,
     ));
 
     launch_gui(options, controller);
@@ -154,15 +165,23 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
         clock,
     ));
     let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let view_state = Arc::new(SharedViewState::default());
+    let voice_input_enabled = Arc::new(AtomicBool::new(true));
+    let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
+        voice_input_enabled: voice_input_enabled.clone(),
+        stop_listening: stop_uc.clone(),
+        view_state: view_state.clone(),
+    });
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         keyboard,
         analyzer,
         sink,
         schemas.clone(),
         0.5,
+        voice_input_enabled.clone(),
+        system_effects,
     ));
 
-    let view_state = Arc::new(SharedViewState::default());
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
     let preset_buffers = PresetBuffers {
@@ -177,6 +196,7 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
         preset_repo,
         preset_buffers,
         view_state,
+        voice_input_enabled,
     ));
 
     launch_gui(options, controller);
