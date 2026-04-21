@@ -1,4 +1,7 @@
+mod risky_executor;
+
 use std::panic;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -8,18 +11,21 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
 use mech_comm_application::dto::AppConfig;
+use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
-    AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
-    SystemClock, SystemCommandEffects, VoiceActivityDetector,
+    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, KeyboardController, PresetRepository,
+    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
+    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
     RecognitionResult, RecognizedCommand, VadResult,
 };
+use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
 use mech_comm_presentation_desktop::app::MechCommApp;
+use mech_comm_presentation_desktop::app_view_state::ApplyJobState;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
@@ -43,13 +49,22 @@ fn main() {
     let cli = Cli::parse();
     init_telemetry(&cli.log_level);
 
-    let config = load_config(&cli.config);
+    let repo: Arc<dyn ConfigRepository> = if cli.fake {
+        Arc::new(MemoryConfigRepository::new(AppConfig::default()))
+    } else {
+        Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
+    };
+
+    let initial = repo.load().unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "config load failed, using defaults");
+        AppConfig::default()
+    });
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         config_path = %cli.config,
         fake = cli.fake,
-        stt_model = %config.stt.model_path,
+        stt_model = %initial.stt.model_path,
         "mech-comm bootstrap starting"
     );
 
@@ -61,18 +76,22 @@ fn main() {
     };
 
     if cli.fake {
-        run_with_fake(&options);
+        run_with_fake(&options, repo, initial);
     } else {
-        run_with_real(&options, &config);
+        run_with_real(&options, repo, initial);
     }
 }
 
-fn run_with_fake(options: &eframe::NativeOptions) {
+fn run_with_fake(
+    options: &eframe::NativeOptions,
+    repo: Arc<dyn ConfigRepository>,
+    initial: AppConfig,
+) {
     let (rx, sink) = ChannelEventSink::create();
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudio));
-    let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(FakeVad));
-    let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(FakeStt));
+    let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(FakeVad)));
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(FakeStt)));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     let start_uc = Arc::new(StartListeningUseCase::new(
@@ -108,6 +127,14 @@ fn run_with_fake(options: &eframe::NativeOptions) {
         schemas,
         command_nodes,
     };
+
+    let settings = Arc::new(SettingsUseCase::new(
+        repo,
+        Arc::new(NoopRiskySettingsExecutor),
+        initial,
+    ));
+    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
@@ -117,29 +144,35 @@ fn run_with_fake(options: &eframe::NativeOptions) {
         preset_buffers,
         view_state,
         voice_input_enabled,
+        settings,
+        apply_job,
     ));
 
     launch_gui(options, controller);
 }
 
-fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
+fn run_with_real(
+    options: &eframe::NativeOptions,
+    repo: Arc<dyn ConfigRepository>,
+    initial: AppConfig,
+) {
     let (rx, sink) = ChannelEventSink::create();
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(
         mech_comm_infrastructure::audio::CpalAudioCapture::new(),
     ));
 
-    let vad: Arc<Mutex<dyn VoiceActivityDetector>> = {
-        match mech_comm_infrastructure::vad::SileroVad::new(&config.vad) {
-            Ok(v) => Arc::new(Mutex::new(v)),
+    let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = {
+        match mech_comm_infrastructure::vad::SileroVad::new(&initial.vad) {
+            Ok(v) => Arc::new(Mutex::new(Box::new(v))),
             Err(e) => {
                 tracing::warn!(error = %e, "VAD init failed, falling back to fake");
-                Arc::new(Mutex::new(FakeVad))
+                Arc::new(Mutex::new(Box::new(FakeVad)))
             }
         }
     };
 
-    let stt: Arc<Mutex<dyn SttEngine>> = create_stt_engine(&config.stt);
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = create_stt_engine(&initial.stt);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     let keyboard: Arc<dyn KeyboardController> =
@@ -159,12 +192,12 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
 
     let start_uc = Arc::new(StartListeningUseCase::new(
         audio.clone(),
-        vad,
+        vad.clone(),
         stt.clone(),
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt.clone()));
     let view_state = Arc::new(SharedViewState::default());
     let voice_input_enabled = Arc::new(AtomicBool::new(true));
     let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
@@ -188,6 +221,15 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
         schemas,
         command_nodes,
     };
+
+    let risky: Arc<dyn mech_comm_application::ports::RiskySettingsExecutor> =
+        Arc::new(risky_executor::BootstrapRiskyExecutor {
+            stt: stt.clone(),
+            vad,
+        });
+    let settings = Arc::new(SettingsUseCase::new(repo, risky, initial));
+    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
@@ -197,45 +239,32 @@ fn run_with_real(options: &eframe::NativeOptions, config: &AppConfig) {
         preset_buffers,
         view_state,
         voice_input_enabled,
+        settings,
+        apply_job,
     ));
 
     launch_gui(options, controller);
 }
 
 #[cfg(feature = "vosk")]
-fn create_stt_engine(config: &mech_comm_application::dto::SttConfig) -> Arc<Mutex<dyn SttEngine>> {
+fn create_stt_engine(
+    config: &mech_comm_application::dto::SttConfig,
+) -> Arc<Mutex<Box<dyn SttEngine>>> {
     match mech_comm_infrastructure::stt::VoskSttEngine::new(config) {
-        Ok(engine) => Arc::new(Mutex::new(engine)),
+        Ok(engine) => Arc::new(Mutex::new(Box::new(engine))),
         Err(e) => {
             tracing::warn!(error = %e, "Vosk STT init failed, falling back to fake");
-            Arc::new(Mutex::new(FakeStt))
+            Arc::new(Mutex::new(Box::new(FakeStt)))
         }
     }
 }
 
 #[cfg(not(feature = "vosk"))]
-fn create_stt_engine(_config: &mech_comm_application::dto::SttConfig) -> Arc<Mutex<dyn SttEngine>> {
+fn create_stt_engine(
+    _config: &mech_comm_application::dto::SttConfig,
+) -> Arc<Mutex<Box<dyn SttEngine>>> {
     tracing::warn!("Vosk feature not enabled, using fake STT");
-    Arc::new(Mutex::new(FakeStt))
-}
-
-fn load_config(path: &str) -> AppConfig {
-    match std::fs::read_to_string(path) {
-        Ok(contents) => match serde_yaml::from_str(&contents) {
-            Ok(config) => {
-                tracing::info!(path, "config loaded");
-                config
-            }
-            Err(e) => {
-                tracing::warn!(path, error = %e, "config parse failed, using defaults");
-                AppConfig::default()
-            }
-        },
-        Err(e) => {
-            tracing::warn!(path, error = %e, "config file not found, using defaults");
-            AppConfig::default()
-        }
-    }
+    Arc::new(Mutex::new(Box::new(FakeStt)))
 }
 
 fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
@@ -319,7 +348,7 @@ impl VoiceActivityDetector for FakeVad {
     fn reset(&mut self) {}
 }
 
-struct FakeStt;
+pub(crate) struct FakeStt;
 
 impl SttEngine for FakeStt {
     fn start_streaming(

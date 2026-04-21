@@ -2,20 +2,23 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
 use eframe::NativeOptions;
+use mech_comm_application::dto::AppConfig;
+use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
-    AudioCapture, Clock, CommandAnalyzer, KeyboardController, PresetRepository, SttEngine,
-    SystemClock, SystemCommandEffects, VoiceActivityDetector,
+    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, KeyboardController, PresetRepository,
+    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
+    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
     RecognitionResult, RecognizedCommand, VadResult,
 };
+use mech_comm_infrastructure::config::MemoryConfigRepository;
 
 use mech_comm_presentation_desktop::app::MechCommApp;
-use mech_comm_presentation_desktop::app_view_state::SharedViewState;
+use mech_comm_presentation_desktop::app_view_state::{ApplyJobState, SharedViewState};
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
@@ -124,18 +127,18 @@ fn main() -> eframe::Result<()> {
     let (rx, sink) = ChannelEventSink::create();
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(NoopAudio));
-    let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(NoopVad));
-    let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(NoopStt));
+    let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(NoopVad)));
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     let start_uc = Arc::new(StartListeningUseCase::new(
         audio.clone(),
-        vad,
+        vad.clone(),
         stt.clone(),
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt.clone()));
     let view_state = Arc::new(SharedViewState::default());
     let voice_input_enabled = Arc::new(AtomicBool::new(true));
     let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
@@ -159,6 +162,19 @@ fn main() -> eframe::Result<()> {
         schemas: Arc::new(RwLock::new(vec![])),
         command_nodes: Arc::new(RwLock::new(Vec::<CommandNode>::new())),
     };
+
+    let mut demo_config = AppConfig::default();
+    demo_config.ui.first_run_completed = true;
+    let repo: Arc<dyn ConfigRepository> =
+        Arc::new(MemoryConfigRepository::new(demo_config.clone()));
+    let initial = repo.load().unwrap_or(demo_config);
+    let settings = Arc::new(SettingsUseCase::new(
+        repo,
+        Arc::new(NoopRiskySettingsExecutor),
+        initial,
+    ));
+    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+
     let controller = Arc::new(UiController::new(
         start_uc,
         stop_uc,
@@ -168,6 +184,8 @@ fn main() -> eframe::Result<()> {
         preset_buffers,
         view_state,
         voice_input_enabled,
+        settings,
+        apply_job,
     ));
 
     eframe::run_native(

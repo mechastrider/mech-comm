@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::RwLock;
 
-use mech_comm_application::dto::PipelineEvent;
+use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SttModelStatus};
 
 const MAX_EVENTS: usize = 1000;
 const LATENCY_WINDOW: usize = 32;
@@ -142,6 +142,14 @@ impl EventFilter {
     }
 }
 
+/// Background risky-settings apply: `Done(None)` success, `Done(Some(msg))` error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApplyJobState {
+    Idle,
+    Working,
+    Done(Option<String>),
+}
+
 #[derive(Debug)]
 pub struct AppViewState {
     pub status: PipelineStatus,
@@ -149,10 +157,17 @@ pub struct AppViewState {
     pub metrics: PipelineMetrics,
     pub events: Vec<PipelineEvent>,
     pub event_filter: EventFilter,
+    /// Input devices from the last refresh (names for UI, ids for config).
     pub devices: Vec<String>,
+    pub device_ids: Vec<String>,
     pub selected_device: Option<usize>,
     pub presets: Vec<String>,
     pub selected_preset: Option<String>,
+    pub advanced_settings_open: bool,
+    pub first_run_wizard_open: bool,
+    pub settings_draft: AppConfig,
+    pub config_save_state: ConfigSaveState,
+    pub stt_model_status: SttModelStatus,
 }
 
 impl Default for AppViewState {
@@ -164,9 +179,15 @@ impl Default for AppViewState {
             events: Vec::new(),
             event_filter: EventFilter::default(),
             devices: Vec::new(),
+            device_ids: Vec::new(),
             selected_device: None,
             presets: Vec::new(),
             selected_preset: None,
+            advanced_settings_open: false,
+            first_run_wizard_open: false,
+            settings_draft: AppConfig::default(),
+            config_save_state: ConfigSaveState::Idle,
+            stt_model_status: SttModelStatus::Unknown,
         }
     }
 }

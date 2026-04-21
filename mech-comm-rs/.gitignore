@@ -1,4 +1,7 @@
 /models
+
+# Local user config (defaults ship in code; see config.example.yaml)
+config.yaml
 /target
 *.dll
 *.pdb

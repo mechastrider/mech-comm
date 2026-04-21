@@ -157,10 +157,14 @@ fn command_nodes_loaded_from_preset() {
 }
 
 /// `(input text, expected commands: (root, leaf ids…); empty leaf list => simple command)`.
+#[allow(clippy::type_complexity)]
 fn mw5_cases() -> Vec<(&'static str, Vec<(&'static str, Vec<&'static str>)>)> {
     vec![
         // Simple (top-level)
-        ("переключить тепловую перегрузку", vec![("overheat", vec![])]),
+        (
+            "переключить тепловую перегрузку",
+            vec![("overheat", vec![])],
+        ),
         ("переключить ночное видение", vec![("night_vision", vec![])]),
         ("переключить тепловизор", vec![("thermovision", vec![])]),
         ("переключить фонари", vec![("light", vec![])]),
@@ -420,7 +424,10 @@ fn phonetic_correction_a_takuyu() {
     let actual = to_expected(&result);
     assert_eq!(
         actual,
-        vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])]
+        vec![ExpectedCommand::compound(
+            "order",
+            &["to_all_lance", "attack"]
+        )]
     );
 }
 

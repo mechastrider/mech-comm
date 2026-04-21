@@ -585,13 +585,7 @@ mod tests {
 
     #[test]
     fn compound_with_system_skips_keyboard_leaves() {
-        let sys = RecognizedCommand::new_with_word_span(
-            "toggle",
-            0.95,
-            "x",
-            Some((0, 1)),
-        )
-        .unwrap();
+        let sys = RecognizedCommand::new_with_word_span("toggle", 0.95, "x", Some((0, 1))).unwrap();
         let key = RecognizedCommand::new_with_word_span("fire", 0.95, "y", Some((1, 2))).unwrap();
         let compound =
             CompoundRecognizedCommand::new("root", vec![sys, key], 0.95, vec![], (0, 2)).unwrap();

@@ -11,11 +11,7 @@ pub struct SystemCommandEntry {
     pub schema: CommandSchema,
 }
 
-fn entry(
-    id: &str,
-    phrases: &[&str],
-    action_name: &str,
-) -> Option<SystemCommandEntry> {
+fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandEntry> {
     let action = CommandAction::system_action(action_name).ok()?;
     let phrase_variations: Vec<String> = phrases.iter().map(|s| (*s).to_string()).collect();
     let node = CommandNode::leaf(
@@ -113,16 +109,14 @@ mod tests {
 
     #[test]
     fn merge_prepends_system() {
-        let base = vec![
-            CommandSchema::new(
-                "fire",
-                vec!["огонь".into()],
-                CommandAction::key_press("f"),
-                1,
-                "",
-            )
-            .unwrap(),
-        ];
+        let base = vec![CommandSchema::new(
+            "fire",
+            vec!["огонь".into()],
+            CommandAction::key_press("f"),
+            1,
+            "",
+        )
+        .unwrap()];
         let merged = merge_schemas_with_system(base);
         assert_eq!(merged.len(), 4);
         assert_eq!(merged[0].id, "disable mechcomm");

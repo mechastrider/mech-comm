@@ -6,11 +6,11 @@ use crate::ports::{AudioCapture, SttEngine};
 
 pub struct StopListeningUseCase {
     audio: Arc<Mutex<dyn AudioCapture>>,
-    stt: Arc<Mutex<dyn SttEngine>>,
+    stt: Arc<Mutex<Box<dyn SttEngine>>>,
 }
 
 impl StopListeningUseCase {
-    pub fn new(audio: Arc<Mutex<dyn AudioCapture>>, stt: Arc<Mutex<dyn SttEngine>>) -> Self {
+    pub fn new(audio: Arc<Mutex<dyn AudioCapture>>, stt: Arc<Mutex<Box<dyn SttEngine>>>) -> Self {
         Self { audio, stt }
     }
 
@@ -120,8 +120,8 @@ mod tests {
         Arc::new(Mutex::new(FakeAudioCapture::new_started()))
     }
 
-    fn make_stt_streaming() -> Arc<Mutex<dyn SttEngine>> {
-        Arc::new(Mutex::new(FakeSttEngine::new_streaming()))
+    fn make_stt_streaming() -> Arc<Mutex<Box<dyn SttEngine>>> {
+        Arc::new(Mutex::new(Box::new(FakeSttEngine::new_streaming())))
     }
 
     #[test]

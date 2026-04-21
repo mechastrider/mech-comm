@@ -10,8 +10,8 @@ use crate::ports::{AudioCapture, Clock, EventSink, SttEngine, VoiceActivityDetec
 
 pub struct StartListeningUseCase {
     audio: Arc<Mutex<dyn AudioCapture>>,
-    vad: Arc<Mutex<dyn VoiceActivityDetector>>,
-    stt: Arc<Mutex<dyn SttEngine>>,
+    vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>>,
+    stt: Arc<Mutex<Box<dyn SttEngine>>>,
     sink: Arc<dyn EventSink>,
     clock: Arc<dyn Clock>,
 }
@@ -19,8 +19,8 @@ pub struct StartListeningUseCase {
 impl StartListeningUseCase {
     pub fn new(
         audio: Arc<Mutex<dyn AudioCapture>>,
-        vad: Arc<Mutex<dyn VoiceActivityDetector>>,
-        stt: Arc<Mutex<dyn SttEngine>>,
+        vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>>,
+        stt: Arc<Mutex<Box<dyn SttEngine>>>,
         sink: Arc<dyn EventSink>,
         clock: Arc<dyn Clock>,
     ) -> Self {
@@ -395,10 +395,11 @@ mod tests {
     fn start_listening_calls_audio_start_and_stt_start_streaming() {
         let fake_audio = FakeAudioCapture::new();
         let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(FakeVad::new(vec![])));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(FakeVad::new(vec![]))));
         let fake_stt = FakeSttEngine::new();
         let streaming = fake_stt.streaming.clone();
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(fake_stt));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
         let sink = Arc::new(FakeSink::new());
         let clock = Arc::new(FakeClock::new(0));
 
@@ -414,8 +415,10 @@ mod tests {
         let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudioCapture::new()));
         let fake_vad = FakeVad::new(vec![]);
         let reset_handle = fake_vad.reset_handle();
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(fake_vad));
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(FakeSttEngine::new()));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(fake_vad)));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> =
+            Arc::new(Mutex::new(Box::new(FakeSttEngine::new())));
         let sink = Arc::new(FakeSink::new());
         let clock = Arc::new(FakeClock::new(0));
 
@@ -431,16 +434,17 @@ mod tests {
         let audio_handle = fake_audio.handle();
         let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
 
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(FakeVad::new(vec![
-            VadResult::Silence,
-            VadResult::SpeechStart,
-            VadResult::Speech,
-            VadResult::SpeechEnd,
-        ])));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(FakeVad::new(vec![
+                VadResult::Silence,
+                VadResult::SpeechStart,
+                VadResult::Speech,
+                VadResult::SpeechEnd,
+            ]))));
 
         let fake_stt = FakeSttEngine::new();
         let finalize_count = fake_stt.finalize_count_handle();
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(fake_stt));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
 
         let sink = Arc::new(FakeSink::new());
         let clock = Arc::new(FakeClock::new(1000));
@@ -470,15 +474,16 @@ mod tests {
         let audio_handle = fake_audio.handle();
         let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
 
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(FakeVad::new(vec![
-            VadResult::SpeechStart,
-            VadResult::Speech,
-            VadResult::Speech,
-        ])));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(FakeVad::new(vec![
+                VadResult::SpeechStart,
+                VadResult::Speech,
+                VadResult::Speech,
+            ]))));
 
         let fake_stt = FakeSttEngine::new();
         let result_handle = fake_stt.result_handle();
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(fake_stt));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
 
         let sink = Arc::new(FakeSink::new());
         let clock = Arc::new(FakeClock::new(1000));
@@ -526,16 +531,16 @@ mod tests {
             let audio_handle = fake_audio.handle();
             let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
 
-            let vad: Arc<Mutex<dyn VoiceActivityDetector>> =
-                Arc::new(Mutex::new(FakeVad::new(vec![
+            let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+                Arc::new(Mutex::new(Box::new(FakeVad::new(vec![
                     VadResult::SpeechStart,
                     VadResult::Speech,
                     VadResult::SpeechEnd,
-                ])));
+                ]))));
 
             let fake_stt = FakeSttEngine::new();
             let result_handle = fake_stt.result_handle();
-            let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(fake_stt));
+            let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
 
             let sink = Arc::new(FakeSink::new());
             let clock = Arc::new(FakeClock::new(start_ms));
@@ -572,11 +577,12 @@ mod tests {
         let fake_vad = FakeVad::new(vec![VadResult::SpeechStart]);
         let pre = make_chunk(0);
         fake_vad.set_pre_buffer(vec![pre]);
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(fake_vad));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(fake_vad)));
 
         let fake_stt = FakeSttEngine::new();
         let process_count = fake_stt.process_count.clone();
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(fake_stt));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
 
         let sink = Arc::new(FakeSink::new());
         let clock = Arc::new(FakeClock::new(1000));

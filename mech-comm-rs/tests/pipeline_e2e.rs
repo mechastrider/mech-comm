@@ -369,8 +369,9 @@ impl PipelineRunner {
         )));
         let audio: Arc<Mutex<dyn AudioCapture>> = audio_source.clone();
 
-        let vad: Arc<Mutex<dyn VoiceActivityDetector>> = Arc::new(Mutex::new(create_vad()));
-        let stt: Arc<Mutex<dyn SttEngine>> = Arc::new(Mutex::new(create_stt()));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(create_vad())));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(create_stt())));
 
         let start_uc = StartListeningUseCase::new(audio, vad, stt, sink.clone(), clock);
         start_uc.execute().expect("StartListeningUseCase::execute");

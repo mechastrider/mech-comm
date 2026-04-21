@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::settings_state::UiPreferences;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppConfig {
     #[serde(default)]
@@ -12,6 +14,8 @@ pub struct AppConfig {
     pub keyboard: KeyboardConfig,
     #[serde(default)]
     pub active_preset_id: Option<String>,
+    #[serde(default)]
+    pub ui: UiPreferences,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -90,6 +94,7 @@ impl Default for AppConfig {
             },
             keyboard: KeyboardConfig::default(),
             active_preset_id: None,
+            ui: UiPreferences::default(),
         }
     }
 }
@@ -158,6 +163,7 @@ mod tests {
                 profile: Some("gaming".into()),
             },
             active_preset_id: Some("preset_1".into()),
+            ui: UiPreferences::default(),
         };
 
         let json = serde_json::to_string(&config).unwrap();

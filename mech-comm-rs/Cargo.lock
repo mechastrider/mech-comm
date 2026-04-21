@@ -2118,7 +2118,6 @@ dependencies = [
  "mech-comm-domain",
  "mech-comm-infrastructure",
  "mech-comm-presentation-desktop",
- "serde_yaml",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -2160,6 +2159,7 @@ dependencies = [
  "mech-comm-infrastructure",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 

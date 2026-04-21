@@ -20,3 +20,6 @@ keyboard:
   default_delay_ms: 50
 
 active_preset_id: null
+
+ui:
+  first_run_completed: false

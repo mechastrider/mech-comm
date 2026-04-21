@@ -3,16 +3,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::App;
-use egui::{CollapsingHeader, Color32, RichText, ScrollArea, Ui};
-use mech_comm_application::dto::PipelineEvent;
+use egui::{CollapsingHeader, Color32, Key, Modal, Modifiers, RichText, ScrollArea, Ui};
+use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
-use crate::app_view_state::{PipelineStatus, SharedViewState, StageStatus};
+use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
 use crate::controller::UiController;
+use crate::model_picker::{silero_onnx_row, vosk_folder_row, ModelScanCache};
 
 pub struct MechCommApp {
     controller: Arc<UiController>,
     state: Arc<SharedViewState>,
     first_frame: bool,
+    model_scan: ModelScanCache,
 }
 
 impl MechCommApp {
@@ -22,19 +24,26 @@ impl MechCommApp {
             controller,
             state,
             first_frame: true,
+            model_scan: ModelScanCache::default(),
         }
     }
 }
 
 impl App for MechCommApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let now = ctx.input(|i| i.time);
+
         if self.first_frame {
             self.first_frame = false;
             self.controller.refresh_devices();
             self.controller.refresh_presets();
+            self.controller.sync_view_from_persisted_settings(now);
+            self.controller.begin_first_run_if_needed();
         }
 
         self.controller.refresh_metrics();
+        self.controller.tick_settings_persist(now);
+        self.controller.poll_apply_job();
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -49,13 +58,33 @@ impl App for MechCommApp {
             .default_width(260.0)
             .resizable(true)
             .show(ctx, |ui| {
-                side_panel_settings(ui, &self.controller, &self.state);
+                side_panel_settings(ui, &self.controller, &self.state, now);
                 side_panel_metrics(ui, &self.state);
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             central_panel_events(ui, &self.state);
         });
+
+        let scan_models = {
+            let s = self.state.read().unwrap();
+            s.advanced_settings_open || s.first_run_wizard_open
+        };
+        let model_suggestions = self.model_scan.suggestions(now, scan_models);
+
+        advanced_settings_window(
+            ctx,
+            &self.controller,
+            &self.state,
+            model_suggestions,
+        );
+        first_run_wizard_window(
+            ctx,
+            &self.controller,
+            &self.state,
+            now,
+            model_suggestions,
+        );
 
         ctx.request_repaint_after(Duration::from_millis(100));
     }
@@ -96,9 +125,7 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 
     ui.separator();
 
-    let voice_on = controller
-        .voice_input_enabled()
-        .load(Ordering::Relaxed);
+    let voice_on = controller.voice_input_enabled().load(Ordering::Relaxed);
     let (mech_label, mech_color) = if voice_on {
         ("MechComm: on", Color32::GREEN)
     } else {
@@ -126,19 +153,286 @@ fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus) {
     }
 }
 
-fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedViewState) {
+fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
+    match &s.config_save_state {
+        ConfigSaveState::Idle => String::new(),
+        ConfigSaveState::Saving => "Config: saving…".into(),
+        ConfigSaveState::Saved => "Config: saved".into(),
+        ConfigSaveState::Failed(e) => format!("Config: save failed ({e})"),
+    }
+}
+
+fn apply_status_label(controller: &UiController) -> String {
+    match controller.apply_job().lock() {
+        Ok(g) => match &*g {
+            ApplyJobState::Idle => String::new(),
+            ApplyJobState::Working => "Applying engine settings…".into(),
+            ApplyJobState::Done(_) => String::new(),
+        },
+        Err(_) => String::new(),
+    }
+}
+
+fn side_panel_settings(
+    ui: &mut Ui,
+    controller: &UiController,
+    state: &SharedViewState,
+    now_secs: f64,
+) {
     ui.heading("Settings");
     ui.separator();
 
-    CollapsingHeader::new("Audio").default_open(true).show(ui, |ui| {
+    {
+        let s = state.read().unwrap();
+        let t = save_status_label(&s);
+        if !t.is_empty() {
+            ui.label(RichText::new(t).color(Color32::LIGHT_GRAY));
+        }
+    }
+    let a = apply_status_label(controller);
+    if !a.is_empty() {
+        ui.label(RichText::new(a).color(Color32::from_rgb(255, 200, 40)));
+    }
+
+    if ui.button("Advanced settings…").clicked() {
+        controller.open_advanced_settings();
+    }
+
+    ui.separator();
+
+    CollapsingHeader::new("Audio")
+        .default_open(true)
+        .show(ui, |ui| {
+            let (devices, selected_device) = {
+                let s = state.read().unwrap();
+                (s.devices.clone(), s.selected_device)
+            };
+
+            ui.label("Device:");
+            let mut local_sel = selected_device.unwrap_or(0);
+            let combo = egui::ComboBox::from_id_salt("device_select")
+                .selected_text(
+                    devices
+                        .get(local_sel)
+                        .cloned()
+                        .unwrap_or_else(|| "No device".into()),
+                )
+                .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
+                    devices.get(i).cloned().unwrap_or_default()
+                });
+            if combo.changed() && !devices.is_empty() {
+                controller.on_device_changed(local_sel, now_secs);
+            }
+        });
+
+    CollapsingHeader::new("Presets")
+        .default_open(true)
+        .show(ui, |ui| {
+            let (presets, selected_preset) = {
+                let s = state.read().unwrap();
+                (s.presets.clone(), s.selected_preset.clone())
+            };
+
+            let current_text = selected_preset.as_deref().unwrap_or("(none)");
+            egui::ComboBox::from_id_salt("preset_select")
+                .selected_text(current_text)
+                .show_ui(ui, |ui| {
+                    for name in &presets {
+                        let sel = selected_preset.as_deref() == Some(name.as_str());
+                        if ui.selectable_label(sel, name).clicked() {
+                            controller.on_preset_changed(name, now_secs);
+                        }
+                    }
+                });
+        });
+
+    if let Ok(active) = controller.settings().active_snapshot() {
+        CollapsingHeader::new("VAD")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label(format!("Threshold: {:.2}", active.vad.threshold));
+                ui.label(format!("Pre-buffer: {} ms", active.vad.pre_buffer_ms));
+                ui.label(format!("Min speech: {} ms", active.vad.min_speech_ms));
+                ui.label(format!("Min silence: {} ms", active.vad.min_silence_ms));
+            });
+
+        CollapsingHeader::new("STT")
+            .default_open(true)
+            .show(ui, |ui| {
+                let engine = match active.stt.engine {
+                    SttEngineKind::Vosk => "vosk",
+                };
+                ui.label(format!("Engine: {engine}"));
+                ui.label(format!("Language: {}", active.stt.language));
+                if active.stt.model_path.is_empty() {
+                    ui.label(RichText::new("Vosk folder: (not set)").color(Color32::YELLOW));
+                } else {
+                    ui.label(format!("Vosk folder: {}", active.stt.model_path));
+                }
+            });
+
+        CollapsingHeader::new("Keyboard")
+            .default_open(true)
+            .show(ui, |ui| {
+                let mode = match active.keyboard.mode {
+                    KeyInputMode::VK => "VK",
+                    KeyInputMode::ScanCode => "ScanCode",
+                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                };
+                ui.label(format!("Mode: {mode}"));
+                ui.label(format!("Delay: {} ms", active.keyboard.default_delay_ms));
+            });
+    }
+}
+
+fn advanced_settings_window(
+    ctx: &egui::Context,
+    controller: &UiController,
+    state: &SharedViewState,
+    models: &crate::model_picker::ModelSuggestions,
+) {
+    if !state.read().unwrap().advanced_settings_open {
+        return;
+    }
+
+    let modal_response = Modal::new(egui::Id::new("mech_comm_advanced_settings")).show(
+        ctx,
+        |ui| {
+            ui.set_min_width(420.0);
+            ui.heading("Advanced settings");
+            ui.horizontal(|ui| {
+                if ui.button("Close").clicked() {
+                    controller.close_advanced_settings();
+                }
+            });
+            ui.label("Risky parameters require Apply and stop the pipeline if it is running.");
+            ui.separator();
+
+            let mut draft = state.read().unwrap().settings_draft.clone();
+
+            ui.heading("STT (Vosk)");
+            vosk_folder_row(
+                ui,
+                &mut draft.stt.model_path,
+                &models.vosk_folders,
+                "adv_stt",
+            );
+            ui.horizontal(|ui| {
+                ui.label("Language:");
+                ui.add(egui::TextEdit::singleline(&mut draft.stt.language).desired_width(120.0));
+            });
+
+            ui.heading("VAD (Silero)");
+            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "adv_vad");
+            draft.vad.model_path = if vad_path.trim().is_empty() {
+                None
+            } else {
+                Some(vad_path)
+            };
+            ui.add(
+                egui::Slider::new(&mut draft.vad.threshold, 0.0_f32..=1.0_f32).text("threshold"),
+            );
+            ui.add(egui::Slider::new(&mut draft.vad.pre_buffer_ms, 0..=2000).text("pre-buffer ms"));
+            ui.add(egui::Slider::new(&mut draft.vad.min_speech_ms, 0..=2000).text("min speech ms"));
+            ui.add(
+                egui::Slider::new(&mut draft.vad.min_silence_ms, 0..=3000).text("min silence ms"),
+            );
+
+            ui.heading("Audio (risky)");
+            ui.add(
+                egui::Slider::new(&mut draft.audio.sample_rate, 8000..=48000).text("sample_rate"),
+            );
+            ui.add(egui::Slider::new(&mut draft.audio.channels, 1..=2).text("channels"));
+            ui.add(egui::Slider::new(&mut draft.audio.frame_ms, 10..=100).text("frame_ms"));
+
+            ui.heading("Keyboard");
+            egui::ComboBox::from_id_salt("kbd_mode_adv")
+                .selected_text(match draft.keyboard.mode {
+                    KeyInputMode::VK => "VK",
+                    KeyInputMode::ScanCode => "ScanCode",
+                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                })
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(draft.keyboard.mode == KeyInputMode::VK, "VK")
+                        .clicked()
+                    {
+                        draft.keyboard.mode = KeyInputMode::VK;
+                    }
+                    if ui
+                        .selectable_label(draft.keyboard.mode == KeyInputMode::ScanCode, "ScanCode")
+                        .clicked()
+                    {
+                        draft.keyboard.mode = KeyInputMode::ScanCode;
+                    }
+                    if ui
+                        .selectable_label(
+                            draft.keyboard.mode == KeyInputMode::ScanCodeWithExtended,
+                            "ScanCode+Extended",
+                        )
+                        .clicked()
+                    {
+                        draft.keyboard.mode = KeyInputMode::ScanCodeWithExtended;
+                    }
+                });
+            ui.add(
+                egui::Slider::new(&mut draft.keyboard.default_delay_ms, 0..=500).text("delay ms"),
+            );
+
+            state.write().unwrap().settings_draft = draft.clone();
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("Apply").clicked() {
+                    controller.on_apply_risky_clicked();
+                }
+                if ui.button("Cancel").clicked() {
+                    controller.on_discard_risky_clicked();
+                    controller.close_advanced_settings();
+                }
+            });
+
+            if let Ok(true) = controller.settings().draft_risky_differs_from_active() {
+                ui.label(RichText::new("Unsaved risky changes").color(Color32::YELLOW));
+            }
+        },
+    );
+    if modal_response.should_close() {
+        controller.close_advanced_settings();
+    }
+}
+
+fn first_run_wizard_window(
+    ctx: &egui::Context,
+    controller: &UiController,
+    state: &SharedViewState,
+    now_secs: f64,
+    models: &crate::model_picker::ModelSuggestions,
+) {
+    if !state.read().unwrap().first_run_wizard_open {
+        return;
+    }
+
+    let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
+        ui.set_min_width(440.0);
+        ui.heading("Welcome to Mech-Comm");
+        ui.horizontal(|ui| {
+            if ui.button("Close").clicked() {
+                controller.dismiss_first_run(now_secs);
+            }
+        });
+        ui.label("Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX (paths can be typed).");
+        ui.separator();
+
         let (devices, selected_device) = {
             let s = state.read().unwrap();
             (s.devices.clone(), s.selected_device)
         };
 
-        ui.label("Device:");
+        ui.label("Microphone:");
         let mut local_sel = selected_device.unwrap_or(0);
-        let combo = egui::ComboBox::from_id_salt("device_select")
+        let combo = egui::ComboBox::from_id_salt("first_run_mic")
             .selected_text(
                 devices
                     .get(local_sel)
@@ -149,57 +443,63 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
                 devices.get(i).cloned().unwrap_or_default()
             });
         if combo.changed() && !devices.is_empty() {
-            controller.on_device_changed(local_sel);
+            controller.on_device_changed(local_sel, now_secs);
         }
-    });
 
-    CollapsingHeader::new("Presets").default_open(true).show(ui, |ui| {
-        let (presets, selected_preset) = {
-            let s = state.read().unwrap();
-            (s.presets.clone(), s.selected_preset.clone())
+        let mut draft = state.read().unwrap().settings_draft.clone();
+        vosk_folder_row(
+            ui,
+            &mut draft.stt.model_path,
+            &models.vosk_folders,
+            "first_stt",
+        );
+        let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
+        draft.vad.model_path = if vad_path.trim().is_empty() {
+            None
+        } else {
+            Some(vad_path)
         };
 
-        let current_text = selected_preset.as_deref().unwrap_or("(none)");
-        egui::ComboBox::from_id_salt("preset_select")
-            .selected_text(current_text)
-            .show_ui(ui, |ui| {
-                for name in &presets {
-                    let sel = selected_preset.as_deref() == Some(name.as_str());
-                    if ui.selectable_label(sel, name).clicked() {
-                        controller.on_preset_changed(name);
-                    }
-                }
-            });
-    });
+        state.write().unwrap().settings_draft = draft.clone();
+        controller.refresh_stt_model_status();
+        let status = state.read().unwrap().stt_model_status;
+        ui.label(format!("Model status: {status:?}"));
 
-    CollapsingHeader::new("VAD").default_open(true).show(ui, |ui| {
-        ui.label("Threshold: 0.50");
-        ui.label("Pre-buffer: 300 ms");
-        ui.label("Min speech: 100 ms");
-        ui.label("Min silence: 500 ms");
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button("Finish").clicked() {
+                let d = state.read().unwrap().settings_draft.clone();
+                let _ = controller.settings().set_draft(d);
+                controller.on_apply_risky_clicked();
+                controller.finish_first_run(now_secs);
+            }
+            if ui.button("Skip for now").clicked() {
+                controller.dismiss_first_run(now_secs);
+            }
+        });
     });
-
-    CollapsingHeader::new("STT").default_open(true).show(ui, |ui| {
-        ui.label("Engine: Vosk");
-        ui.label("Language: ru");
-    });
-
-    CollapsingHeader::new("Keyboard").default_open(true).show(ui, |ui| {
-        ui.label("Mode: ScanCode+Extended");
-        ui.label("Delay: 50 ms");
-    });
+    // Block main window; do not dismiss on backdrop click (avoid accidental skip).
+    if modal_response.is_top_modal
+        && !modal_response.any_popup_open
+        && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+    {
+        controller.dismiss_first_run(now_secs);
+    }
 }
 
 fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
     ui.separator();
-    CollapsingHeader::new("Metrics").default_open(true).show(ui, |ui| {
-        let s = state.read().unwrap();
-        let avg = s.metrics.avg_latency_ms();
-        ui.label(format!("Avg latency: {avg:.1} ms"));
-        ui.label(format!("Commands: {}", s.metrics.command_count));
-        ui.label(format!("Errors: {}", s.metrics.error_count));
-        ui.label(format!("Dropped chunks: {}", s.metrics.dropped_chunks));
-    });
+    CollapsingHeader::new("Metrics")
+        .default_open(true)
+        .show(ui, |ui| {
+            let s = state.read().unwrap();
+            let avg = s.metrics.avg_latency_ms();
+            ui.label(format!("Avg latency: {avg:.1} ms"));
+            ui.label(format!("Commands: {}", s.metrics.command_count));
+            ui.label(format!("Errors: {}", s.metrics.error_count));
+            ui.label(format!("Dropped chunks: {}", s.metrics.dropped_chunks));
+        });
 }
 
 fn central_panel_events(ui: &mut Ui, state: &SharedViewState) {

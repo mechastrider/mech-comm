@@ -5,12 +5,14 @@ use std::sync::{Arc, Mutex, RwLock};
 use mech_comm_application::dto::PipelineEvent;
 use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository};
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, StartListeningUseCase, StopListeningUseCase,
+    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{CommandNode, CommandSchema};
 use mech_comm_infrastructure::command::{merge_nodes_with_system, merge_schemas_with_system};
 
-use crate::app_view_state::{AppViewState, PipelineStatus, SharedViewState, StageStatus};
+use crate::app_view_state::{
+    AppViewState, ApplyJobState, PipelineStatus, SharedViewState, StageStatus,
+};
 
 const CHANNEL_BOUND: usize = 500;
 
@@ -51,9 +53,12 @@ pub struct UiController {
     view_state: Arc<SharedViewState>,
     /// Voice-to-keyboard gate (system commands `disable_mechcomm` / `enable_mechcomm`).
     voice_input_enabled: Arc<AtomicBool>,
+    settings: Arc<SettingsUseCase>,
+    apply_job: Arc<Mutex<ApplyJobState>>,
 }
 
 impl UiController {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         start_uc: Arc<StartListeningUseCase>,
         stop_uc: Arc<StopListeningUseCase>,
@@ -63,6 +68,8 @@ impl UiController {
         preset_buffers: PresetBuffers,
         view_state: Arc<SharedViewState>,
         voice_input_enabled: Arc<AtomicBool>,
+        settings: Arc<SettingsUseCase>,
+        apply_job: Arc<Mutex<ApplyJobState>>,
     ) -> Self {
         Self {
             start_uc,
@@ -73,7 +80,17 @@ impl UiController {
             preset_buffers,
             view_state,
             voice_input_enabled,
+            settings,
+            apply_job,
         }
+    }
+
+    pub fn settings(&self) -> &Arc<SettingsUseCase> {
+        &self.settings
+    }
+
+    pub fn apply_job(&self) -> &Arc<Mutex<ApplyJobState>> {
+        &self.apply_job
     }
 
     pub fn view_state(&self) -> &Arc<SharedViewState> {
@@ -82,6 +99,109 @@ impl UiController {
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
         &self.voice_input_enabled
+    }
+
+    pub fn tick_settings_persist(&self, now_secs: f64) {
+        if let Err(e) = self.settings.tick_persist(now_secs) {
+            tracing::error!(error = %e, "settings persist tick failed");
+        }
+        if let Ok(snap) = self.settings.save_state_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.config_save_state = snap;
+        }
+    }
+
+    pub fn poll_apply_job(&self) {
+        let opt_err = {
+            let mut g = match self.apply_job.lock() {
+                Ok(x) => x,
+                Err(_) => return,
+            };
+            match std::mem::replace(&mut *g, ApplyJobState::Idle) {
+                ApplyJobState::Done(e) => Some(e),
+                other => {
+                    *g = other;
+                    None
+                }
+            }
+        };
+        let Some(opt_err) = opt_err else {
+            return;
+        };
+        let mut s = self.view_state.write().unwrap();
+        match opt_err {
+            None => {
+                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
+                if let Ok(d) = self.settings.draft_snapshot() {
+                    s.settings_draft = d;
+                }
+            }
+            Some(msg) => {
+                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Failed(msg);
+            }
+        }
+        let _ = self.settings.reset_apply_state_idle();
+    }
+
+    pub fn open_advanced_settings(&self) {
+        let _ = self.settings.sync_draft_from_active();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+            s.advanced_settings_open = true;
+        }
+    }
+
+    pub fn close_advanced_settings(&self) {
+        let mut s = self.view_state.write().unwrap();
+        s.advanced_settings_open = false;
+    }
+
+    pub fn begin_first_run_if_needed(&self) {
+        let need = self
+            .settings
+            .active_snapshot()
+            .map(|c| !c.ui.first_run_completed)
+            .unwrap_or(true);
+        if !need {
+            return;
+        }
+        let _ = self.settings.sync_draft_from_active();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+            s.first_run_wizard_open = true;
+        }
+    }
+
+    pub fn finish_first_run(&self, now_secs: f64) {
+        let ui = mech_comm_application::dto::UiPreferences {
+            first_run_completed: true,
+        };
+        let _ = self.settings.set_ui_preferences(ui, now_secs);
+        let mut s = self.view_state.write().unwrap();
+        s.first_run_wizard_open = false;
+        s.settings_draft.ui.first_run_completed = true;
+    }
+
+    pub fn dismiss_first_run(&self, now_secs: f64) {
+        self.finish_first_run(now_secs);
+    }
+
+    pub fn refresh_stt_model_status(&self) {
+        let path = {
+            let s = self.view_state.read().unwrap();
+            s.settings_draft.stt.model_path.clone()
+        };
+        let status = if path.trim().is_empty() {
+            mech_comm_application::dto::SttModelStatus::NotInstalled
+        } else if std::path::Path::new(&path).exists() {
+            mech_comm_application::dto::SttModelStatus::Ready
+        } else {
+            mech_comm_application::dto::SttModelStatus::Broken
+        };
+        let mut s = self.view_state.write().unwrap();
+        s.stt_model_status = status;
     }
 
     pub fn execute_text(&self, text: &str) {
@@ -113,17 +233,27 @@ impl UiController {
         s.stages.reset_all();
     }
 
-    pub fn on_device_changed(&self, idx: usize) {
+    pub fn on_device_changed(&self, idx: usize, now_secs: f64) {
         if let Ok(mut audio) = self.audio.lock() {
             if let Err(e) = audio.set_device(Some(idx as u32)) {
                 tracing::error!(error = %e, "failed to change audio device");
+            }
+        }
+        let device_id = {
+            let s = self.view_state.read().unwrap();
+            s.device_ids.get(idx).cloned()
+        };
+        if let Ok(mut cfg) = self.settings.active_snapshot() {
+            cfg.audio.device_id = device_id;
+            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                tracing::error!(error = %e, "failed to persist device selection");
             }
         }
         let mut s = self.view_state.write().unwrap();
         s.selected_device = Some(idx);
     }
 
-    pub fn on_preset_changed(&self, name: &str) {
+    pub fn on_preset_changed(&self, name: &str, now_secs: f64) {
         match self.preset_repo.load_preset(name) {
             Ok(new_schemas) => {
                 let merged = merge_schemas_with_system(new_schemas);
@@ -151,14 +281,117 @@ impl UiController {
                 }
             }
         }
+        if let Ok(mut cfg) = self.settings.active_snapshot() {
+            cfg.active_preset_id = Some(name.to_string());
+            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                tracing::error!(error = %e, "failed to persist preset selection");
+            }
+        }
+    }
+
+    pub fn on_apply_risky_clicked(&self) {
+        {
+            let s = self.view_state.read().unwrap();
+            if s.status == PipelineStatus::Running {
+                drop(s);
+                self.on_stop_clicked();
+            }
+        }
+
+        let draft = {
+            let s = self.view_state.read().unwrap();
+            s.settings_draft.clone()
+        };
+        if let Err(e) = self.settings.set_draft(draft) {
+            tracing::error!(error = %e, "failed to set draft before apply");
+            return;
+        }
+
+        {
+            let mut j = self.apply_job.lock().unwrap();
+            if matches!(*j, ApplyJobState::Working) {
+                return;
+            }
+            *j = ApplyJobState::Working;
+        }
+
+        let settings = self.settings.clone();
+        let apply_job = self.apply_job.clone();
+        std::thread::spawn(move || {
+            let now = std::time::SystemTime::UNIX_EPOCH
+                .elapsed()
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            let opt_err = settings
+                .apply_risky_draft_sync(now)
+                .err()
+                .map(|e| e.to_string());
+            if let Ok(mut j) = apply_job.lock() {
+                *j = ApplyJobState::Done(opt_err);
+            }
+        });
+    }
+
+    pub fn on_discard_risky_clicked(&self) {
+        let _ = self.settings.discard_draft_risky();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+        }
     }
 
     pub fn refresh_devices(&self) {
         if let Ok(audio) = self.audio.lock() {
             if let Ok(devs) = audio.list_devices() {
                 let mut s = self.view_state.write().unwrap();
-                s.devices = devs.into_iter().map(|d| d.name).collect();
+                s.devices = devs.iter().map(|d| d.name.clone()).collect();
+                s.device_ids = devs.iter().map(|d| d.id.clone()).collect();
             }
+        }
+    }
+
+    /// After [`Self::refresh_devices`] and [`Self::refresh_presets`], mirrors persisted
+    /// [`mech_comm_application::dto::AppConfig`] into the UI: draft snapshot, microphone
+    /// selection + backend `set_device`, active preset buffers, STT path status.
+    pub fn sync_view_from_persisted_settings(&self, now_secs: f64) {
+        let _ = self.settings.sync_draft_from_active();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+        }
+
+        if let Ok(cfg) = self.settings.active_snapshot() {
+            if let Some(ref saved_id) = cfg.audio.device_id {
+                let idx = {
+                    let s = self.view_state.read().unwrap();
+                    s.device_ids.iter().position(|id| id == saved_id)
+                };
+                if let Some(idx) = idx {
+                    if let Ok(mut audio) = self.audio.lock() {
+                        if let Err(e) = audio.set_device(Some(idx as u32)) {
+                            tracing::warn!(error = %e, "failed to restore saved audio device");
+                        } else {
+                            let mut s = self.view_state.write().unwrap();
+                            s.selected_device = Some(idx);
+                        }
+                    }
+                } else {
+                    tracing::warn!(
+                        device_id = %saved_id,
+                        "saved audio device_id not found in current device list"
+                    );
+                }
+            }
+
+            if let Some(name) = cfg.active_preset_id.as_deref() {
+                self.on_preset_changed(name, now_secs);
+            }
+        }
+
+        self.refresh_stt_model_status();
+        if let Ok(snap) = self.settings.save_state_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.config_save_state = snap;
         }
     }
 
