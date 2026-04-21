@@ -181,14 +181,13 @@ fn run_with_real(
         Arc::new(mech_comm_infrastructure::command::JsonPresetRepository::with_default_dir());
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
-    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(
-        mech_comm_infrastructure::command::PhoneticCommandAnalyzer::new(
+    let analyzer: Arc<dyn CommandAnalyzer> =
+        mech_comm_infrastructure::command::create_command_analyzer(
             Arc::clone(&schemas),
             Arc::clone(&command_nodes),
-            Box::new(mech_comm_infrastructure::command::RussianPhoneticEncoder),
+            &initial.command_analyzer,
             0.5,
-        ),
-    );
+        );
 
     let start_uc = Arc::new(StartListeningUseCase::new(
         audio.clone(),

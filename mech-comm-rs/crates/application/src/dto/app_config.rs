@@ -16,6 +16,8 @@ pub struct AppConfig {
     pub active_preset_id: Option<String>,
     #[serde(default)]
     pub ui: UiPreferences,
+    #[serde(default)]
+    pub command_analyzer: CommandAnalyzerConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -82,6 +84,53 @@ pub enum KeyInputMode {
     ScanCodeWithExtended,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CommandAnalyzerVersion {
+    #[default]
+    V1,
+    V2,
+}
+
+const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
+const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
+const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
+
+fn default_phoneme_thresholds() -> Vec<f32> {
+    DEFAULT_PHONEME_THRESHOLDS.to_vec()
+}
+
+fn default_levenshtein_thresholds() -> Vec<f32> {
+    DEFAULT_LEVENSHTEIN_THRESHOLDS.to_vec()
+}
+
+fn default_max_ngram_length() -> usize {
+    DEFAULT_MAX_NGRAM_LENGTH
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CommandAnalyzerConfig {
+    #[serde(default)]
+    pub version: CommandAnalyzerVersion,
+    #[serde(default = "default_phoneme_thresholds")]
+    pub phoneme_thresholds: Vec<f32>,
+    #[serde(default = "default_levenshtein_thresholds")]
+    pub levenshtein_thresholds: Vec<f32>,
+    #[serde(default = "default_max_ngram_length")]
+    pub max_ngram_length: usize,
+}
+
+impl Default for CommandAnalyzerConfig {
+    fn default() -> Self {
+        Self {
+            version: CommandAnalyzerVersion::default(),
+            phoneme_thresholds: default_phoneme_thresholds(),
+            levenshtein_thresholds: default_levenshtein_thresholds(),
+            max_ngram_length: default_max_ngram_length(),
+        }
+    }
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -95,6 +144,7 @@ impl Default for AppConfig {
             keyboard: KeyboardConfig::default(),
             active_preset_id: None,
             ui: UiPreferences::default(),
+            command_analyzer: CommandAnalyzerConfig::default(),
         }
     }
 }
@@ -164,6 +214,12 @@ mod tests {
             },
             active_preset_id: Some("preset_1".into()),
             ui: UiPreferences::default(),
+            command_analyzer: CommandAnalyzerConfig {
+                version: CommandAnalyzerVersion::V2,
+                phoneme_thresholds: vec![0.90, 0.85, 0.80],
+                levenshtein_thresholds: vec![0.85, 0.75, 0.70],
+                max_ngram_length: 4,
+            },
         };
 
         let json = serde_json::to_string(&config).unwrap();
@@ -177,5 +233,7 @@ mod tests {
         assert_eq!(config.audio.sample_rate, 16000);
         assert_eq!(config.keyboard.mode, KeyInputMode::ScanCodeWithExtended);
         assert!(config.active_preset_id.is_none());
+        assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
+        assert_eq!(config.command_analyzer.max_ngram_length, 4);
     }
 }
