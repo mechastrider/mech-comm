@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::App;
-use egui::{Color32, RichText, ScrollArea, Ui};
+use egui::{CollapsingHeader, Color32, RichText, ScrollArea, Ui};
 use mech_comm_application::dto::PipelineEvent;
 
 use crate::app_view_state::{PipelineStatus, SharedViewState, StageStatus};
@@ -117,7 +117,7 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
     ui.heading("Settings");
     ui.separator();
 
-    ui.collapsing("Audio", |ui| {
+    CollapsingHeader::new("Audio").default_open(true).show(ui, |ui| {
         let (devices, selected_device) = {
             let s = state.read().unwrap();
             (s.devices.clone(), s.selected_device)
@@ -140,7 +140,7 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
         }
     });
 
-    ui.collapsing("Presets", |ui| {
+    CollapsingHeader::new("Presets").default_open(true).show(ui, |ui| {
         let (presets, selected_preset) = {
             let s = state.read().unwrap();
             (s.presets.clone(), s.selected_preset.clone())
@@ -159,19 +159,19 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
             });
     });
 
-    ui.collapsing("VAD", |ui| {
+    CollapsingHeader::new("VAD").default_open(true).show(ui, |ui| {
         ui.label("Threshold: 0.50");
         ui.label("Pre-buffer: 300 ms");
         ui.label("Min speech: 100 ms");
         ui.label("Min silence: 500 ms");
     });
 
-    ui.collapsing("STT", |ui| {
+    CollapsingHeader::new("STT").default_open(true).show(ui, |ui| {
         ui.label("Engine: Vosk");
         ui.label("Language: ru");
     });
 
-    ui.collapsing("Keyboard", |ui| {
+    CollapsingHeader::new("Keyboard").default_open(true).show(ui, |ui| {
         ui.label("Mode: ScanCode+Extended");
         ui.label("Delay: 50 ms");
     });
@@ -179,7 +179,7 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, state: &SharedVie
 
 fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
     ui.separator();
-    ui.collapsing("Metrics", |ui| {
+    CollapsingHeader::new("Metrics").default_open(true).show(ui, |ui| {
         let s = state.read().unwrap();
         let avg = s.metrics.avg_latency_ms();
         ui.label(format!("Avg latency: {avg:.1} ms"));
