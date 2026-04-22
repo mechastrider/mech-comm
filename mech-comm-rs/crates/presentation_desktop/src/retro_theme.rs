@@ -1,8 +1,8 @@
 //! Retro cockpit palette from `docs/ui-mockups/variant1-retro-cockpit.html`.
 
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Sense, Stroke, StrokeKind,
-    TextStyle, Ui, Visuals,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Sense, Stroke,
+    StrokeKind, TextStyle, Ui, Visuals,
 };
 
 pub const PANEL_BG: Color32 = Color32::from_rgb(0x1a, 0x1a, 0x1e);
@@ -20,6 +20,7 @@ pub const RED_BRIGHT: Color32 = Color32::from_rgb(0xff, 0x44, 0x44);
 pub const YELLOW_BRIGHT: Color32 = Color32::from_rgb(0xff, 0xcc, 0x00);
 pub const CONSOLE_BG: Color32 = Color32::from_rgb(0x0d, 0x0d, 0x10);
 pub const PHYSICAL_BTN_FILL: Color32 = Color32::from_rgb(0x28, 0x28, 0x2c);
+pub const BEZEL_GRAY: Color32 = Color32::from_rgb(0x58, 0x58, 0x5c);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum IndicatorLight {
@@ -126,7 +127,7 @@ pub fn physical_button(ui: &mut Ui, label: &str, accent: Option<Color32>) -> egu
         Some(c) if c == RED_ALERT || c == RED_BRIGHT => RED_BRIGHT,
         _ => TEXT_PRIMARY,
     };
-    ui.add(
+    let response = ui.add(
         egui::Button::new(
             RichText::new(label)
                 .color(text_color)
@@ -136,7 +137,24 @@ pub fn physical_button(ui: &mut Ui, label: &str, accent: Option<Color32>) -> egu
         .fill(PHYSICAL_BTN_FILL)
         .stroke(Stroke::new(2.0, border))
         .corner_radius(CornerRadius::from(2)),
-    )
+    );
+
+    let glow = accent.unwrap_or(AMBER_DIM);
+    let painter = ui.painter_at(response.rect.expand(4.0));
+    painter.rect_stroke(
+        response.rect.expand(1.0),
+        CornerRadius::from(3),
+        Stroke::new(1.0, glow.linear_multiply(0.7)),
+        StrokeKind::Outside,
+    );
+    painter.rect_stroke(
+        response.rect.expand(3.0),
+        CornerRadius::from(4),
+        Stroke::new(1.0, glow.linear_multiply(0.2)),
+        StrokeKind::Outside,
+    );
+
+    response
 }
 
 pub fn cockpit_indicator(
@@ -158,11 +176,18 @@ pub fn cockpit_indicator(
             let center = rect.center();
             let painter = ui.painter_at(rect);
             let core = light.color();
-            painter.circle_filled(center, 4.5, core);
+            painter.circle_filled(center, 6.0, core.linear_multiply(0.18));
+            painter.circle_filled(center, 5.0, core.linear_multiply(0.35));
+            painter.circle_filled(center, 4.0, core);
             painter.circle_stroke(
                 center,
-                4.5,
+                4.2,
                 Stroke::new(1.0, Color32::from_rgb(0x55, 0x55, 0x55)),
+            );
+            painter.circle_filled(
+                center + egui::vec2(-1.2, -1.2),
+                1.2,
+                Color32::from_rgb(0xee, 0xee, 0xee).linear_multiply(0.7),
             );
             ui.label(
                 RichText::new(label)
@@ -180,6 +205,58 @@ pub fn top_bar_accent_strip(ui: &mut Ui) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 2.0), Sense::hover());
     ui.painter_at(rect).rect_filled(rect, 0.0, AMBER_DIM);
+}
+
+pub fn panel_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(Stroke::new(2.0, BEZEL_GRAY))
+        .inner_margin(Margin::ZERO)
+}
+
+pub fn raised_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(SURFACE_RAISED)
+        .stroke(Stroke::new(1.0, AMBER_DIM))
+        .inner_margin(Margin::symmetric(8, 6))
+}
+
+pub fn brand_lockup(ui: &mut Ui, title: &str, subtitle: &str) -> egui::Response {
+    let desired_size = egui::vec2(220.0, 28.0);
+    let (rect, response) = ui.allocate_exact_size(desired_size, Sense::hover());
+    let painter = ui.painter_at(rect);
+
+    let title_pos = egui::pos2(rect.left(), rect.top() - 1.0);
+    painter.text(
+        title_pos + egui::vec2(1.0, 1.0),
+        Align2::LEFT_TOP,
+        title,
+        FontId::new(16.0, FontFamily::Monospace),
+        AMBER_DIM.linear_multiply(0.9),
+    );
+    painter.text(
+        title_pos,
+        Align2::LEFT_TOP,
+        title,
+        FontId::new(16.0, FontFamily::Monospace),
+        AMBER,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(rect.left(), rect.bottom() - 8.0),
+            egui::pos2(rect.right() - 6.0, rect.bottom() - 8.0),
+        ],
+        Stroke::new(1.0, AMBER_DIM),
+    );
+    painter.text(
+        egui::pos2(rect.left(), rect.bottom()),
+        Align2::LEFT_BOTTOM,
+        subtitle,
+        FontId::new(9.0, FontFamily::Monospace),
+        TEXT_DIM,
+    );
+
+    response
 }
 
 pub fn metric_gauge(

@@ -55,8 +55,7 @@ impl App for MechCommApp {
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            Frame::new()
-                .fill(retro_theme::SURFACE)
+            retro_theme::panel_frame()
                 .inner_margin(Margin::symmetric(16, 8))
                 .show(ui, |ui| {
                     top_panel_controls(ui, &self.controller, &self.state);
@@ -66,8 +65,7 @@ impl App for MechCommApp {
 
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            Frame::new()
-                .fill(retro_theme::SURFACE)
+            retro_theme::panel_frame()
                 .inner_margin(Margin::symmetric(16, 4))
                 .show(ui, |ui| {
                     bottom_status_bar(
@@ -83,12 +81,7 @@ impl App for MechCommApp {
             .min_width(220.0)
             .default_width(280.0)
             .resizable(true)
-            .frame(
-                Frame::new()
-                    .fill(retro_theme::SURFACE)
-                    .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
-                    .inner_margin(Margin::same(8)),
-            )
+            .frame(retro_theme::panel_frame().inner_margin(Margin::same(8)))
             .show(ctx, |ui| {
                 side_panel_settings(ui, &self.controller, &self.state, now);
                 side_panel_metrics(ui, &self.state);
@@ -141,7 +134,7 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        ui.label(retro_theme::title_text("MECH-COMM"));
+        retro_theme::brand_lockup(ui, "MECH-COMM", "COMBAT VOICE LINK");
 
         if ui
             .add_enabled_ui(is_idle, |ui| {
@@ -178,7 +171,11 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         };
         retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
 
-        let mech_label = if voice_on { "MC ON" } else { "MC OFF" };
+        let mech_label = if voice_on {
+            "COMMS OPEN"
+        } else {
+            "COMMS SILENT"
+        };
         let mech_light = if voice_on {
             IndicatorLight::Green
         } else {
@@ -188,7 +185,7 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
             ui,
             mech_label,
             mech_light,
-            "Voice commands routed to the game input layer.",
+            "Combat voice channel state.",
         );
 
         let remaining_width = ui.available_width().max(0.0);
@@ -196,15 +193,17 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
             egui::vec2(remaining_width, 24.0),
             Layout::right_to_left(Align::Center),
             |ui| {
-                stage_indicator(
-                    ui,
-                    "INP",
-                    &stages.input,
-                    "Command to keyboard / game input.",
-                );
-                stage_indicator(ui, "STT", &stages.stt, "Speech-to-text recognition.");
-                stage_indicator(ui, "VAD", &stages.vad, "Voice activity detection.");
-                stage_indicator(ui, "MIC", &stages.mic, "Microphone / audio capture.");
+                ui.horizontal(|ui| {
+                    stage_indicator(ui, "MIC", &stages.mic, "Microphone / audio capture.");
+                    stage_indicator(ui, "VAD", &stages.vad, "Voice activity detection.");
+                    stage_indicator(ui, "STT", &stages.stt, "Speech-to-text recognition.");
+                    stage_indicator(
+                        ui,
+                        "INP",
+                        &stages.input,
+                        "Command to keyboard / game input.",
+                    );
+                });
             },
         );
     });
@@ -247,6 +246,7 @@ fn side_panel_settings(
     now_secs: f64,
 ) {
     ui.label(retro_theme::panel_heading("SETTINGS"));
+    retro_theme::top_bar_accent_strip(ui);
     ui.add_space(4.0);
 
     {
@@ -279,9 +279,8 @@ fn side_panel_settings(
 
     ui.add_space(8.0);
 
-    CollapsingHeader::new("Audio")
-        .default_open(true)
-        .show(ui, |ui| {
+    section_box(ui, |ui| {
+        CollapsingHeader::new("Audio").default_open(true).show(ui, |ui| {
             let (devices, selected_device) = {
                 let s = state.read().unwrap();
                 (s.devices.clone(), s.selected_device)
@@ -303,41 +302,43 @@ fn side_panel_settings(
                 controller.on_device_changed(local_sel, now_secs);
             }
         });
+    });
 
-    CollapsingHeader::new("Presets")
-        .default_open(true)
-        .show(ui, |ui| {
-            let (presets, selected_preset) = {
-                let s = state.read().unwrap();
-                (s.presets.clone(), s.selected_preset.clone())
-            };
-
-            let current_text = selected_preset.as_deref().unwrap_or("(none)");
-            egui::ComboBox::from_id_salt("preset_select")
-                .selected_text(current_text)
-                .show_ui(ui, |ui| {
-                    for name in &presets {
-                        let sel = selected_preset.as_deref() == Some(name.as_str());
-                        if ui.selectable_label(sel, name).clicked() {
-                            controller.on_preset_changed(name, now_secs);
-                        }
-                    }
-                });
-        });
-
-    if let Ok(active) = controller.settings().active_snapshot() {
-        CollapsingHeader::new("VAD")
+    section_box(ui, |ui| {
+        CollapsingHeader::new("Presets")
             .default_open(true)
             .show(ui, |ui| {
+                let (presets, selected_preset) = {
+                    let s = state.read().unwrap();
+                    (s.presets.clone(), s.selected_preset.clone())
+                };
+
+                let current_text = selected_preset.as_deref().unwrap_or("(none)");
+                egui::ComboBox::from_id_salt("preset_select")
+                    .selected_text(current_text)
+                    .show_ui(ui, |ui| {
+                        for name in &presets {
+                            let sel = selected_preset.as_deref() == Some(name.as_str());
+                            if ui.selectable_label(sel, name).clicked() {
+                                controller.on_preset_changed(name, now_secs);
+                            }
+                        }
+                    });
+            });
+    });
+
+    if let Ok(active) = controller.settings().active_snapshot() {
+        section_box(ui, |ui| {
+            CollapsingHeader::new("VAD").default_open(true).show(ui, |ui| {
                 settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
                 settings_value_row(ui, "Pre-buffer", format!("{} ms", active.vad.pre_buffer_ms));
                 settings_value_row(ui, "Min speech", format!("{} ms", active.vad.min_speech_ms));
                 settings_value_row(ui, "Min silence", format!("{} ms", active.vad.min_silence_ms));
             });
+        });
 
-        CollapsingHeader::new("STT")
-            .default_open(true)
-            .show(ui, |ui| {
+        section_box(ui, |ui| {
+            CollapsingHeader::new("STT").default_open(true).show(ui, |ui| {
                 let engine = match active.stt.engine {
                     SttEngineKind::Vosk => "vosk",
                 };
@@ -354,18 +355,21 @@ fn side_panel_settings(
                     settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
                 }
             });
+        });
 
-        CollapsingHeader::new("Keyboard")
-            .default_open(true)
-            .show(ui, |ui| {
-                let mode = match active.keyboard.mode {
-                    KeyInputMode::VK => "VK",
-                    KeyInputMode::ScanCode => "ScanCode",
-                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
-                };
-                settings_value_row(ui, "Mode", mode);
-                settings_value_row(ui, "Delay", format!("{} ms", active.keyboard.default_delay_ms));
-            });
+        section_box(ui, |ui| {
+            CollapsingHeader::new("Keyboard")
+                .default_open(true)
+                .show(ui, |ui| {
+                    let mode = match active.keyboard.mode {
+                        KeyInputMode::VK => "VK",
+                        KeyInputMode::ScanCode => "ScanCode",
+                        KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                    };
+                    settings_value_row(ui, "Mode", mode);
+                    settings_value_row(ui, "Delay", format!("{} ms", active.keyboard.default_delay_ms));
+                });
+        });
     }
 }
 
@@ -381,10 +385,7 @@ fn advanced_settings_window(
 
     let modal_response = Modal::new(egui::Id::new("mech_comm_advanced_settings")).show(ctx, |ui| {
         ui.set_min_width(520.0);
-        Frame::new()
-            .fill(retro_theme::SURFACE)
-            .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
-            .inner_margin(Margin::ZERO)
+        retro_theme::panel_frame()
             .show(ui, |ui| {
                 Frame::new()
                     .fill(retro_theme::SURFACE)
@@ -410,94 +411,105 @@ fn advanced_settings_window(
                         let mut draft = state.read().unwrap().settings_draft.clone();
 
                         ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
-                            modal_section_heading(ui, "STT (VOSK)");
-                            vosk_folder_row(
-                                ui,
-                                &mut draft.stt.model_path,
-                                &models.vosk_folders,
-                                "adv_stt",
-                            );
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new("Language").color(retro_theme::TEXT_DIM));
+                            section_box(ui, |ui| {
+                                modal_section_heading(ui, "STT (VOSK)");
+                                vosk_folder_row(
+                                    ui,
+                                    &mut draft.stt.model_path,
+                                    &models.vosk_folders,
+                                    "adv_stt",
+                                );
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new("Language").color(retro_theme::TEXT_DIM));
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut draft.stt.language)
+                                            .desired_width(140.0),
+                                    );
+                                });
+                            });
+
+                            ui.add_space(8.0);
+                            section_box(ui, |ui| {
+                                modal_section_heading(ui, "VAD (SILERO)");
+                                let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+                                silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "adv_vad");
+                                draft.vad.model_path = if vad_path.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(vad_path)
+                                };
                                 ui.add(
-                                    egui::TextEdit::singleline(&mut draft.stt.language)
-                                        .desired_width(140.0),
+                                    egui::Slider::new(&mut draft.vad.threshold, 0.0_f32..=1.0_f32)
+                                        .text("threshold"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut draft.vad.pre_buffer_ms, 0..=2000)
+                                        .text("pre-buffer ms"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut draft.vad.min_speech_ms, 0..=2000)
+                                        .text("min speech ms"),
+                                );
+                                ui.add(
+                                    egui::Slider::new(&mut draft.vad.min_silence_ms, 0..=3000)
+                                        .text("min silence ms"),
                                 );
                             });
 
                             ui.add_space(8.0);
-                            modal_section_heading(ui, "VAD (SILERO)");
-                            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-                            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "adv_vad");
-                            draft.vad.model_path = if vad_path.trim().is_empty() {
-                                None
-                            } else {
-                                Some(vad_path)
-                            };
-                            ui.add(
-                                egui::Slider::new(&mut draft.vad.threshold, 0.0_f32..=1.0_f32)
-                                    .text("threshold"),
-                            );
-                            ui.add(
-                                egui::Slider::new(&mut draft.vad.pre_buffer_ms, 0..=2000)
-                                    .text("pre-buffer ms"),
-                            );
-                            ui.add(
-                                egui::Slider::new(&mut draft.vad.min_speech_ms, 0..=2000)
-                                    .text("min speech ms"),
-                            );
-                            ui.add(
-                                egui::Slider::new(&mut draft.vad.min_silence_ms, 0..=3000)
-                                    .text("min silence ms"),
-                            );
+                            section_box(ui, |ui| {
+                                modal_section_heading(ui, "AUDIO (RISKY)");
+                                ui.add(
+                                    egui::Slider::new(&mut draft.audio.sample_rate, 8000..=48000)
+                                        .text("sample_rate"),
+                                );
+                                ui.add(egui::Slider::new(&mut draft.audio.channels, 1..=2).text("channels"));
+                                ui.add(egui::Slider::new(&mut draft.audio.frame_ms, 10..=100).text("frame_ms"));
+                            });
 
                             ui.add_space(8.0);
-                            modal_section_heading(ui, "AUDIO (RISKY)");
-                            ui.add(
-                                egui::Slider::new(&mut draft.audio.sample_rate, 8000..=48000)
-                                    .text("sample_rate"),
-                            );
-                            ui.add(egui::Slider::new(&mut draft.audio.channels, 1..=2).text("channels"));
-                            ui.add(egui::Slider::new(&mut draft.audio.frame_ms, 10..=100).text("frame_ms"));
-
-                            ui.add_space(8.0);
-                            modal_section_heading(ui, "KEYBOARD");
-                            egui::ComboBox::from_id_salt("kbd_mode_adv")
-                                .selected_text(match draft.keyboard.mode {
-                                    KeyInputMode::VK => "VK",
-                                    KeyInputMode::ScanCode => "ScanCode",
-                                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
-                                })
-                                .show_ui(ui, |ui| {
-                                    if ui
-                                        .selectable_label(draft.keyboard.mode == KeyInputMode::VK, "VK")
-                                        .clicked()
-                                    {
-                                        draft.keyboard.mode = KeyInputMode::VK;
-                                    }
-                                    if ui
-                                        .selectable_label(
-                                            draft.keyboard.mode == KeyInputMode::ScanCode,
-                                            "ScanCode",
-                                        )
-                                        .clicked()
-                                    {
-                                        draft.keyboard.mode = KeyInputMode::ScanCode;
-                                    }
-                                    if ui
-                                        .selectable_label(
-                                            draft.keyboard.mode == KeyInputMode::ScanCodeWithExtended,
-                                            "ScanCode+Extended",
-                                        )
-                                        .clicked()
-                                    {
-                                        draft.keyboard.mode = KeyInputMode::ScanCodeWithExtended;
-                                    }
-                                });
-                            ui.add(
-                                egui::Slider::new(&mut draft.keyboard.default_delay_ms, 0..=500)
-                                    .text("delay ms"),
-                            );
+                            section_box(ui, |ui| {
+                                modal_section_heading(ui, "KEYBOARD");
+                                egui::ComboBox::from_id_salt("kbd_mode_adv")
+                                    .selected_text(match draft.keyboard.mode {
+                                        KeyInputMode::VK => "VK",
+                                        KeyInputMode::ScanCode => "ScanCode",
+                                        KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                                    })
+                                    .show_ui(ui, |ui| {
+                                        if ui
+                                            .selectable_label(
+                                                draft.keyboard.mode == KeyInputMode::VK,
+                                                "VK",
+                                            )
+                                            .clicked()
+                                        {
+                                            draft.keyboard.mode = KeyInputMode::VK;
+                                        }
+                                        if ui
+                                            .selectable_label(
+                                                draft.keyboard.mode == KeyInputMode::ScanCode,
+                                                "ScanCode",
+                                            )
+                                            .clicked()
+                                        {
+                                            draft.keyboard.mode = KeyInputMode::ScanCode;
+                                        }
+                                        if ui
+                                            .selectable_label(
+                                                draft.keyboard.mode == KeyInputMode::ScanCodeWithExtended,
+                                                "ScanCode+Extended",
+                                            )
+                                            .clicked()
+                                        {
+                                            draft.keyboard.mode = KeyInputMode::ScanCodeWithExtended;
+                                        }
+                                    });
+                                ui.add(
+                                    egui::Slider::new(&mut draft.keyboard.default_delay_ms, 0..=500)
+                                        .text("delay ms"),
+                                );
+                            });
                         });
 
                         state.write().unwrap().settings_draft = draft.clone();
@@ -553,10 +565,7 @@ fn first_run_wizard_window(
 
     let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
         ui.set_min_width(520.0);
-        Frame::new()
-            .fill(retro_theme::SURFACE)
-            .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
-            .inner_margin(Margin::ZERO)
+        retro_theme::panel_frame()
             .show(ui, |ui| {
                 Frame::new()
                     .fill(retro_theme::SURFACE)
@@ -586,43 +595,50 @@ fn first_run_wizard_window(
 
                         let mut draft = state.read().unwrap().settings_draft.clone();
 
-                        modal_section_heading(ui, "MICROPHONE");
-                        let mut local_sel = selected_device.unwrap_or(0);
-                        let combo = egui::ComboBox::from_id_salt("first_run_mic")
-                            .selected_text(
-                                devices
-                                    .get(local_sel)
-                                    .cloned()
-                                    .unwrap_or_else(|| "No device".into()),
-                            )
-                            .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
-                                devices.get(i).cloned().unwrap_or_default()
-                            });
-                        if combo.changed() && !devices.is_empty() {
-                            controller.on_device_changed(local_sel, now_secs);
-                        }
+                        section_box(ui, |ui| {
+                            modal_section_heading(ui, "MICROPHONE");
+                            let mut local_sel = selected_device.unwrap_or(0);
+                            let combo = egui::ComboBox::from_id_salt("first_run_mic")
+                                .selected_text(
+                                    devices
+                                        .get(local_sel)
+                                        .cloned()
+                                        .unwrap_or_else(|| "No device".into()),
+                                )
+                                .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
+                                    devices.get(i).cloned().unwrap_or_default()
+                                });
+                            if combo.changed() && !devices.is_empty() {
+                                controller.on_device_changed(local_sel, now_secs);
+                            }
+                        });
 
                         ui.add_space(8.0);
-                        modal_section_heading(ui, "MODEL PATHS");
-                        vosk_folder_row(
-                            ui,
-                            &mut draft.stt.model_path,
-                            &models.vosk_folders,
-                            "first_stt",
-                        );
-                        let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-                        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
-                        draft.vad.model_path = if vad_path.trim().is_empty() {
-                            None
-                        } else {
-                            Some(vad_path)
-                        };
+                        section_box(ui, |ui| {
+                            modal_section_heading(ui, "MODEL PATHS");
+                            vosk_folder_row(
+                                ui,
+                                &mut draft.stt.model_path,
+                                &models.vosk_folders,
+                                "first_stt",
+                            );
+                            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+                            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
+                            draft.vad.model_path = if vad_path.trim().is_empty() {
+                                None
+                            } else {
+                                Some(vad_path)
+                            };
+                        });
 
                         state.write().unwrap().settings_draft = draft.clone();
                         controller.refresh_stt_model_status();
                         let status = state.read().unwrap().stt_model_status;
                         ui.add_space(8.0);
-                        settings_value_row(ui, "Model status", format!("{status:?}"));
+                        section_box(ui, |ui| {
+                            modal_section_heading(ui, "STATUS");
+                            settings_value_row(ui, "Model status", format!("{status:?}"));
+                        });
 
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
@@ -702,10 +718,7 @@ fn central_panel_events(
     let mut do_copy = false;
     let panel_size = ui.available_size();
 
-    Frame::new()
-        .fill(retro_theme::SURFACE)
-        .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
-        .inner_margin(Margin::ZERO)
+    retro_theme::panel_frame()
         .show(ui, |ui| {
             ui.set_min_size(panel_size);
             Frame::new()
@@ -978,7 +991,12 @@ fn modal_header(ui: &mut Ui, title: &str, action_label: &str, mut action: impl F
 
 fn modal_section_heading(ui: &mut Ui, title: &str) {
     ui.label(retro_theme::panel_heading(title));
+    retro_theme::top_bar_accent_strip(ui);
     ui.add_space(2.0);
+}
+
+fn section_box(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    retro_theme::raised_frame().show(ui, |ui| add_contents(ui));
 }
 
 fn status_tag(ui: &mut Ui, text: &str) {
