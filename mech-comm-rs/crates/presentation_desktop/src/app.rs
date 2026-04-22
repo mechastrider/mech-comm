@@ -1,22 +1,27 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::App;
 use egui::{
-    CollapsingHeader, Color32, Frame, Key, Margin, Modal, Modifiers, RichText, ScrollArea, Ui,
+    CollapsingHeader, Color32, Frame, Key, Margin, Modal, Modifiers, RichText, ScrollArea, Stroke, Ui,
 };
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
 use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
 use crate::controller::UiController;
 use crate::model_picker::{silero_onnx_row, vosk_folder_row, ModelScanCache};
+use crate::retro_theme::{
+    self, IndicatorLight, AMBER_DIM, BORDER, CONSOLE_BG, GREEN_BRIGHT, GREEN_OK, RED_ALERT,
+    SURFACE, TEXT_DIM, YELLOW_BRIGHT,
+};
 
 pub struct MechCommApp {
     controller: Arc<UiController>,
     state: Arc<SharedViewState>,
     first_frame: bool,
     model_scan: ModelScanCache,
+    app_started: Instant,
 }
 
 impl MechCommApp {
@@ -27,6 +32,7 @@ impl MechCommApp {
             state,
             first_frame: true,
             model_scan: ModelScanCache::default(),
+            app_started: Instant::now(),
         }
     }
 }
@@ -47,26 +53,67 @@ impl App for MechCommApp {
         self.controller.tick_settings_persist(now);
         self.controller.poll_apply_job();
 
-        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Mech-Comm");
-                ui.separator();
-                top_panel_controls(ui, &self.controller, &self.state);
+        egui::TopBottomPanel::top("top_panel")
+            .frame(
+                Frame::new()
+                    .fill(SURFACE)
+                    .inner_margin(Margin::symmetric(12, 8)),
+            )
+            .show(ctx, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.add(egui::Label::new(retro_theme::title_text("Mech-Comm")));
+                        top_panel_controls(ui, &self.controller, &self.state);
+                    });
+                    retro_theme::top_bar_accent_strip(ui);
+                });
             });
-        });
+
+        egui::TopBottomPanel::bottom("status_bar")
+            .frame(
+                Frame::new()
+                    .fill(SURFACE)
+                    .inner_margin(Margin::symmetric(16, 6)),
+            )
+            .show(ctx, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    retro_theme::top_bar_accent_strip(ui);
+                    bottom_status_bar(
+                        ui,
+                        &self.controller,
+                        &self.state,
+                        ctx,
+                        self.app_started,
+                    );
+                });
+            });
 
         egui::SidePanel::right("side_panel")
-            .min_width(200.0)
-            .default_width(260.0)
+            .min_width(220.0)
+            .default_width(280.0)
             .resizable(true)
+            .frame(
+                Frame::new()
+                    .fill(SURFACE)
+                    .inner_margin(Margin::same(8)),
+            )
             .show(ctx, |ui| {
                 side_panel_settings(ui, &self.controller, &self.state, now);
                 side_panel_metrics(ui, &self.state);
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            central_panel_events(ui, &self.controller, &self.state, now);
-        });
+        egui::CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(CONSOLE_BG)
+                    .inner_margin(Margin::symmetric(12, 8)),
+            )
+            .show(ctx, |ui| {
+                central_panel_events(ui, &self.controller, &self.state, now);
+            });
 
         let scan_models = {
             let s = self.state.read().unwrap();
@@ -102,135 +149,230 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         s.status == PipelineStatus::Idle
     };
 
-    if ui
-        .add_enabled(is_idle, egui::Button::new("Start"))
-        .clicked()
-    {
+    let start_r = ui.add_enabled_ui(is_idle, |ui| {
+        retro_theme::physical_button(ui, "▶ Start", Some(GREEN_OK))
+    });
+    if start_r.inner.clicked() {
         controller.on_start_clicked();
     }
-    if ui
-        .add_enabled(!is_idle, egui::Button::new("Stop"))
-        .clicked()
-    {
+    let stop_r = ui.add_enabled_ui(!is_idle, |ui| {
+        retro_theme::physical_button(ui, "■ Stop", Some(RED_ALERT))
+    });
+    if stop_r.inner.clicked() {
         controller.on_stop_clicked();
     }
 
-    ui.separator();
-
     let s = state.read().unwrap();
-    let (status_caption, status_bg, status_fg, status_hover): (&str, Color32, Color32, String) =
-        match &s.status {
-            PipelineStatus::Idle => (
-                "Idle",
-                Color32::from_rgb(58, 58, 62),
-                Color32::from_rgb(210, 210, 215),
-                "Pipeline is stopped.".into(),
-            ),
-            PipelineStatus::Running => (
-                "Running",
-                Color32::from_rgb(28, 110, 58),
-                Color32::WHITE,
-                "Pipeline is running.".into(),
-            ),
-            PipelineStatus::Error(e) => (
-                "Error",
-                Color32::from_rgb(150, 36, 40),
-                Color32::WHITE,
-                e.clone(),
-            ),
-        };
-    compact_badge(
-        ui,
-        status_caption,
-        status_bg,
-        status_fg,
-        status_hover.as_str(),
-    );
 
-    ui.separator();
+    let (pipe_label, pipe_light, pipe_tip) = match &s.status {
+        PipelineStatus::Idle => (
+            "Idle",
+            IndicatorLight::Yellow,
+            "Pipeline is stopped.",
+        ),
+        PipelineStatus::Running => (
+            "Running",
+            IndicatorLight::Green,
+            "Pipeline is running.",
+        ),
+        PipelineStatus::Error(e) => ("Error", IndicatorLight::Red, e.as_str()),
+    };
+    retro_theme::cockpit_indicator(ui, pipe_label, pipe_light, pipe_tip);
 
     let voice_on = controller.voice_input_enabled().load(Ordering::Relaxed);
-    let (mech_caption, mech_bg, mech_fg, mech_hover) = if voice_on {
+    let (mc_label, mc_light, mc_tip) = if voice_on {
         (
-            "MechComm · on",
-            Color32::from_rgb(28, 110, 58),
-            Color32::WHITE,
+            "MC · On",
+            IndicatorLight::Green,
             "Voice commands are sent to the game.",
         )
     } else {
         (
-            "MechComm · off",
-            Color32::from_rgb(120, 90, 28),
-            Color32::from_rgb(24, 22, 14),
+            "MC · Off",
+            IndicatorLight::Yellow,
             "Voice commands are gated off (system command or toggle).",
         )
     };
-    compact_badge(ui, mech_caption, mech_bg, mech_fg, mech_hover);
+    retro_theme::cockpit_indicator(ui, mc_label, mc_light, mc_tip);
 
-    ui.separator();
-
-    stage_indicator(
-        ui,
-        "mic",
-        &s.stages.mic,
-        "Microphone / audio capture.\n\
-        • Green: capture started.\n\
-        • Yellow: idle or pipeline stopped.\n\
-        • Red: audio subsystem failed.",
-    );
-    stage_indicator(
-        ui,
-        "vad",
-        &s.stages.vad,
-        "Voice activity detection (speech vs silence).\n\
-        • Green: speech segment active.\n\
-        • Yellow: silence or not speaking.\n\
-        • Red: VAD engine failed.",
-    );
-    stage_indicator(
-        ui,
-        "stt",
-        &s.stages.stt,
-        "Speech-to-text (transcription).\n\
-        • Green: recognition produced text.\n\
-        • Yellow: no transcript yet (or after full pipeline reset).\n\
-        • Red: STT engine failed.",
-    );
-    stage_indicator(
-        ui,
-        "input",
-        &s.stages.input,
-        "Command → keyboard / game input.\n\
-        • Green: command recognized or keys sent.\n\
-        • Yellow: no command handled yet.\n\
-        • Red: keyboard / injection layer failed.",
-    );
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        stage_cockpit_indicator(
+            ui,
+            "INP",
+            &s.stages.input,
+            "Command → keyboard / game input.\n\
+            • Green: command recognized or keys sent.\n\
+            • Yellow: no command handled yet.\n\
+            • Red: keyboard / injection layer failed.",
+        );
+        stage_cockpit_indicator(
+            ui,
+            "STT",
+            &s.stages.stt,
+            "Speech-to-text (transcription).\n\
+            • Green: recognition produced text.\n\
+            • Yellow: no transcript yet (or after full pipeline reset).\n\
+            • Red: STT engine failed.",
+        );
+        stage_cockpit_indicator(
+            ui,
+            "VAD",
+            &s.stages.vad,
+            "Voice activity detection (speech vs silence).\n\
+            • Green: speech segment active.\n\
+            • Yellow: silence or not speaking.\n\
+            • Red: VAD engine failed.",
+        );
+        stage_cockpit_indicator(
+            ui,
+            "MIC",
+            &s.stages.mic,
+            "Microphone / audio capture.\n\
+            • Green: capture started.\n\
+            • Yellow: idle or pipeline stopped.\n\
+            • Red: audio subsystem failed.",
+        );
+    });
 }
 
-fn compact_badge(ui: &mut Ui, caption: &str, bg: Color32, fg: Color32, hover: &str) {
-    let inner = Frame::new()
-        .fill(bg)
-        .corner_radius(6.0)
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            ui.label(RichText::new(caption).color(fg).strong());
-        });
-    if !hover.is_empty() {
-        inner.response.on_hover_text(hover);
-    }
-}
-
-fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
-    let (bg, fg) = match status {
-        StageStatus::Ok => (Color32::from_rgb(28, 110, 58), Color32::WHITE),
-        StageStatus::Idle => (Color32::from_rgb(120, 90, 28), Color32::from_rgb(24, 22, 14)),
-        StageStatus::Error(_) => (Color32::from_rgb(150, 36, 40), Color32::WHITE),
+fn stage_cockpit_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
+    let light = match status {
+        StageStatus::Ok => IndicatorLight::Green,
+        StageStatus::Idle => IndicatorLight::Yellow,
+        StageStatus::Error(_) => IndicatorLight::Red,
     };
     let hover = match status {
         StageStatus::Error(msg) => format!("{summary}\n\nError:\n{msg}"),
         _ => summary.to_string(),
     };
-    compact_badge(ui, label, bg, fg, hover.as_str());
+    retro_theme::cockpit_indicator(ui, label, light, hover.as_str());
+}
+
+fn format_uptime(elapsed: Duration) -> String {
+    let secs = elapsed.as_secs();
+    format!(
+        "{:02}:{:02}:{:02}",
+        secs / 3600,
+        (secs % 3600) / 60,
+        secs % 60
+    )
+}
+
+fn bottom_status_bar(
+    ui: &mut Ui,
+    controller: &UiController,
+    state: &SharedViewState,
+    ctx: &egui::Context,
+    app_started: Instant,
+) {
+    let s = state.read().unwrap();
+    let avg = s.metrics.avg_latency_ms();
+    let frame_ms = ctx.input(|i| i.stable_dt) * 1000.0;
+    let (sample_hz, frame_cfg_ms) = match controller.settings().active_snapshot() {
+        Ok(c) => (c.audio.sample_rate, c.audio.frame_ms),
+        Err(_) => (0, 0),
+    };
+
+    let pipeline_active = matches!(s.status, PipelineStatus::Running);
+    let pipeline_color = if pipeline_active {
+        GREEN_BRIGHT
+    } else {
+        TEXT_DIM
+    };
+    let pipeline_word = if pipeline_active { "ACTIVE" } else { "IDLE" };
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        status_bar_tag(ui, &format!("VER {}", env!("CARGO_PKG_VERSION")));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.label(
+                RichText::new("Pipeline: ")
+                    .color(TEXT_DIM)
+                    .small()
+                    .family(egui::FontFamily::Monospace),
+            );
+            ui.label(
+                RichText::new(pipeline_word)
+                    .color(pipeline_color)
+                    .small()
+                    .strong()
+                    .family(egui::FontFamily::Monospace),
+            );
+        });
+        ui.label(
+            RichText::new(format!("Uptime: {}", format_uptime(app_started.elapsed())))
+                .small()
+                .color(TEXT_DIM)
+                .monospace(),
+        );
+        let row_h = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), row_h),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.label(
+                    RichText::new(format!("Latency: {avg:.0} ms"))
+                        .small()
+                        .color(TEXT_DIM)
+                        .monospace(),
+                );
+                ui.label(RichText::new("|").small().color(BORDER));
+                ui.label(
+                    RichText::new(format!("Frame: {frame_ms:.0} ms"))
+                        .small()
+                        .color(TEXT_DIM)
+                        .monospace(),
+                );
+                ui.label(RichText::new("|").small().color(BORDER));
+                ui.label(
+                    RichText::new(format!("Sample: {sample_hz} Hz / {frame_cfg_ms} ms frame"))
+                        .small()
+                        .color(TEXT_DIM)
+                        .monospace(),
+                );
+            },
+        );
+    });
+}
+
+fn status_bar_tag(ui: &mut Ui, text: &str) {
+    Frame::new()
+        .fill(retro_theme::SURFACE_RAISED)
+        .stroke(Stroke::new(1.0, BORDER))
+        .inner_margin(Margin::symmetric(8, 2))
+        .corner_radius(egui::CornerRadius::from(2))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(text)
+                    .small()
+                    .color(TEXT_DIM)
+                    .family(egui::FontFamily::Monospace),
+            );
+        });
+}
+
+fn filter_toggle(ui: &mut Ui, on: &mut bool, label: &str) {
+    let text_color = if *on {
+        GREEN_BRIGHT
+    } else {
+        TEXT_DIM
+    };
+    let stroke_color = if *on { GREEN_OK } else { BORDER };
+    Frame::new()
+        .fill(retro_theme::SURFACE_RAISED)
+        .stroke(Stroke::new(1.0, stroke_color))
+        .inner_margin(Margin::symmetric(8, 2))
+        .corner_radius(egui::CornerRadius::from(2))
+        .show(ui, |ui| {
+            let _ = ui.checkbox(
+                on,
+                RichText::new(label)
+                    .small()
+                    .color(text_color)
+                    .family(egui::FontFamily::Monospace),
+            );
+        });
 }
 
 fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
@@ -259,26 +401,26 @@ fn side_panel_settings(
     state: &SharedViewState,
     now_secs: f64,
 ) {
-    ui.heading("Settings");
-    ui.separator();
+    ui.label(retro_theme::panel_heading("Settings"));
+    ui.add_space(4.0);
 
     {
         let s = state.read().unwrap();
         let t = save_status_label(&s);
         if !t.is_empty() {
-            ui.label(RichText::new(t).color(Color32::LIGHT_GRAY));
+            ui.label(RichText::new(t).color(TEXT_DIM).small());
         }
     }
     let a = apply_status_label(controller);
     if !a.is_empty() {
-        ui.label(RichText::new(a).color(Color32::from_rgb(255, 200, 40)));
+        ui.label(RichText::new(a).color(YELLOW_BRIGHT).small());
     }
 
-    if ui.button("Advanced settings…").clicked() {
+    if retro_theme::physical_button(ui, "⚙ Advanced…", None).clicked() {
         controller.open_advanced_settings();
     }
 
-    ui.separator();
+    ui.add_space(6.0);
 
     CollapsingHeader::new("Audio")
         .default_open(true)
@@ -345,7 +487,7 @@ fn side_panel_settings(
                 ui.label(format!("Engine: {engine}"));
                 ui.label(format!("Language: {}", active.stt.language));
                 if active.stt.model_path.is_empty() {
-                    ui.label(RichText::new("Vosk folder: (not set)").color(Color32::YELLOW));
+                    ui.label(RichText::new("Vosk folder: (not set)").color(YELLOW_BRIGHT));
                 } else {
                     ui.label(format!("Vosk folder: {}", active.stt.model_path));
                 }
@@ -381,7 +523,7 @@ fn advanced_settings_window(
             ui.set_min_width(420.0);
             ui.heading("Advanced settings");
             ui.horizontal(|ui| {
-                if ui.button("Close").clicked() {
+                if retro_theme::physical_button(ui, "Close", None).clicked() {
                     controller.close_advanced_settings();
                 }
             });
@@ -464,17 +606,17 @@ fn advanced_settings_window(
 
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
+                if retro_theme::physical_button(ui, "Apply", None).clicked() {
                     controller.on_apply_risky_clicked();
                 }
-                if ui.button("Cancel").clicked() {
+                if retro_theme::physical_button(ui, "Cancel", None).clicked() {
                     controller.on_discard_risky_clicked();
                     controller.close_advanced_settings();
                 }
             });
 
             if let Ok(true) = controller.settings().draft_risky_differs_from_active() {
-                ui.label(RichText::new("Unsaved risky changes").color(Color32::YELLOW));
+                ui.label(RichText::new("Unsaved risky changes").color(YELLOW_BRIGHT));
             }
         },
     );
@@ -498,7 +640,7 @@ fn first_run_wizard_window(
         ui.set_min_width(440.0);
         ui.heading("Welcome to Mech-Comm");
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if retro_theme::physical_button(ui, "Close", None).clicked() {
                 controller.dismiss_first_run(now_secs);
             }
         });
@@ -548,13 +690,13 @@ fn first_run_wizard_window(
 
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Finish").clicked() {
+            if retro_theme::physical_button(ui, "Finish", Some(GREEN_OK)).clicked() {
                 let d = state.read().unwrap().settings_draft.clone();
                 let _ = controller.settings().set_draft(d);
                 controller.on_apply_risky_clicked();
                 controller.finish_first_run(now_secs);
             }
-            if ui.button("Skip for now").clicked() {
+            if retro_theme::physical_button(ui, "Skip for now", None).clicked() {
                 controller.dismiss_first_run(now_secs);
             }
         });
@@ -569,17 +711,39 @@ fn first_run_wizard_window(
 }
 
 fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
-    ui.separator();
-    CollapsingHeader::new("Metrics")
-        .default_open(true)
-        .show(ui, |ui| {
-            let s = state.read().unwrap();
-            let avg = s.metrics.avg_latency_ms();
-            ui.label(format!("Avg latency: {avg:.1} ms"));
-            ui.label(format!("Commands: {}", s.metrics.command_count));
-            ui.label(format!("Errors: {}", s.metrics.error_count));
-            ui.label(format!("Dropped chunks: {}", s.metrics.dropped_chunks));
-        });
+    ui.add_space(8.0);
+    ui.label(retro_theme::panel_heading("Metrics"));
+    ui.add_space(4.0);
+    let s = state.read().unwrap();
+    let avg = s.metrics.avg_latency_ms();
+    retro_theme::metric_gauge(
+        ui,
+        "Avg latency",
+        (avg / 800.0).clamp(0.0, 1.0) as f32,
+        &format!("{avg:.0} ms"),
+        AMBER_DIM,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Commands",
+        (s.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
+        &format!("{}", s.metrics.command_count),
+        AMBER_DIM,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Errors",
+        (s.metrics.error_count as f32 / 12.0).clamp(0.0, 1.0),
+        &format!("{}", s.metrics.error_count),
+        retro_theme::RED_ALERT,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Dropped",
+        (s.metrics.dropped_chunks as f32 / 40.0).clamp(0.0, 1.0),
+        &format!("{}", s.metrics.dropped_chunks),
+        AMBER_DIM,
+    );
 }
 
 fn central_panel_events(
@@ -593,16 +757,23 @@ fn central_panel_events(
     let mut do_copy = false;
 
     ui.horizontal(|ui| {
-        ui.heading("Event Log");
-        ui.separator();
-        ui.checkbox(&mut local.audio, "Audio");
-        ui.checkbox(&mut local.speech, "Speech");
-        ui.checkbox(&mut local.stt, "STT");
-        ui.checkbox(&mut local.command, "Cmd");
-        ui.checkbox(&mut local.error, "Err");
-        if ui.button("Copy").clicked() {
-            do_copy = true;
-        }
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.label(retro_theme::panel_heading("Event Log"));
+        filter_toggle(ui, &mut local.audio, "Audio");
+        filter_toggle(ui, &mut local.speech, "Speech");
+        filter_toggle(ui, &mut local.stt, "STT");
+        filter_toggle(ui, &mut local.command, "Cmd");
+        filter_toggle(ui, &mut local.error, "Err");
+        let row_h = ui.spacing().interact_size.y;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), row_h),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                if retro_theme::physical_button(ui, "Copy", None).clicked() {
+                    do_copy = true;
+                }
+            },
+        );
     });
 
     if local != filter {
@@ -613,7 +784,7 @@ fn central_panel_events(
         controller.persist_event_log_filter(&local, now_secs);
     }
 
-    ui.separator();
+    ui.add_space(6.0);
 
     if do_copy {
         let s = state.read().unwrap();
@@ -642,14 +813,12 @@ fn central_panel_events(
                     continue;
                 }
                 let text = format_event(event);
-                match event_color(event) {
-                    Some(color) => {
-                        ui.label(RichText::new(&text).color(color));
-                    }
-                    None => {
-                        ui.label(&text);
-                    }
-                }
+                let color = event_log_color(event);
+                ui.label(
+                    RichText::new(&text)
+                        .color(color)
+                        .family(egui::FontFamily::Monospace),
+                );
             }
         });
 }
@@ -687,13 +856,17 @@ fn format_event(event: &PipelineEvent) -> String {
     }
 }
 
-fn event_color(event: &PipelineEvent) -> Option<Color32> {
+fn event_log_color(event: &PipelineEvent) -> Color32 {
     match event {
-        PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
+        PipelineEvent::Error { .. } => Color32::from_rgb(255, 120, 120),
         PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
-            Some(Color32::from_rgb(120, 255, 120))
+            Color32::from_rgb(120, 255, 120)
         }
-        PipelineEvent::PartialText { .. } => Some(Color32::GRAY),
-        _ => None,
+        PipelineEvent::PartialText { .. } => Color32::from_rgb(0x66, 0x66, 0x66),
+        PipelineEvent::FinalText { .. } => retro_theme::AMBER,
+        PipelineEvent::AudioStarted { .. }
+        | PipelineEvent::AudioStopped
+        | PipelineEvent::SpeechStart { .. }
+        | PipelineEvent::SpeechEnd { .. } => Color32::from_rgb(0x99, 0x99, 0x99),
     }
 }

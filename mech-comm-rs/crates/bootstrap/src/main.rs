@@ -285,7 +285,10 @@ fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
     if let Err(e) = eframe::run_native(
         "Mech-Comm",
         options,
-        Box::new(move |_cc| Ok(Box::new(MechCommApp::new(controller)))),
+        Box::new(move |cc| {
+            mech_comm_presentation_desktop::retro_theme::init(&cc.egui_ctx);
+            Ok(Box::new(MechCommApp::new(controller)))
+        }),
     ) {
         tracing::error!(error = %e, "eframe exited with error");
     }

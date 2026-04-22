@@ -205,6 +205,9 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Mech-Comm (demo)",
         options,
-        Box::new(move |_cc| Ok(Box::new(MechCommApp::new(controller)))),
+        Box::new(move |cc| {
+            mech_comm_presentation_desktop::retro_theme::init(&cc.egui_ctx);
+            Ok(Box::new(MechCommApp::new(controller)))
+        }),
     )
 }

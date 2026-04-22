@@ -9,6 +9,7 @@
 
 use std::cmp::Ordering;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
@@ -82,18 +83,18 @@ impl BkTree {
             if dist == 0 {
                 return;
             }
-            if node_ref.children.contains_key(&dist) {
-                node_ref = node_ref.children.get_mut(&dist).unwrap();
-            } else {
-                node_ref.children.insert(
-                    dist,
-                    BkTreeNode {
+            match node_ref.children.entry(dist) {
+                Entry::Occupied(e) => {
+                    node_ref = e.into_mut();
+                }
+                Entry::Vacant(e) => {
+                    e.insert(BkTreeNode {
                         word: word.to_string(),
                         children: HashMap::new(),
-                    },
-                );
-                self.size += 1;
-                return;
+                    });
+                    self.size += 1;
+                    return;
+                }
             }
         }
     }
