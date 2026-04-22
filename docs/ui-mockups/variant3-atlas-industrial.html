@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 3: ATLAS Industrial (Inner Sphere)</title>
+<style>
+  /* ==========================================================================
+     VARIANT 3: ATLAS INDUSTRIAL — Inner Sphere / industrial avionics panel
+     Heavy frames, hazard labels, segmented indicators, thick typography.
+
+     This is an HTML preview of a look that is realistic to reproduce in egui:
+     - frames with thick strokes, sharp corner radii
+     - badge-like modules (Frame + RichText)
+     - tiny LED/segment indicators (custom painter)
+     - console grid + monospace log
+     ========================================================================== */
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg:            #101114;
+    --panel:         #16171b;
+    --panel-2:       #1e2026;
+    --panel-3:       #242733;
+    --border:        #3a3d46;
+    --text:          #d2d6df;
+    --text-dim:      #8b93a6;
+    --white:         #f4f6ff;
+
+    --haz-yellow:    #ffc400;
+    --haz-yellow-d:  #7f6200;
+
+    --ok:            #1c6e3a;
+    --ok-bright:     #66ff99;
+    --warn:          #785a1c;
+    --warn-bright:   #ffdd55;
+    --err:           #962428;
+    --err-bright:    #ff6677;
+
+    --console-bg:    #0b0c0e;
+    --console-grid:  rgba(255, 196, 0, 0.06);
+  }
+
+  body {
+    height: 100vh;
+    overflow: hidden;
+    background: radial-gradient(1200px 600px at 50% -20%, #1c1e26 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- TOP PLATE ---- */
+  .top-plate {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border-bottom: 3px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand .name {
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--white);
+    font-size: 16px;
+  }
+  .brand .sub {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .hazard-tag {
+    margin-left: 10px;
+    padding: 3px 10px;
+    border: 2px solid var(--haz-yellow);
+    color: var(--haz-yellow);
+    background: rgba(255, 196, 0, 0.05);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 900;
+  }
+
+  /* ---- INDUSTRIAL BUTTONS ---- */
+  .btn {
+    padding: 6px 14px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, #2a2c33, #1b1d23);
+    color: var(--text);
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .btn:active { transform: translateY(1px); filter: brightness(0.95); }
+  .btn.start { border-color: var(--ok); color: var(--ok-bright); }
+  .btn.stop  { border-color: var(--err); color: var(--err-bright); }
+  .btn.adv   { border-color: var(--haz-yellow-d); color: var(--haz-yellow); }
+  .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+  /* ---- STATUS MODULES ---- */
+  .module {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-3), var(--panel-2));
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 800;
+  }
+  .module .label { color: var(--text-dim); font-weight: 900; }
+
+  /* segmented LED */
+  .seg-led { display: inline-grid; grid-auto-flow: column; gap: 2px; }
+  .seg-led span {
+    width: 8px; height: 12px;
+    background: #0f1013;
+    border: 1px solid #2a2c33;
+  }
+  .seg-led.ok span.on {
+    background: rgba(102,255,153,0.8);
+    border-color: rgba(102,255,153,0.6);
+    box-shadow: 0 0 10px rgba(102,255,153,0.25);
+  }
+  .seg-led.warn span.on {
+    background: rgba(255,221,85,0.9);
+    border-color: rgba(255,221,85,0.6);
+    box-shadow: 0 0 10px rgba(255,221,85,0.18);
+  }
+  .seg-led.err span.on {
+    background: rgba(255,102,119,0.85);
+    border-color: rgba(255,102,119,0.55);
+    box-shadow: 0 0 10px rgba(255,102,119,0.2);
+  }
+
+  .spacer { flex: 1; }
+
+  /* ---- MAIN LAYOUT ---- */
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    overflow: hidden;
+  }
+
+  /* ---- CONSOLE AREA ---- */
+  .console {
+    display: flex;
+    flex-direction: column;
+    border-right: 3px solid var(--border);
+    background: var(--console-bg);
+  }
+
+  .console-head {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border-bottom: 2px solid var(--border);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .console-title {
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--haz-yellow);
+  }
+
+  .chip {
+    padding: 3px 8px;
+    border: 2px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    color: var(--text-dim);
+    font-weight: 900;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .chip.on {
+    border-color: var(--haz-yellow-d);
+    color: var(--haz-yellow);
+    background: rgba(255, 196, 0, 0.05);
+  }
+
+  .console-body {
+    flex: 1;
+    padding: 10px 12px;
+    overflow-y: auto;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    line-height: 1.65;
+    background-image:
+      linear-gradient(to right, var(--console-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--console-grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .line { white-space: pre-wrap; word-break: break-word; padding: 1px 0; }
+  .e { color: #9aa3b6; }
+  .p { color: #61697a; }
+  .s { color: var(--haz-yellow); }
+  .c { color: var(--ok-bright); }
+  .x { color: var(--err-bright); }
+
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-track { background: #0a0b0d; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--border); }
+
+  /* ---- RIGHT PANEL ---- */
+  .right {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .right::-webkit-scrollbar { width: 8px; }
+  .right::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .block-title {
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 12px;
+    color: var(--white);
+    margin: 8px 0 6px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--border);
+  }
+
+  .block {
+    border: 2px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    margin-bottom: 8px;
+  }
+
+  .block-head {
+    padding: 7px 10px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, var(--panel-3), var(--panel-2));
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .block-head .hint {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .block-body { padding: 8px 10px; }
+
+  .kv {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  .kv .k { color: var(--text-dim); font-weight: 800; }
+  .kv .v { color: var(--text); font-weight: 900; text-align: right; }
+
+  .select {
+    width: 100%;
+    margin-top: 6px;
+    padding: 7px 10px;
+    background: #0e0f12;
+    color: var(--text);
+    border: 2px solid var(--border);
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236c707c'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+
+  /* ---- METRICS AS INSTRUMENT BARS ---- */
+  .meter {
+    display: grid;
+    grid-template-columns: 90px 1fr 60px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .meter .m-label { color: var(--text-dim); font-weight: 900; }
+  .meter .track {
+    height: 10px;
+    background: #0e0f12;
+    border: 2px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .meter .fill {
+    height: 100%;
+    background: linear-gradient(90deg, rgba(255,196,0,0.3), rgba(255,196,0,0.9));
+  }
+  .meter .fill.ok  { background: linear-gradient(90deg, rgba(102,255,153,0.25), rgba(102,255,153,0.85)); }
+  .meter .fill.err { background: linear-gradient(90deg, rgba(255,102,119,0.25), rgba(255,102,119,0.9)); }
+  .meter .m-val { font-weight: 900; color: var(--haz-yellow); text-align: right; }
+  .meter .m-val.ok  { color: var(--ok-bright); }
+  .meter .m-val.err { color: var(--err-bright); }
+
+  /* ---- BOTTOM STRIP ---- */
+  .bottom-strip {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border-top: 3px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .bottom-strip .emph { color: var(--white); font-weight: 900; }
+  .bottom-strip .sep { color: #4b4f5a; }
+</style>
+</head>
+<body>
+
+  <!-- ===== TOP PLATE ===== -->
+  <div class="top-plate">
+    <div class="brand">
+      <div class="name">Mech-Comm</div>
+      <div class="sub">Inner Sphere Field Console</div>
+    </div>
+
+    <div class="hazard-tag">COMBAT SIM READY</div>
+
+    <button class="btn start">Start</button>
+    <button class="btn stop" disabled>Stop</button>
+
+    <div class="module" title="Pipeline status">
+      <span class="label">Pipeline</span>
+      <div class="seg-led ok" aria-label="ok">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span>
+      </div>
+      <span style="color:var(--ok-bright)">RUNNING</span>
+    </div>
+
+    <div class="module" title="Voice input gate">
+      <span class="label">MC</span>
+      <div class="seg-led ok">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span>
+      </div>
+      <span style="color:var(--ok-bright)">ON</span>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="module" title="Stage indicators">
+      <span class="label">Stages</span>
+      <div class="seg-led ok" title="MIC">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span></span>
+      </div>
+      <div class="seg-led warn" title="VAD">
+        <span class="on"></span><span class="on"></span><span></span><span></span>
+      </div>
+      <div class="seg-led ok" title="STT">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span></span>
+      </div>
+      <div class="seg-led ok" title="INP">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span>
+      </div>
+    </div>
+
+    <button class="btn adv">Advanced…</button>
+  </div>
+
+  <!-- ===== MAIN ===== -->
+  <div class="main">
+
+    <!-- CONSOLE -->
+    <div class="console">
+      <div class="console-head">
+        <div class="console-title">Event Console</div>
+        <div class="chip on">Audio</div>
+        <div class="chip on">Speech</div>
+        <div class="chip on">STT</div>
+        <div class="chip on">Cmd</div>
+        <div class="chip on">Err</div>
+        <div class="spacer"></div>
+        <button class="btn" style="padding:5px 10px;">Copy</button>
+      </div>
+
+      <div class="console-body">
+        <div class="line e">[AudioStarted] device=Microphone (Realtek Audio)</div>
+        <div class="line e">[SpeechStart] at=120ms</div>
+        <div class="line p">[Partial] alpha strike</div>
+        <div class="line s">[Final] alpha strike  (340ms)</div>
+        <div class="line c">[Command] alpha_strike (conf=0.92)</div>
+        <div class="line c">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+        <div class="line e">[SpeechEnd] at=890ms</div>
+        <div class="line e">[SpeechStart] at=2100ms</div>
+        <div class="line p">[Partial] target nearest</div>
+        <div class="line s">[Final] target nearest  (280ms)</div>
+        <div class="line c">[Command] target_nearest (conf=0.95)</div>
+        <div class="line c">[Executed] target_nearest → TargetNearest</div>
+        <div class="line e">[SpeechEnd] at=2900ms</div>
+        <div class="line e">[SpeechStart] at=4500ms</div>
+        <div class="line p">[Partial] throttle forty</div>
+        <div class="line s">[Final] throttle forty  (310ms)</div>
+        <div class="line c">[Command] throttle_40 (conf=0.88)</div>
+        <div class="line c">[Executed] throttle_40 → Throttle40</div>
+        <div class="line x">[Error] stt: recognition timeout after 5000ms</div>
+        <div class="line e">[SpeechStart] at=7200ms</div>
+        <div class="line p">[Partial] jump jets</div>
+        <div class="line s">[Final] jump jets  (250ms)</div>
+        <div class="line c">[Command] jump_jets (conf=0.97)</div>
+        <div class="line c">[Executed] jump_jets → JumpJets</div>
+      </div>
+    </div>
+
+    <!-- RIGHT SETTINGS -->
+    <div class="right">
+      <div class="block-title">Settings</div>
+
+      <div class="block">
+        <div class="block-head">Audio <span class="hint">Device</span></div>
+        <div class="block-body">
+          <select class="select">
+            <option>Microphone (Realtek Audio)</option>
+            <option>Headset Mic (USB)</option>
+            <option>Stereo Mix</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">Presets <span class="hint">Active Profile</span></div>
+        <div class="block-body">
+          <select class="select">
+            <option>mwo_default</option>
+            <option>mwo_lights</option>
+            <option>mwo_assault</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">VAD <span class="hint">Silero</span></div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">Threshold</div><div class="v">0.50</div>
+            <div class="k">Pre-buffer</div><div class="v">300 ms</div>
+            <div class="k">Min speech</div><div class="v">250 ms</div>
+            <div class="k">Min silence</div><div class="v">100 ms</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">STT <span class="hint">Vosk</span></div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">Engine</div><div class="v">vosk</div>
+            <div class="k">Language</div><div class="v">en</div>
+            <div class="k">Model path</div><div class="v" style="font-size:11px">C:\models\vosk…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">Keyboard <span class="hint">Injection</span></div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">Mode</div><div class="v">ScanCode</div>
+            <div class="k">Delay</div><div class="v">50 ms</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block-title">Metrics</div>
+      <div class="block" style="padding:8px 10px;">
+        <div class="meter">
+          <div class="m-label">Latency</div>
+          <div class="track"><div class="fill" style="width:30%"></div></div>
+          <div class="m-val">295 ms</div>
+        </div>
+        <div class="meter">
+          <div class="m-label">Commands</div>
+          <div class="track"><div class="fill ok" style="width:10%"></div></div>
+          <div class="m-val ok">4</div>
+        </div>
+        <div class="meter">
+          <div class="m-label">Errors</div>
+          <div class="track"><div class="fill err" style="width:3%"></div></div>
+          <div class="m-val err">1</div>
+        </div>
+        <div class="meter">
+          <div class="m-label">Dropped</div>
+          <div class="track"><div class="fill" style="width:0%"></div></div>
+          <div class="m-val">0</div>
+        </div>
+      </div>
+
+      <button class="btn adv" style="width:100%; padding:8px;">Apply risky settings</button>
+    </div>
+  </div>
+
+  <!-- ===== BOTTOM STRIP ===== -->
+  <div class="bottom-strip">
+    <span class="emph">VER 0.1.0</span>
+    <span class="sep">|</span>
+    <span>Pipeline <span class="emph" style="color:var(--ok-bright)">ACTIVE</span></span>
+    <span class="sep">|</span>
+    <span>Uptime <span class="emph">00:12:34</span></span>
+    <span class="sep">|</span>
+    <span>Sample <span class="emph">16000 Hz</span></span>
+    <span class="sep">|</span>
+    <span>Frame <span class="emph">30 ms</span></span>
+    <span class="sep">|</span>
+    <span>Avg <span class="emph" style="color:var(--haz-yellow)">295 ms</span></span>
+  </div>
+
+</body>
+</html>

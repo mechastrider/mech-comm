@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 1: Retro Cockpit (Star League Era)</title>
+<style>
+  /* ==========================================================================
+     VARIANT 1: RETRO COCKPIT — Star League / classic BattleMech dashboard
+     egui mapping notes in comments: [egui: ...]
+     ========================================================================== */
+
+  @font-face {
+    font-family: 'MechMono';
+    src: local('Consolas'), local('Courier New'), local('monospace');
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --panel-bg:       #1a1a1e;   /* [egui: Visuals::panel_fill] */
+    --surface:        #242428;
+    --surface-raised: #2e2e34;
+    --border-color:   #444;
+    --border-glow:    #5a5a5a;
+    --text-primary:   #c8c8cc;
+    --text-dim:       #888;
+    --amber:          #d4a017;
+    --amber-dim:      #8a6a10;
+    --green-ok:       #1c6e3a;
+    --green-bright:   #33cc66;
+    --red-alert:      #962428;
+    --red-bright:     #ff4444;
+    --yellow-warn:    #785a1c;
+    --yellow-bright:  #ffcc00;
+    --screw-hole:     #333;
+  }
+
+  body {
+    background: var(--panel-bg);
+    color: var(--text-primary);
+    font-family: 'MechMono', Consolas, 'Courier New', monospace;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* Riveted panel texture simulation */
+    background-image:
+      radial-gradient(circle at 15px 15px, var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at calc(100% - 15px) 15px, var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at 15px calc(100% - 15px), var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at calc(100% - 15px) calc(100% - 15px), var(--screw-hole) 1.5px, transparent 2px);
+    background-size: 100% 100%;
+  }
+
+  /* ---- BEZEL / SCREW CORNERS ---- */
+  /* [egui: Frame::new().stroke(Stroke::new(2.0, border_color)).outer_margin(8)] */
+  .bezel {
+    border: 2px solid var(--border-color);
+    position: relative;
+    margin: 6px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bezel::before, .bezel::after {
+    content: '';
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #555 40%, #333 60%);
+    z-index: 10;
+  }
+  .bezel::before { top: 4px; left: 4px; }
+  .bezel::after  { top: 4px; right: 4px; }
+
+  /* ---- TOP BAR — System Status ---- */
+  /* [egui: TopBottomPanel::top("top_panel")] */
+  .top-bar {
+    background: var(--surface);
+    border-bottom: 2px solid var(--amber-dim);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .top-bar .title {
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(212, 160, 23, 0.4);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* ---- PHYSICAL BUTTONS ---- */
+  /* [egui: Button::new(RichText::new("...")).fill(bg).stroke(Stroke::new(2, border))] */
+  .btn-physical {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 16px;
+    min-width: 72px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border: 2px solid var(--border-color);
+    border-top-color: #666;
+    border-left-color: #666;
+    border-bottom-color: #222;
+    border-right-color: #222;
+    background: linear-gradient(180deg, #3a3a3e 0%, #28282c 100%);
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.05s;
+  }
+  .btn-physical:active, .btn-physical.pressed {
+    border-top-color: #222;
+    border-left-color: #222;
+    border-bottom-color: #666;
+    border-right-color: #666;
+    background: linear-gradient(180deg, #28282c 0%, #3a3a3e 100%);
+  }
+  .btn-physical.btn-start {
+    border-color: var(--green-ok);
+    color: var(--green-bright);
+    text-shadow: 0 0 4px rgba(51, 204, 102, 0.5);
+  }
+  .btn-physical.btn-stop {
+    border-color: var(--red-alert);
+    color: var(--red-bright);
+    text-shadow: 0 0 4px rgba(255, 68, 68, 0.5);
+  }
+
+  /* ---- INDICATOR LIGHTS ---- */
+  /* [egui: Frame::new().fill(color).corner_radius(radius) with circle via painter] */
+  .indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .indicator .light {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    border: 1px solid #555;
+    flex-shrink: 0;
+  }
+  .light-green  { background: radial-gradient(circle at 35% 35%, #66ff88, #1c6e3a); box-shadow: 0 0 6px rgba(51,204,102,0.6); }
+  .light-yellow { background: radial-gradient(circle at 35% 35%, #ffee66, #8a7a10); box-shadow: 0 0 6px rgba(255,204,0,0.4); }
+  .light-red    { background: radial-gradient(circle at 35% 35%, #ff6666, #962428); box-shadow: 0 0 6px rgba(255,68,68,0.6); }
+  .light-off    { background: radial-gradient(circle at 35% 35%, #444, #222); }
+
+  /* ---- STAGE INDICATORS ROW ---- */
+  .stages-row {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  /* ---- MAIN CONTENT AREA ---- */
+  .main-area {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---- EVENT CONSOLE ---- */
+  /* [egui: CentralPanel with ScrollArea::vertical().stick_to_bottom(true)] */
+  .console-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 2px solid var(--amber-dim);
+  }
+
+  .console-header {
+    padding: 6px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .console-header .heading {
+    color: var(--amber);
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-size: 12px;
+  }
+
+  /* Filter toggles — physical toggle switches */
+  /* [egui: ui.checkbox(&mut val, "label")] */
+  .filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 2px;
+    font-size: 10px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .filter-toggle.active {
+    color: var(--green-bright);
+    border-color: var(--green-ok);
+  }
+
+  .console-body {
+    flex: 1;
+    background: #0d0d10;
+    padding: 8px 12px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    /* Scanline effect */
+    background-image: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+  }
+
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-track { background: #111; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--amber-dim); border-radius: 2px; }
+
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+  .log-error   { color: #ff7878; }
+  .log-cmd     { color: #78ff78; }
+  .log-partial { color: #666; }
+  .log-event   { color: #999; }
+  .log-stt     { color: var(--amber); }
+
+  /* ---- RIGHT PANEL — SETTINGS ---- */
+  /* [egui: SidePanel::right("side_panel").resizable(true)] */
+  .side-panel {
+    width: 280px;
+    min-width: 220px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .panel-heading {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--amber);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--amber-dim);
+    margin-bottom: 8px;
+  }
+
+  /* Collapsible section */
+  /* [egui: CollapsingHeader::new("label").default_open(true)] */
+  .section {
+    border: 1px solid var(--border-color);
+    margin-bottom: 6px;
+    background: var(--surface-raised);
+  }
+  .section-header {
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-primary);
+    background: var(--surface);
+    user-select: none;
+  }
+  .section-header::before {
+    content: '▸';
+    font-size: 10px;
+    transition: transform 0.1s;
+  }
+  .section-header.open::before {
+    content: '▾';
+  }
+  .section-body {
+    padding: 6px 8px;
+    border-top: 1px solid var(--border-color);
+    font-size: 12px;
+  }
+  .section-body .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    color: var(--text-dim);
+  }
+  .section-body .row .val {
+    color: var(--text-primary);
+    text-align: right;
+  }
+
+  /* Selector (ComboBox) */
+  /* [egui: ComboBox::from_id_salt("...").show_ui()] */
+  .selector {
+    width: 100%;
+    padding: 4px 8px;
+    background: #111;
+    border: 1px solid var(--border-color);
+    border-top-color: #555;
+    border-left-color: #555;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+  }
+
+  /* Slider */
+  /* [egui: Slider::new(&mut val, range).text("label")] */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+  }
+  .slider-row label {
+    font-size: 11px;
+    color: var(--text-dim);
+    min-width: 80px;
+  }
+  .slider-row .bar {
+    flex: 1;
+    height: 6px;
+    background: #111;
+    border: 1px solid var(--border-color);
+    position: relative;
+  }
+  .slider-row .bar .fill {
+    height: 100%;
+    background: var(--amber-dim);
+  }
+  .slider-row .bar .knob {
+    position: absolute;
+    top: -3px;
+    width: 12px; height: 12px;
+    background: var(--amber);
+    border: 1px solid #555;
+    border-radius: 1px;
+  }
+
+  /* ---- METRICS GAUGES ---- */
+  .gauge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 11px;
+  }
+  .gauge .g-label {
+    color: var(--text-dim);
+    min-width: 90px;
+  }
+  .gauge .g-bar {
+    flex: 1;
+    height: 8px;
+    background: #111;
+    border: 1px solid var(--border-color);
+  }
+  .gauge .g-fill {
+    height: 100%;
+    background: var(--amber-dim);
+  }
+  .gauge .g-val {
+    color: var(--amber);
+    min-width: 50px;
+    text-align: right;
+  }
+
+  /* ---- BOTTOM STATUS BAR ---- */
+  /* [egui: TopBottomPanel::bottom("status_bar")] */
+  .status-bar {
+    background: var(--surface);
+    border-top: 2px solid var(--amber-dim);
+    padding: 4px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .status-bar .tag {
+    padding: 2px 8px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 2px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+  .status-bar .spacer { flex: 1; }
+</style>
+</head>
+<body>
+  <div class="bezel">
+
+    <!-- ===== TOP BAR ===== -->
+    <div class="top-bar">
+      <span class="title">Mech-Comm</span>
+
+      <button class="btn-physical btn-start">▶ Start</button>
+      <button class="btn-physical btn-stop" disabled style="opacity:0.5">■ Stop</button>
+
+      <div class="indicator">
+        <span class="light light-green"></span>
+        <span>Running</span>
+      </div>
+
+      <div class="indicator">
+        <span class="light light-green"></span>
+        <span>MC · On</span>
+      </div>
+
+      <div class="stages-row">
+        <div class="indicator" title="Microphone / audio capture">
+          <span class="light light-green"></span>
+          <span>MIC</span>
+        </div>
+        <div class="indicator" title="Voice Activity Detection">
+          <span class="light light-yellow"></span>
+          <span>VAD</span>
+        </div>
+        <div class="indicator" title="Speech-to-Text">
+          <span class="light light-green"></span>
+          <span>STT</span>
+        </div>
+        <div class="indicator" title="Command → keyboard input">
+          <span class="light light-green"></span>
+          <span>INP</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== MAIN AREA ===== -->
+    <div class="main-area">
+
+      <!-- EVENT CONSOLE -->
+      <div class="console-panel">
+        <div class="console-header">
+          <span class="heading">Event Log</span>
+          <span class="filter-toggle active">Audio</span>
+          <span class="filter-toggle active">Speech</span>
+          <span class="filter-toggle active">STT</span>
+          <span class="filter-toggle active">Cmd</span>
+          <span class="filter-toggle active">Err</span>
+          <span style="flex:1"></span>
+          <button class="btn-physical" style="padding:2px 10px;font-size:10px;">Copy</button>
+        </div>
+        <div class="console-body">
+          <div class="log-line log-event">[AudioStarted] device=Microphone (Realtek Audio)</div>
+          <div class="log-line log-event">[SpeechStart] at=120ms</div>
+          <div class="log-line log-partial">[Partial] alpha strike</div>
+          <div class="log-line log-stt">[Final] alpha strike  (340ms)</div>
+          <div class="log-line log-cmd">[Command] alpha_strike (conf=0.92)</div>
+          <div class="log-line log-cmd">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+          <div class="log-line log-event">[SpeechEnd] at=890ms</div>
+          <div class="log-line log-event">[SpeechStart] at=2100ms</div>
+          <div class="log-line log-partial">[Partial] target</div>
+          <div class="log-line log-partial">[Partial] target nearest</div>
+          <div class="log-line log-stt">[Final] target nearest  (280ms)</div>
+          <div class="log-line log-cmd">[Command] target_nearest (conf=0.95)</div>
+          <div class="log-line log-cmd">[Executed] target_nearest → TargetNearest</div>
+          <div class="log-line log-event">[SpeechEnd] at=2900ms</div>
+          <div class="log-line log-event">[SpeechStart] at=4500ms</div>
+          <div class="log-line log-partial">[Partial] throttle</div>
+          <div class="log-line log-partial">[Partial] throttle forty</div>
+          <div class="log-line log-stt">[Final] throttle forty  (310ms)</div>
+          <div class="log-line log-cmd">[Command] throttle_40 (conf=0.88)</div>
+          <div class="log-line log-cmd">[Executed] throttle_40 → Throttle40</div>
+          <div class="log-line log-error">[Error] stt: recognition timeout after 5000ms</div>
+          <div class="log-line log-event">[SpeechStart] at=7200ms</div>
+          <div class="log-line log-partial">[Partial] jump</div>
+          <div class="log-line log-partial">[Partial] jump jets</div>
+          <div class="log-line log-stt">[Final] jump jets  (250ms)</div>
+          <div class="log-line log-cmd">[Command] jump_jets (conf=0.97)</div>
+          <div class="log-line log-cmd">[Executed] jump_jets → JumpJets</div>
+        </div>
+      </div>
+
+      <!-- SETTINGS PANEL -->
+      <div class="side-panel">
+        <div class="panel-heading">Settings</div>
+
+        <button class="btn-physical" style="width:100%;margin-bottom:8px;">⚙ Advanced…</button>
+
+        <!-- AUDIO -->
+        <div class="section">
+          <div class="section-header open">Audio</div>
+          <div class="section-body">
+            <div class="row" style="flex-direction:column;gap:4px;">
+              <span style="color:var(--text-dim)">Device:</span>
+              <select class="selector">
+                <option>Microphone (Realtek Audio)</option>
+                <option>Headset Mic (USB)</option>
+                <option> Stereo Mix</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- PRESETS -->
+        <div class="section">
+          <div class="section-header open">Presets</div>
+          <div class="section-body">
+            <select class="selector">
+              <option>mwo_default</option>
+              <option>mwo_lights</option>
+              <option>mwo_assault</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- VAD -->
+        <div class="section">
+          <div class="section-header open">VAD</div>
+          <div class="section-body">
+            <div class="row"><span>Threshold</span><span class="val">0.50</span></div>
+            <div class="row"><span>Pre-buffer</span><span class="val">300 ms</span></div>
+            <div class="row"><span>Min speech</span><span class="val">250 ms</span></div>
+            <div class="row"><span>Min silence</span><span class="val">100 ms</span></div>
+          </div>
+        </div>
+
+        <!-- STT -->
+        <div class="section">
+          <div class="section-header open">STT</div>
+          <div class="section-body">
+            <div class="row"><span>Engine</span><span class="val">vosk</span></div>
+            <div class="row"><span>Language</span><span class="val">en</span></div>
+            <div class="row"><span>Vosk folder</span><span class="val" style="font-size:10px">C:\models\vosk…</span></div>
+          </div>
+        </div>
+
+        <!-- KEYBOARD -->
+        <div class="section">
+          <div class="section-header open">Keyboard</div>
+          <div class="section-body">
+            <div class="row"><span>Mode</span><span class="val">ScanCode</span></div>
+            <div class="row"><span>Delay</span><span class="val">50 ms</span></div>
+          </div>
+        </div>
+
+        <!-- METRICS -->
+        <div class="panel-heading" style="margin-top:8px;">Metrics</div>
+        <div class="gauge">
+          <span class="g-label">Avg latency</span>
+          <div class="g-bar"><div class="g-fill" style="width:30%"></div></div>
+          <span class="g-val">295 ms</span>
+        </div>
+        <div class="gauge">
+          <span class="g-label">Commands</span>
+          <div class="g-bar"><div class="g-fill" style="width:15%"></div></div>
+          <span class="g-val">4</span>
+        </div>
+        <div class="gauge">
+          <span class="g-label">Errors</span>
+          <div class="g-bar"><div class="g-fill" style="width:5%;background:var(--red-alert)"></div></div>
+          <span class="g-val" style="color:var(--red-bright)">1</span>
+        </div>
+        <div class="gauge">
+          <span class="g-label">Dropped</span>
+          <div class="g-bar"><div class="g-fill" style="width:0%"></div></div>
+          <span class="g-val">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== BOTTOM STATUS BAR ===== -->
+    <div class="status-bar">
+      <span class="tag">VER 0.1.0</span>
+      <span>Pipeline: <span style="color:var(--green-bright)">ACTIVE</span></span>
+      <span>Uptime: 00:12:34</span>
+      <span class="spacer"></span>
+      <span>Sample: 16000 Hz</span>
+      <span>|</span>
+      <span>Frame: 30 ms</span>
+      <span>|</span>
+      <span>Latency: 295 ms</span>
+    </div>
+
+  </div>
+</body>
+</html>

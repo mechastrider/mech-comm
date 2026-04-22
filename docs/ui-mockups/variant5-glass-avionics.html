@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 5: Glass Avionics</title>
+<style>
+  /* ==========================================================================
+     VARIANT 5: GLASS AVIONICS / DROPSHIP OPS
+     Cleaner cockpit aesthetic: cool panels, layered glass, clearer hierarchy.
+     Still egui-friendly because it relies on:
+     - frame fills + strokes
+     - spacing and typography hierarchy
+     - rectangular status widgets
+     - console list with subtle color coding
+     ========================================================================== */
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d1320;
+    --bg-2: #11192a;
+    --panel: rgba(26, 37, 58, 0.88);
+    --panel-2: rgba(32, 46, 72, 0.92);
+    --panel-soft: rgba(21, 29, 46, 0.78);
+    --line: #2d4368;
+    --line-hi: #4e78b8;
+    --text: #d9e8ff;
+    --text-dim: #8ea7cc;
+    --accent: #7ec3ff;
+    --accent-2: #59f0ff;
+    --ok: #63ffa6;
+    --warn: #ffd873;
+    --err: #ff7d96;
+  }
+
+  body {
+    height: 100vh;
+    overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 10% 0%, rgba(89,240,255,0.08), transparent 55%),
+      radial-gradient(900px 600px at 100% 0%, rgba(126,195,255,0.08), transparent 45%),
+      linear-gradient(180deg, var(--bg-2), var(--bg));
+    display: flex;
+    flex-direction: column;
+  }
+
+  .topbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(14, 20, 33, 0.82);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(126,195,255,0.2);
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-right: 8px;
+  }
+  .brand .name {
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .brand .sub {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+  }
+
+  .btn {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(47,67,104,0.65), rgba(25,36,57,0.9));
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+  }
+  .btn.start { border-color: rgba(99,255,166,0.45); color: var(--ok); }
+  .btn.stop { border-color: rgba(255,125,150,0.35); color: var(--err); opacity: 0.55; }
+  .btn.subtle { border-color: rgba(126,195,255,0.3); color: var(--accent); }
+
+  .card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 1px solid rgba(126,195,255,0.22);
+    border-radius: 10px;
+    background: rgba(32, 46, 72, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #24334f;
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 10px rgba(99,255,166,0.55); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 10px rgba(255,216,115,0.45); }
+  .dot.err { background: var(--err); box-shadow: 0 0 10px rgba(255,125,150,0.45); }
+
+  .stages { margin-left: auto; display: flex; gap: 8px; }
+
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 12px;
+    padding: 12px;
+    overflow: hidden;
+  }
+
+  .panel {
+    border: 1px solid rgba(126,195,255,0.18);
+    border-radius: 14px;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    overflow: hidden;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.03),
+      0 8px 30px rgba(0,0,0,0.18);
+  }
+
+  .console {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .panel-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(126,195,255,0.14);
+    background: rgba(255,255,255,0.02);
+  }
+
+  .panel-title {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .chip {
+    padding: 4px 8px;
+    border: 1px solid rgba(126,195,255,0.14);
+    border-radius: 999px;
+    color: var(--text-dim);
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .chip.on {
+    color: var(--accent);
+    border-color: rgba(126,195,255,0.28);
+    background: rgba(126,195,255,0.08);
+  }
+
+  .console-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    background:
+      linear-gradient(to right, rgba(126,195,255,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(126,195,255,0.03) 1px, transparent 1px),
+      rgba(10,16,28,0.62);
+    background-size: 40px 40px;
+  }
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-thumb { background: rgba(126,195,255,0.25); border-radius: 999px; }
+
+  .line { white-space: pre-wrap; word-break: break-word; }
+  .ev  { color: var(--text-dim); }
+  .pt  { color: #b7d1ef; }
+  .stt { color: var(--accent-2); }
+  .cmd { color: var(--ok); }
+  .err { color: var(--err); }
+
+  .side {
+    overflow-y: auto;
+    padding: 0;
+  }
+  .side::-webkit-scrollbar { width: 8px; }
+  .side::-webkit-scrollbar-thumb { background: rgba(126,195,255,0.25); border-radius: 999px; }
+
+  .side-inner { padding: 10px; }
+
+  .block-title {
+    margin: 4px 2px 8px;
+    color: var(--text-dim);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .section {
+    margin-bottom: 10px;
+    border: 1px solid rgba(126,195,255,0.14);
+    border-radius: 12px;
+    background: var(--panel-soft);
+    overflow: hidden;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(126,195,255,0.08);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+
+  .section-body { padding: 10px 12px; }
+
+  .select {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(126,195,255,0.18);
+    background: rgba(9, 15, 26, 0.85);
+    color: var(--text);
+  }
+
+  .kv {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 10px;
+    font-size: 12px;
+  }
+  .k { color: var(--text-dim); }
+  .v { color: var(--text); font-weight: 700; }
+
+  .meter {
+    display: grid;
+    grid-template-columns: 84px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .track {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(9, 15, 26, 0.92);
+    border: 1px solid rgba(126,195,255,0.12);
+    overflow: hidden;
+  }
+  .fill { height: 100%; background: linear-gradient(90deg, #5a86d3, var(--accent)); }
+  .fill.ok { background: linear-gradient(90deg, #3cbf74, var(--ok)); }
+  .fill.warn { background: linear-gradient(90deg, #c59d39, var(--warn)); }
+  .fill.err { background: linear-gradient(90deg, #bd4a68, var(--err)); }
+
+  .footer {
+    flex-shrink: 0;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 10px 16px;
+    border-top: 1px solid rgba(126,195,255,0.18);
+    background: rgba(14, 20, 33, 0.82);
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .footer b { color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="name">Mech-Comm</div>
+      <div class="sub">Dropship Ops Layout</div>
+    </div>
+
+    <button class="btn start">Start</button>
+    <button class="btn stop" disabled>Stop</button>
+    <button class="btn subtle">Advanced…</button>
+
+    <div class="card"><span class="dot ok"></span> Pipeline / Running</div>
+    <div class="card"><span class="dot ok"></span> Voice Gate / Open</div>
+
+    <div class="stages">
+      <div class="card"><span class="dot ok"></span> MIC</div>
+      <div class="card"><span class="dot warn"></span> VAD</div>
+      <div class="card"><span class="dot ok"></span> STT</div>
+      <div class="card"><span class="dot ok"></span> INP</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="panel console">
+      <div class="panel-head">
+        <div class="panel-title">Event Stream</div>
+        <div class="chip on">Audio</div>
+        <div class="chip on">Speech</div>
+        <div class="chip on">STT</div>
+        <div class="chip on">Cmd</div>
+        <div class="chip on">Err</div>
+        <div style="flex:1"></div>
+        <button class="btn subtle" style="padding:5px 10px;">Copy</button>
+      </div>
+
+      <div class="console-body">
+        <div class="line ev">[AudioStarted] device=Microphone (Realtek Audio)</div>
+        <div class="line ev">[SpeechStart] at=120ms</div>
+        <div class="line pt">[Partial] alpha strike</div>
+        <div class="line stt">[Final] alpha strike  (340ms)</div>
+        <div class="line cmd">[Command] alpha_strike (conf=0.92)</div>
+        <div class="line cmd">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+        <div class="line ev">[SpeechEnd] at=890ms</div>
+        <div class="line ev">[SpeechStart] at=2100ms</div>
+        <div class="line pt">[Partial] target nearest</div>
+        <div class="line stt">[Final] target nearest  (280ms)</div>
+        <div class="line cmd">[Command] target_nearest (conf=0.95)</div>
+        <div class="line cmd">[Executed] target_nearest → TargetNearest</div>
+        <div class="line ev">[SpeechStart] at=4500ms</div>
+        <div class="line pt">[Partial] throttle forty</div>
+        <div class="line stt">[Final] throttle forty  (310ms)</div>
+        <div class="line cmd">[Command] throttle_40 (conf=0.88)</div>
+        <div class="line cmd">[Executed] throttle_40 → Throttle40</div>
+        <div class="line err">[Error] stt: recognition timeout after 5000ms</div>
+        <div class="line ev">[SpeechStart] at=7200ms</div>
+        <div class="line pt">[Partial] jump jets</div>
+        <div class="line stt">[Final] jump jets  (250ms)</div>
+        <div class="line cmd">[Command] jump_jets (conf=0.97)</div>
+        <div class="line cmd">[Executed] jump_jets → JumpJets</div>
+      </div>
+    </div>
+
+    <div class="panel side">
+      <div class="side-inner">
+        <div class="block-title">Configuration</div>
+
+        <div class="section">
+          <div class="section-head">Audio</div>
+          <div class="section-body">
+            <div class="k" style="margin-bottom:6px;">Input device</div>
+            <select class="select">
+              <option>Microphone (Realtek Audio)</option>
+              <option>Headset Mic (USB)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">Preset</div>
+          <div class="section-body">
+            <select class="select">
+              <option>mwo_default</option>
+              <option>mwo_lights</option>
+              <option>mwo_assault</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">VAD</div>
+          <div class="section-body">
+            <div class="kv">
+              <div class="k">Threshold</div><div class="v">0.50</div>
+              <div class="k">Pre-buffer</div><div class="v">300 ms</div>
+              <div class="k">Min speech</div><div class="v">250 ms</div>
+              <div class="k">Min silence</div><div class="v">100 ms</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">STT</div>
+          <div class="section-body">
+            <div class="kv">
+              <div class="k">Engine</div><div class="v">vosk</div>
+              <div class="k">Language</div><div class="v">en</div>
+              <div class="k">Model path</div><div class="v">C:\models\vosk…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">Metrics</div>
+          <div class="section-body">
+            <div class="meter">
+              <div>Latency</div>
+              <div class="track"><div class="fill warn" style="width:30%"></div></div>
+              <div>295 ms</div>
+            </div>
+            <div class="meter">
+              <div>Commands</div>
+              <div class="track"><div class="fill ok" style="width:12%"></div></div>
+              <div>4</div>
+            </div>
+            <div class="meter">
+              <div>Errors</div>
+              <div class="track"><div class="fill err" style="width:4%"></div></div>
+              <div>1</div>
+            </div>
+            <div class="meter">
+              <div>Dropped</div>
+              <div class="track"><div class="fill" style="width:0%"></div></div>
+              <div>0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Build <b>0.1.0</b></span>
+    <span>|</span>
+    <span>Uptime <b>00:12:34</b></span>
+    <span>|</span>
+    <span>Sample <b>16000 Hz</b></span>
+    <span>|</span>
+    <span>Frame <b>30 ms</b></span>
+    <span>|</span>
+    <span>Layout <b>Glass Avionics</b></span>
+  </div>
+</body>
+</html>

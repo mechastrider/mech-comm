@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 2: Neuro-HUD (Clan Tech)</title>
+<style>
+  /* ==========================================================================
+     VARIANT 2: NEURO-HUD — Clan / advanced BattleMech neural interface
+     Glowing edges, dark background, neon accent, holographic feel.
+     egui mapping notes: [egui: ...]
+     ========================================================================== */
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-deep:       #0a0c10;
+    --panel-bg:      #0f1218;
+    --surface:       #151a24;
+    --surface-hi:    #1c2230;
+    --border:        #1e2a3a;
+    --border-glow:   #2a4a6a;
+    --cyan:          #00d4ff;
+    --cyan-dim:      #006880;
+    --cyan-glow:     rgba(0, 212, 255, 0.15);
+    --green:         #00ff88;
+    --green-dim:     #008844;
+    --red:           #ff3355;
+    --red-dim:       #882233;
+    --amber:         #ffaa00;
+    --text:          #b0c4de;
+    --text-dim:      #5a7090;
+    --text-bright:   #e0f0ff;
+  }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: 'Segoe UI', 'Cascadia Code', Consolas, monospace;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- GLOW BORDER UTILITY ---- */
+  .glow-border {
+    border: 1px solid var(--border-glow);
+    box-shadow: 0 0 4px var(--cyan-glow), inset 0 0 4px rgba(0,212,255,0.03);
+  }
+
+  /* ---- TOP HUD BAR ---- */
+  /* [egui: TopBottomPanel::top("hud_top")] */
+  .hud-top {
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border-glow);
+    box-shadow: 0 1px 8px rgba(0,212,255,0.1);
+    padding: 6px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .hud-top .logo {
+    font-size: 18px;
+    font-weight: 300;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    text-shadow: 0 0 12px rgba(0,212,255,0.5);
+  }
+  .hud-top .logo span {
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin-left: 8px;
+  }
+
+  /* ---- HUD BUTTONS ---- */
+  /* [egui: Button::new(RichText::new("...")).fill(transparent).stroke(Stroke::new(1, cyan))] */
+  .hud-btn {
+    padding: 4px 20px;
+    background: transparent;
+    border: 1px solid var(--border-glow);
+    color: var(--cyan);
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .hud-btn:hover {
+    background: rgba(0,212,255,0.08);
+    box-shadow: 0 0 8px rgba(0,212,255,0.2);
+  }
+  .hud-btn:active {
+    background: rgba(0,212,255,0.15);
+  }
+  .hud-btn.btn-start { border-color: var(--green-dim); color: var(--green); }
+  .hud-btn.btn-start:hover { box-shadow: 0 0 8px rgba(0,255,136,0.3); }
+  .hud-btn.btn-stop  { border-color: var(--red-dim); color: var(--red); }
+  .hud-btn.btn-stop:hover  { box-shadow: 0 0 8px rgba(255,51,85,0.3); }
+
+  /* ---- STATUS PILLS ---- */
+  /* [egui: Frame::new().fill(bg).corner_radius(10).inner_margin(symmetric(10,4))] */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 12px;
+    border-radius: 10px;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .pill-green  { background: rgba(0,255,136,0.12); color: var(--green); border: 1px solid rgba(0,255,136,0.25); }
+  .pill-yellow { background: rgba(255,170,0,0.12); color: var(--amber); border: 1px solid rgba(255,170,0,0.25); }
+  .pill-red    { background: rgba(255,51,85,0.12); color: var(--red); border: 1px solid rgba(255,51,85,0.25); }
+
+  .pill .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+  .dot-green  { background: var(--green); box-shadow: 0 0 4px var(--green); }
+  .dot-yellow { background: var(--amber); box-shadow: 0 0 4px var(--amber); }
+  .dot-red    { background: var(--red); box-shadow: 0 0 4px var(--red); }
+
+  /* ---- STAGE BARS ---- */
+  .stages {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .stage-bar {
+    width: 36px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    letter-spacing: 1px;
+    font-weight: bold;
+  }
+  .stage-bar.s-ok   { background: rgba(0,255,136,0.2); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+  .stage-bar.s-idle { background: rgba(255,170,0,0.15); color: var(--amber); border: 1px solid rgba(255,170,0,0.25); }
+  .stage-bar.s-err  { background: rgba(255,51,85,0.2); color: var(--red); border: 1px solid rgba(255,51,85,0.3); }
+
+  /* ---- MAIN AREA ---- */
+  .main-area {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---- CONSOLE ---- */
+  /* [egui: CentralPanel + ScrollArea + custom dark fill] */
+  .console {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-deep);
+  }
+
+  .console-head {
+    padding: 6px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-bg);
+    flex-shrink: 0;
+  }
+  .console-head .ch-title {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    font-weight: 300;
+  }
+
+  .ftoggle {
+    padding: 2px 8px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    text-transform: uppercase;
+    font-family: inherit;
+  }
+  .ftoggle.on {
+    color: var(--cyan);
+    border-color: var(--cyan-dim);
+    background: rgba(0,212,255,0.06);
+  }
+
+  .console-body {
+    flex: 1;
+    padding: 10px 16px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.7;
+    font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+  }
+  .console-body::-webkit-scrollbar { width: 4px; }
+  .console-body::-webkit-scrollbar-track { background: transparent; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--cyan-dim); border-radius: 2px; }
+
+  .log-l { white-space: pre-wrap; padding: 1px 0; }
+  .log-error   { color: var(--red); }
+  .log-cmd     { color: var(--green); }
+  .log-partial { color: var(--text-dim); }
+  .log-stt     { color: var(--cyan); }
+  .log-event   { color: #556677; }
+
+  /* ---- RIGHT PANEL ---- */
+  /* [egui: SidePanel::right("settings")] */
+  .right-panel {
+    width: 290px;
+    min-width: 230px;
+    background: var(--panel-bg);
+    border-left: 1px solid var(--border-glow);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .right-panel::-webkit-scrollbar { width: 3px; }
+  .right-panel::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+
+  .rp-heading {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--cyan);
+    font-weight: 300;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border-glow);
+  }
+
+  /* Section blocks */
+  .sec {
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .sec-head {
+    padding: 5px 10px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface-hi);
+    user-select: none;
+  }
+  .sec-head .arrow { color: var(--cyan-dim); font-size: 8px; }
+  .sec-body {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+  }
+  .sec-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    font-size: 11px;
+  }
+  .sec-row .lbl { color: var(--text-dim); }
+  .sec-row .val { color: var(--text-bright); text-align: right; }
+
+  /* Selector */
+  .sel {
+    width: 100%;
+    padding: 4px 10px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-glow);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23006880'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+
+  /* Metrics with mini bar */
+  .metric {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 11px;
+  }
+  .metric .m-lbl { color: var(--text-dim); min-width: 80px; }
+  .metric .m-track {
+    flex: 1;
+    height: 4px;
+    background: var(--bg-deep);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .metric .m-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--cyan-dim), var(--cyan));
+  }
+  .metric .m-fill.red { background: linear-gradient(90deg, var(--red-dim), var(--red)); }
+  .metric .m-val { color: var(--cyan); min-width: 50px; text-align: right; font-size: 10px; }
+
+  /* ---- BOTTOM BAR ---- */
+  .hud-bottom {
+    background: var(--panel-bg);
+    border-top: 1px solid var(--border-glow);
+    padding: 4px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    flex-shrink: 0;
+  }
+  .hud-bottom .accent { color: var(--cyan); }
+  .hud-bottom .spacer { flex: 1; }
+
+  /* Animated pulse on live indicator */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .live-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== TOP HUD BAR ===== -->
+  <div class="hud-top">
+    <div class="logo">Mech-Comm<span>v0.1</span></div>
+
+    <button class="hud-btn btn-start">▶ ENGAGE</button>
+    <button class="hud-btn btn-stop" style="opacity:0.4">■ DISENGAGE</button>
+
+    <div class="pill pill-green">
+      <span class="dot dot-green"></span>
+      Running
+    </div>
+
+    <div class="pill pill-green">
+      <span class="dot dot-green"></span>
+      MC · Active
+    </div>
+
+    <div class="stages">
+      <div class="stage-bar s-ok" title="Microphone">MIC</div>
+      <div class="stage-bar s-idle" title="Voice Activity Detection">VAD</div>
+      <div class="stage-bar s-ok" title="Speech-to-Text">STT</div>
+      <div class="stage-bar s-ok" title="Input Emulation">INP</div>
+    </div>
+  </div>
+
+  <!-- ===== MAIN ===== -->
+  <div class="main-area">
+
+    <!-- CONSOLE -->
+    <div class="console">
+      <div class="console-head">
+        <span class="ch-title">Event Stream</span>
+        <button class="ftoggle on">Audio</button>
+        <button class="ftoggle on">Speech</button>
+        <button class="ftoggle on">STT</button>
+        <button class="ftoggle on">Cmd</button>
+        <button class="ftoggle on">Err</button>
+        <span style="flex:1"></span>
+        <button class="hud-btn" style="padding:2px 12px;font-size:9px;">Export</button>
+      </div>
+      <div class="console-body">
+        <div class="log-l log-event">[AudioStarted] device=Microphone (Realtek Audio)</div>
+        <div class="log-l log-event">[SpeechStart] at=120ms</div>
+        <div class="log-l log-partial">[Partial] alpha strike</div>
+        <div class="log-l log-stt">[Final] alpha strike  (340ms)</div>
+        <div class="log-l log-cmd">[Command] alpha_strike (conf=0.92)</div>
+        <div class="log-l log-cmd">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+        <div class="log-l log-event">[SpeechEnd] at=890ms</div>
+        <div class="log-l log-event">[SpeechStart] at=2100ms</div>
+        <div class="log-l log-partial">[Partial] target</div>
+        <div class="log-l log-partial">[Partial] target nearest</div>
+        <div class="log-l log-stt">[Final] target nearest  (280ms)</div>
+        <div class="log-l log-cmd">[Command] target_nearest (conf=0.95)</div>
+        <div class="log-l log-cmd">[Executed] target_nearest → TargetNearest</div>
+        <div class="log-l log-event">[SpeechEnd] at=2900ms</div>
+        <div class="log-l log-event">[SpeechStart] at=4500ms</div>
+        <div class="log-l log-partial">[Partial] throttle</div>
+        <div class="log-l log-partial">[Partial] throttle forty</div>
+        <div class="log-l log-stt">[Final] throttle forty  (310ms)</div>
+        <div class="log-l log-cmd">[Command] throttle_40 (conf=0.88)</div>
+        <div class="log-l log-cmd">[Executed] throttle_40 → Throttle40</div>
+        <div class="log-l log-error">[Error] stt: recognition timeout after 5000ms</div>
+        <div class="log-l log-event">[SpeechStart] at=7200ms</div>
+        <div class="log-l log-partial">[Partial] jump</div>
+        <div class="log-l log-partial">[Partial] jump jets</div>
+        <div class="log-l log-stt">[Final] jump jets  (250ms)</div>
+        <div class="log-l log-cmd">[Command] jump_jets (conf=0.97)</div>
+        <div class="log-l log-cmd">[Executed] jump_jets → JumpJets</div>
+      </div>
+    </div>
+
+    <!-- SETTINGS PANEL -->
+    <div class="right-panel">
+      <div class="rp-heading">Configuration</div>
+
+      <button class="hud-btn" style="width:100%;margin-bottom:10px;padding:5px;">⚙ Advanced Parameters</button>
+
+      <div class="sec">
+        <div class="sec-head"><span class="arrow">▾</span> Audio Input</div>
+        <div class="sec-body">
+          <select class="sel">
+            <option>Microphone (Realtek Audio)</option>
+            <option>Headset Mic (USB)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="arrow">▾</span> Active Preset</div>
+        <div class="sec-body">
+          <select class="sel">
+            <option>mwo_default</option>
+            <option>mwo_lights</option>
+            <option>mwo_assault</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="arrow">▾</span> VAD Engine</div>
+        <div class="sec-body">
+          <div class="sec-row"><span class="lbl">Threshold</span><span class="val">0.50</span></div>
+          <div class="sec-row"><span class="lbl">Pre-buffer</span><span class="val">300 ms</span></div>
+          <div class="sec-row"><span class="lbl">Min speech</span><span class="val">250 ms</span></div>
+          <div class="sec-row"><span class="lbl">Min silence</span><span class="val">100 ms</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="arrow">▾</span> STT Module</div>
+        <div class="sec-body">
+          <div class="sec-row"><span class="lbl">Engine</span><span class="val">vosk</span></div>
+          <div class="sec-row"><span class="lbl">Language</span><span class="val">en</span></div>
+          <div class="sec-row"><span class="lbl">Model</span><span class="val" style="font-size:10px">C:\models\vosk-model-en</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="arrow">▾</span> Keyboard Output</div>
+        <div class="sec-body">
+          <div class="sec-row"><span class="lbl">Mode</span><span class="val">ScanCode</span></div>
+          <div class="sec-row"><span class="lbl">Delay</span><span class="val">50 ms</span></div>
+        </div>
+      </div>
+
+      <div class="rp-heading" style="margin-top:10px;">Telemetry</div>
+      <div class="metric">
+        <span class="m-lbl">Avg latency</span>
+        <div class="m-track"><div class="m-fill" style="width:30%"></div></div>
+        <span class="m-val">295 ms</span>
+      </div>
+      <div class="metric">
+        <span class="m-lbl">Commands</span>
+        <div class="m-track"><div class="m-fill" style="width:8%"></div></div>
+        <span class="m-val">4</span>
+      </div>
+      <div class="metric">
+        <span class="m-lbl">Errors</span>
+        <div class="m-track"><div class="m-fill red" style="width:3%"></div></div>
+        <span class="m-val" style="color:var(--red)">1</span>
+      </div>
+      <div class="metric">
+        <span class="m-lbl">Dropped</span>
+        <div class="m-track"><div class="m-fill" style="width:0%"></div></div>
+        <span class="m-val">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== BOTTOM BAR ===== -->
+  <div class="hud-bottom">
+    <div class="live-dot"></div>
+    <span class="accent">LIVE</span>
+    <span>|</span>
+    <span>Uptime 00:12:34</span>
+    <span class="spacer"></span>
+    <span>16 kHz</span>
+    <span>|</span>
+    <span>30 ms frame</span>
+    <span>|</span>
+    <span class="accent">295 ms</span> latency
+  </div>
+
+</body>
+</html>

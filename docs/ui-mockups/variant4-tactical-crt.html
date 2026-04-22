@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 4: Tactical CRT</title>
+<style>
+  /* ==========================================================================
+     VARIANT 4: TACTICAL CRT / COMMAND CENTER
+     Old-school tactical terminal with phosphor-green console feel.
+     Egui-feasible mapping:
+     - dark `Visuals`
+     - mono-heavy typography
+     - simple framed sections
+     - painter-drawn status LEDs and scan lines
+     ========================================================================== */
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #06110a;
+    --panel: #0b1810;
+    --panel-2: #0f2217;
+    --panel-3: #153222;
+    --line: #1f5337;
+    --line-hi: #2d7b52;
+    --text: #9ce8b2;
+    --text-dim: #5fa473;
+    --bright: #c9ffd6;
+    --warn: #ffd55c;
+    --err: #ff6a7a;
+    --ok: #65ff8e;
+  }
+
+  body {
+    height: 100vh;
+    overflow: hidden;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    background:
+      radial-gradient(1000px 600px at 50% -20%, rgba(70,255,130,0.08), transparent 55%),
+      linear-gradient(180deg, #07120b, var(--bg));
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .crt-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.02) 0px,
+        rgba(255,255,255,0.02) 1px,
+        rgba(0,0,0,0.0) 2px,
+        rgba(0,0,0,0.0) 4px
+      );
+    opacity: 0.22;
+  }
+
+  .topbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 2px solid var(--line);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  }
+
+  .title {
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--bright);
+    margin-right: 8px;
+  }
+
+  .btn {
+    padding: 6px 14px;
+    border: 1px solid var(--line-hi);
+    background: linear-gradient(180deg, #133220, #0c1c13);
+    color: var(--text);
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 1px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn.start { color: var(--ok); border-color: #2f9157; }
+  .btn.stop { color: var(--err); border-color: #7b3242; opacity: 0.6; }
+  .btn.small { padding: 4px 10px; font-size: 11px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    background: rgba(20, 45, 30, 0.65);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  .led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #16311f;
+    border: 1px solid #29543a;
+  }
+  .led.ok { background: var(--ok); box-shadow: 0 0 8px rgba(101,255,142,0.6); }
+  .led.warn { background: var(--warn); box-shadow: 0 0 8px rgba(255,213,92,0.45); }
+  .led.err { background: var(--err); box-shadow: 0 0 8px rgba(255,106,122,0.45); }
+
+  .stages {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    overflow: hidden;
+  }
+
+  .console {
+    display: flex;
+    flex-direction: column;
+    border-right: 2px solid var(--line);
+    background:
+      linear-gradient(to right, rgba(101,255,142,0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(101,255,142,0.05) 1px, transparent 1px),
+      #040b06;
+    background-size: 32px 32px, 32px 32px, auto;
+  }
+
+  .console-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(8, 21, 13, 0.95);
+  }
+
+  .console-title {
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 800;
+    color: var(--bright);
+  }
+
+  .chip {
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    color: var(--text-dim);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .chip.on {
+    color: var(--ok);
+    border-color: #2f9157;
+    background: rgba(101,255,142,0.06);
+  }
+
+  .console-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.65;
+    text-shadow: 0 0 6px rgba(101,255,142,0.14);
+  }
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--line); }
+  .line { white-space: pre-wrap; word-break: break-word; }
+  .ev { color: var(--text-dim); }
+  .pt { color: #7ec791; }
+  .stt { color: var(--bright); }
+  .cmd { color: var(--ok); }
+  .err { color: var(--err); }
+
+  .side {
+    overflow-y: auto;
+    padding: 10px;
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  }
+  .side::-webkit-scrollbar { width: 8px; }
+  .side::-webkit-scrollbar-thumb { background: var(--line); }
+
+  .heading {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-weight: 800;
+    color: var(--bright);
+  }
+
+  .section {
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    background: rgba(14, 31, 20, 0.75);
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(20, 45, 30, 0.7);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .section-body { padding: 8px 10px; }
+
+  .select {
+    width: 100%;
+    margin-top: 4px;
+    padding: 7px 10px;
+    background: #07130b;
+    border: 1px solid var(--line-hi);
+    color: var(--text);
+    font-family: inherit;
+  }
+
+  .kv {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  .k { color: var(--text-dim); }
+  .v { color: var(--bright); font-weight: 700; }
+
+  .meter {
+    display: grid;
+    grid-template-columns: 82px 1fr 58px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .track {
+    height: 8px;
+    border: 1px solid var(--line);
+    background: #07130b;
+    position: relative;
+  }
+  .fill { height: 100%; background: linear-gradient(90deg, #2e7d4e, var(--ok)); }
+  .fill.warn { background: linear-gradient(90deg, #7a6a24, var(--warn)); }
+  .fill.err { background: linear-gradient(90deg, #6d3241, var(--err)); }
+
+  .footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 14px;
+    border-top: 2px solid var(--line);
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .footer b { color: var(--bright); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">Mech-Comm</div>
+    <button class="btn start">Start</button>
+    <button class="btn stop" disabled>Stop</button>
+
+    <div class="badge"><span class="led ok"></span> Pipeline / Running</div>
+    <div class="badge"><span class="led ok"></span> MC / Armed</div>
+
+    <div class="stages">
+      <div class="badge"><span class="led ok"></span> MIC</div>
+      <div class="badge"><span class="led warn"></span> VAD</div>
+      <div class="badge"><span class="led ok"></span> STT</div>
+      <div class="badge"><span class="led ok"></span> INP</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="console">
+      <div class="console-head">
+        <div class="console-title">Tactical Event Feed</div>
+        <div class="chip on">Audio</div>
+        <div class="chip on">Speech</div>
+        <div class="chip on">STT</div>
+        <div class="chip on">Cmd</div>
+        <div class="chip on">Err</div>
+        <div style="flex:1"></div>
+        <button class="btn small">Copy</button>
+      </div>
+
+      <div class="console-body">
+        <div class="line ev">[AudioStarted] device=Microphone (Realtek Audio)</div>
+        <div class="line ev">[SpeechStart] at=120ms</div>
+        <div class="line pt">[Partial] alpha strike</div>
+        <div class="line stt">[Final] alpha strike  (340ms)</div>
+        <div class="line cmd">[Command] alpha_strike (conf=0.92)</div>
+        <div class="line cmd">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+        <div class="line ev">[SpeechEnd] at=890ms</div>
+        <div class="line ev">[SpeechStart] at=2100ms</div>
+        <div class="line pt">[Partial] target nearest</div>
+        <div class="line stt">[Final] target nearest  (280ms)</div>
+        <div class="line cmd">[Command] target_nearest (conf=0.95)</div>
+        <div class="line cmd">[Executed] target_nearest → TargetNearest</div>
+        <div class="line ev">[SpeechStart] at=4500ms</div>
+        <div class="line pt">[Partial] throttle forty</div>
+        <div class="line stt">[Final] throttle forty  (310ms)</div>
+        <div class="line cmd">[Command] throttle_40 (conf=0.88)</div>
+        <div class="line cmd">[Executed] throttle_40 → Throttle40</div>
+        <div class="line err">[Error] stt: recognition timeout after 5000ms</div>
+        <div class="line ev">[SpeechStart] at=7200ms</div>
+        <div class="line pt">[Partial] jump jets</div>
+        <div class="line stt">[Final] jump jets  (250ms)</div>
+        <div class="line cmd">[Command] jump_jets (conf=0.97)</div>
+        <div class="line cmd">[Executed] jump_jets → JumpJets</div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="heading">Config Blocks</div>
+
+      <div class="section">
+        <div class="section-head">Audio</div>
+        <div class="section-body">
+          <div class="k">Input device</div>
+          <select class="select">
+            <option>Microphone (Realtek Audio)</option>
+            <option>Headset Mic (USB)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">Preset Matrix</div>
+        <div class="section-body">
+          <select class="select">
+            <option>mwo_default</option>
+            <option>mwo_lights</option>
+            <option>mwo_assault</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">VAD</div>
+        <div class="section-body">
+          <div class="kv">
+            <div class="k">Threshold</div><div class="v">0.50</div>
+            <div class="k">Pre-buffer</div><div class="v">300 ms</div>
+            <div class="k">Min speech</div><div class="v">250 ms</div>
+            <div class="k">Min silence</div><div class="v">100 ms</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">STT</div>
+        <div class="section-body">
+          <div class="kv">
+            <div class="k">Engine</div><div class="v">vosk</div>
+            <div class="k">Language</div><div class="v">en</div>
+            <div class="k">Model path</div><div class="v">C:\models\vosk…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">Metrics</div>
+        <div class="section-body">
+          <div class="meter">
+            <div>Latency</div>
+            <div class="track"><div class="fill warn" style="width:30%"></div></div>
+            <div>295 ms</div>
+          </div>
+          <div class="meter">
+            <div>Commands</div>
+            <div class="track"><div class="fill" style="width:12%"></div></div>
+            <div>4</div>
+          </div>
+          <div class="meter">
+            <div>Errors</div>
+            <div class="track"><div class="fill err" style="width:4%"></div></div>
+            <div>1</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Build <b>0.1.0</b></span>
+    <span>|</span>
+    <span>Uptime <b>00:12:34</b></span>
+    <span>|</span>
+    <span>Sample <b>16000 Hz</b></span>
+    <span>|</span>
+    <span>Frame <b>30 ms</b></span>
+    <span>|</span>
+    <span>Mode <b>Tactical CRT</b></span>
+  </div>
+
+  <div class="crt-overlay"></div>
+</body>
+</html>

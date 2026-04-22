@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mech-Comm UI — Variant 6: Atlas Assault Station</title>
+<style>
+  /* ==========================================================================
+     VARIANT 6: ATLAS ASSAULT STATION
+     Heavier and more aggressive than Variant 3:
+     - massive armored modules
+     - stronger red/amber warning language
+     - assault-mech cockpit vibe
+     - still achievable in egui via Frame + stroke + painter accents
+     ========================================================================== */
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0e12;
+    --bg-2: #13151b;
+    --panel: #181b22;
+    --panel-2: #21252d;
+    --panel-3: #2a3039;
+    --border: #454b56;
+    --border-hi: #6a7381;
+    --text: #d9dde5;
+    --text-dim: #949cab;
+    --white: #f7f9ff;
+
+    --amber: #ffbf3f;
+    --amber-d: #7d5b14;
+    --ok: #69ff9a;
+    --ok-d: #1f6c3f;
+    --warn: #ffd25f;
+    --err: #ff7a86;
+    --err-d: #873340;
+
+    --console-bg: #090a0d;
+    --console-grid: rgba(255, 191, 63, 0.05);
+  }
+
+  body {
+    height: 100vh;
+    overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(255,191,63,0.08), transparent 55%),
+      linear-gradient(180deg, var(--bg-2), var(--bg));
+    display: flex;
+    flex-direction: column;
+  }
+
+  .top {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border-bottom: 3px solid var(--border);
+    box-shadow: inset 0 -1px 0 rgba(255,255,255,0.03);
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-right: 10px;
+  }
+  .brand .name {
+    color: var(--white);
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 17px;
+  }
+  .brand .sub {
+    color: var(--text-dim);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+  }
+
+  .plate {
+    padding: 4px 10px;
+    border: 2px solid var(--amber);
+    color: var(--amber);
+    background: rgba(255,191,63,0.06);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .btn {
+    padding: 7px 14px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-3), var(--panel));
+    color: var(--text);
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .btn.start { border-color: var(--ok-d); color: var(--ok); }
+  .btn.stop { border-color: var(--err-d); color: var(--err); opacity: 0.55; }
+  .btn.adv { border-color: var(--amber-d); color: var(--amber); }
+
+  .status-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-3), var(--panel-2));
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  .led {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #16191f;
+    border: 1px solid #2d323b;
+  }
+  .led.ok { background: var(--ok); box-shadow: 0 0 10px rgba(105,255,154,0.4); }
+  .led.warn { background: var(--warn); box-shadow: 0 0 10px rgba(255,210,95,0.3); }
+  .led.err { background: var(--err); box-shadow: 0 0 10px rgba(255,122,134,0.35); }
+
+  .stages {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+
+  .stage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, #232933, #1a1d24);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    overflow: hidden;
+  }
+
+  .console {
+    display: flex;
+    flex-direction: column;
+    background:
+      linear-gradient(to right, var(--console-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--console-grid) 1px, transparent 1px),
+      var(--console-bg);
+    background-size: 44px 44px;
+    border-right: 3px solid var(--border);
+  }
+
+  .console-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border-bottom: 2px solid var(--border);
+  }
+
+  .console-title {
+    color: var(--amber);
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .chip {
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    color: var(--text-dim);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .chip.on {
+    color: var(--amber);
+    border-color: var(--amber-d);
+    background: rgba(255,191,63,0.05);
+  }
+
+  .console-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    line-height: 1.68;
+  }
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--border); }
+  .line { white-space: pre-wrap; word-break: break-word; }
+  .ev { color: #a0a7b5; }
+  .pt { color: #7d8596; }
+  .stt { color: var(--amber); }
+  .cmd { color: var(--ok); }
+  .errline { color: var(--err); }
+
+  .right {
+    overflow-y: auto;
+    padding: 10px;
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+  }
+  .right::-webkit-scrollbar { width: 8px; }
+  .right::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .block-title {
+    margin: 6px 0 8px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--border);
+    color: var(--white);
+    font-weight: 900;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 12px;
+  }
+
+  .block {
+    margin-bottom: 9px;
+    border: 2px solid var(--border);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+  }
+
+  .block-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-3), var(--panel-2));
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 2px;
+  }
+
+  .block-body { padding: 9px 10px; }
+
+  .kv {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    font-size: 12px;
+  }
+  .kv .k { color: var(--text-dim); font-weight: 700; }
+  .kv .v { color: var(--text); font-weight: 900; }
+
+  .select {
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 2px solid var(--border);
+    background: #101218;
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .meter {
+    display: grid;
+    grid-template-columns: 92px 1fr 62px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .track {
+    height: 10px;
+    border: 2px solid var(--border);
+    background: #0d0f13;
+    overflow: hidden;
+  }
+  .fill { height: 100%; background: linear-gradient(90deg, rgba(255,191,63,0.35), rgba(255,191,63,0.95)); }
+  .fill.ok { background: linear-gradient(90deg, rgba(105,255,154,0.25), rgba(105,255,154,0.9)); }
+  .fill.err { background: linear-gradient(90deg, rgba(255,122,134,0.25), rgba(255,122,134,0.9)); }
+
+  .footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 14px;
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border-top: 3px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .footer b { color: var(--white); }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">
+      <div class="name">Mech-Comm</div>
+      <div class="sub">Atlas Assault Station</div>
+    </div>
+
+    <div class="plate">AS7-D COMMAND BUS</div>
+
+    <button class="btn start">Start</button>
+    <button class="btn stop" disabled>Stop</button>
+
+    <div class="status-box"><span class="led ok"></span> Pipeline / Running</div>
+    <div class="status-box"><span class="led ok"></span> Voice Link / Armed</div>
+
+    <div class="stages">
+      <div class="stage-pill"><span class="led ok"></span> MIC</div>
+      <div class="stage-pill"><span class="led warn"></span> VAD</div>
+      <div class="stage-pill"><span class="led ok"></span> STT</div>
+      <div class="stage-pill"><span class="led ok"></span> INP</div>
+    </div>
+
+    <button class="btn adv">Advanced…</button>
+  </div>
+
+  <div class="main">
+    <div class="console">
+      <div class="console-head">
+        <div class="console-title">Assault Command Feed</div>
+        <div class="chip on">Audio</div>
+        <div class="chip on">Speech</div>
+        <div class="chip on">STT</div>
+        <div class="chip on">Cmd</div>
+        <div class="chip on">Err</div>
+        <div style="flex:1"></div>
+        <button class="btn adv" style="padding:5px 10px;">Copy</button>
+      </div>
+
+      <div class="console-body">
+        <div class="line ev">[AudioStarted] device=Microphone (Realtek Audio)</div>
+        <div class="line ev">[SpeechStart] at=120ms</div>
+        <div class="line pt">[Partial] alpha strike</div>
+        <div class="line stt">[Final] alpha strike  (340ms)</div>
+        <div class="line cmd">[Command] alpha_strike (conf=0.92)</div>
+        <div class="line cmd">[Executed] alpha_strike → WeaponGroup1+2+3+4+5</div>
+        <div class="line ev">[SpeechEnd] at=890ms</div>
+        <div class="line ev">[SpeechStart] at=2100ms</div>
+        <div class="line pt">[Partial] target nearest</div>
+        <div class="line stt">[Final] target nearest  (280ms)</div>
+        <div class="line cmd">[Command] target_nearest (conf=0.95)</div>
+        <div class="line cmd">[Executed] target_nearest → TargetNearest</div>
+        <div class="line ev">[SpeechStart] at=4500ms</div>
+        <div class="line pt">[Partial] throttle forty</div>
+        <div class="line stt">[Final] throttle forty  (310ms)</div>
+        <div class="line cmd">[Command] throttle_40 (conf=0.88)</div>
+        <div class="line cmd">[Executed] throttle_40 → Throttle40</div>
+        <div class="line errline">[Error] stt: recognition timeout after 5000ms</div>
+        <div class="line ev">[SpeechStart] at=7200ms</div>
+        <div class="line pt">[Partial] jump jets</div>
+        <div class="line stt">[Final] jump jets  (250ms)</div>
+        <div class="line cmd">[Command] jump_jets (conf=0.97)</div>
+        <div class="line cmd">[Executed] jump_jets → JumpJets</div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="block-title">Pilot Systems</div>
+
+      <div class="block">
+        <div class="block-head">Audio Bus</div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">Input device</div><div class="v">Primary MIC</div>
+          </div>
+          <select class="select">
+            <option>Microphone (Realtek Audio)</option>
+            <option>Headset Mic (USB)</option>
+            <option>Stereo Mix</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">Combat Preset</div>
+        <div class="block-body">
+          <select class="select">
+            <option>mwo_default</option>
+            <option>mwo_assault</option>
+            <option>atlas-heavy</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">Recognition Stack</div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">VAD threshold</div><div class="v">0.50</div>
+            <div class="k">Pre-buffer</div><div class="v">300 ms</div>
+            <div class="k">STT engine</div><div class="v">vosk</div>
+            <div class="k">Language</div><div class="v">en</div>
+            <div class="k">Model path</div><div class="v">C:\models\vosk…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="block-head">Injection Layer</div>
+        <div class="block-body">
+          <div class="kv">
+            <div class="k">Mode</div><div class="v">ScanCode</div>
+            <div class="k">Delay</div><div class="v">50 ms</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="block-title">Combat Metrics</div>
+      <div class="block">
+        <div class="block-body">
+          <div class="meter">
+            <div>Latency</div>
+            <div class="track"><div class="fill" style="width:30%"></div></div>
+            <div>295 ms</div>
+          </div>
+          <div class="meter">
+            <div>Commands</div>
+            <div class="track"><div class="fill ok" style="width:12%"></div></div>
+            <div>4</div>
+          </div>
+          <div class="meter">
+            <div>Errors</div>
+            <div class="track"><div class="fill err" style="width:4%"></div></div>
+            <div>1</div>
+          </div>
+          <div class="meter">
+            <div>Dropped</div>
+            <div class="track"><div class="fill" style="width:0%"></div></div>
+            <div>0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Build <b>0.1.0</b></span>
+    <span>|</span>
+    <span>Atlas Profile <b>Heavy Assault</b></span>
+    <span>|</span>
+    <span>Sample <b>16000 Hz</b></span>
+    <span>|</span>
+    <span>Frame <b>30 ms</b></span>
+    <span>|</span>
+    <span>Uptime <b>00:12:34</b></span>
+  </div>
+</body>
+</html>
