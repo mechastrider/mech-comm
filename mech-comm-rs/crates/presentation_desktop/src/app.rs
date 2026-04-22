@@ -78,9 +78,10 @@ impl App for MechCommApp {
         });
 
         egui::SidePanel::right("side_panel")
-            .min_width(220.0)
-            .default_width(280.0)
-            .resizable(true)
+            .min_width(320.0)
+            .max_width(320.0)
+            .default_width(320.0)
+            .resizable(false)
             .frame(retro_theme::panel_frame().inner_margin(Margin::same(8)))
             .show(ctx, |ui| {
                 side_panel_settings(ui, &self.controller, &self.state, now);
@@ -132,81 +133,81 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         )
     };
 
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        retro_theme::brand_lockup(ui, "MECH-COMM", "COMBAT VOICE LINK");
+    let row_height = 36.0;
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), row_height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            retro_theme::brand_lockup(ui, "MECH-COMM", "COMBAT VOICE LINK");
 
-        if ui
-            .add_enabled_ui(is_idle, |ui| {
-                retro_theme::physical_button(ui, "START", Some(retro_theme::GREEN_OK))
-            })
-            .inner
-            .clicked()
-        {
-            controller.on_start_clicked();
-        }
+            if ui
+                .add_enabled_ui(is_idle, |ui| {
+                    retro_theme::physical_button(ui, "▶ START", Some(retro_theme::GREEN_OK))
+                })
+                .inner
+                .clicked()
+            {
+                controller.on_start_clicked();
+            }
 
-        if ui
-            .add_enabled_ui(!is_idle, |ui| {
-                retro_theme::physical_button(ui, "STOP", Some(retro_theme::RED_ALERT))
-            })
-            .inner
-            .clicked()
-        {
-            controller.on_stop_clicked();
-        }
+            if ui
+                .add_enabled_ui(!is_idle, |ui| {
+                    retro_theme::physical_button(ui, "■ STOP", Some(retro_theme::RED_ALERT))
+                })
+                .inner
+                .clicked()
+            {
+                controller.on_stop_clicked();
+            }
 
-        let (status_label, status_light, status_hover) = match &pipeline_status {
-            PipelineStatus::Idle => (
-                "IDLE",
-                IndicatorLight::Yellow,
-                "Pipeline is stopped.".to_owned(),
-            ),
-            PipelineStatus::Running => (
-                "RUNNING",
-                IndicatorLight::Green,
-                "Pipeline is running.".to_owned(),
-            ),
-            PipelineStatus::Error(err) => ("ERROR", IndicatorLight::Red, err.clone()),
-        };
-        retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
+            let (status_label, status_light, status_hover) = match &pipeline_status {
+                PipelineStatus::Idle => (
+                    "IDLE",
+                    IndicatorLight::Yellow,
+                    "Pipeline is stopped.".to_owned(),
+                ),
+                PipelineStatus::Running => (
+                    "RUNNING",
+                    IndicatorLight::Green,
+                    "Pipeline is running.".to_owned(),
+                ),
+                PipelineStatus::Error(err) => ("ERROR", IndicatorLight::Red, err.clone()),
+            };
+            retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
 
-        let mech_label = if voice_on {
-            "COMMS OPEN"
-        } else {
-            "COMMS SILENT"
-        };
-        let mech_light = if voice_on {
-            IndicatorLight::Green
-        } else {
-            IndicatorLight::Off
-        };
-        retro_theme::cockpit_indicator(
-            ui,
-            mech_label,
-            mech_light,
-            "Combat voice channel state.",
-        );
+            let mech_label = if voice_on {
+                "COMMS OPEN"
+            } else {
+                "COMMS SILENT"
+            };
+            retro_theme::radio_signal_indicator(
+                ui,
+                mech_label,
+                voice_on,
+                "Combat voice channel state.",
+            );
 
-        let remaining_width = ui.available_width().max(0.0);
-        ui.allocate_ui_with_layout(
-            egui::vec2(remaining_width, 24.0),
-            Layout::right_to_left(Align::Center),
-            |ui| {
-                ui.horizontal(|ui| {
-                    stage_indicator(ui, "MIC", &stages.mic, "Microphone / audio capture.");
-                    stage_indicator(ui, "VAD", &stages.vad, "Voice activity detection.");
-                    stage_indicator(ui, "STT", &stages.stt, "Speech-to-text recognition.");
-                    stage_indicator(
-                        ui,
-                        "INP",
-                        &stages.input,
-                        "Command to keyboard / game input.",
-                    );
-                });
-            },
-        );
-    });
+            let remaining_width = ui.available_width().max(0.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(remaining_width, row_height),
+                Layout::right_to_left(Align::Center),
+                |ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        stage_indicator(ui, "MIC", &stages.mic, "Microphone / audio capture.");
+                        stage_indicator(ui, "VAD", &stages.vad, "Voice activity detection.");
+                        stage_indicator(ui, "STT", &stages.stt, "Speech-to-text recognition.");
+                        stage_indicator(
+                            ui,
+                            "INP",
+                            &stages.input,
+                            "Command to keyboard / game input.",
+                        );
+                    });
+                },
+            );
+        },
+    );
 }
 
 fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
@@ -889,20 +890,24 @@ fn settings_value_row_colored(
     value: impl AsRef<str>,
     value_color: Color32,
 ) {
+    const LABEL_WIDTH: f32 = 92.0;
+    let value = value.as_ref();
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label).color(retro_theme::TEXT_DIM));
-        let remaining = ui.available_width().max(0.0);
-        ui.allocate_ui_with_layout(
-            egui::vec2(remaining, 18.0),
-            Layout::right_to_left(Align::Center),
-            |ui| {
-                ui.label(
-                    RichText::new(value.as_ref())
-                        .color(value_color)
-                        .family(FontFamily::Monospace),
-                );
-            },
+        ui.add_sized(
+            egui::vec2(LABEL_WIDTH, 18.0),
+            egui::Label::new(RichText::new(label).color(retro_theme::TEXT_DIM)),
         );
+        let value_width = (ui.available_width() - 6.0).max(32.0);
+        let response = ui.add_sized(
+            egui::vec2(value_width, 18.0),
+            egui::Label::new(
+                RichText::new(value)
+                    .color(value_color)
+                    .family(FontFamily::Monospace),
+            )
+            .truncate(),
+        );
+        response.on_hover_text(value);
     });
 }
 

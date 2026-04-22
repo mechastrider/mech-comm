@@ -201,6 +201,73 @@ pub fn cockpit_indicator(
     inner.response.on_hover_text(tooltip)
 }
 
+pub fn radio_signal_indicator(
+    ui: &mut Ui,
+    label: &str,
+    is_online: bool,
+    tooltip: &str,
+) -> egui::Response {
+    const INDICATOR_WIDTH: f32 = 138.0;
+
+    let frame = egui::Frame::new()
+        .fill(SURFACE_RAISED)
+        .stroke(Stroke::new(1.0, BORDER))
+        .inner_margin(Margin::symmetric(10, 4))
+        .corner_radius(CornerRadius::from(3));
+
+    let inner = frame.show(ui, |ui| {
+        ui.set_width(INDICATOR_WIDTH);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 10.0), Sense::hover());
+            let painter = ui.painter_at(rect);
+            let time = ui.input(|i| i.time) as f32;
+            let signal = if is_online {
+                GREEN_BRIGHT
+            } else {
+                TEXT_DIM.linear_multiply(0.7)
+            };
+            let pulse = if is_online {
+                ((time * 4.2).sin() + 1.0) * 0.5
+            } else {
+                0.0
+            };
+            let glow = signal.linear_multiply(0.06 + 0.60 * pulse);
+            let x0 = rect.left() + 1.0;
+            let y0 = rect.bottom() - 1.0;
+            let core = signal.linear_multiply(0.55 + 0.45 * pulse.max(0.2));
+
+            painter.circle_filled(egui::pos2(x0, y0), 1.8, core);
+            for radius in [3.0_f32, 5.5, 8.0] {
+                let center = egui::pos2(x0, y0);
+                painter.circle_stroke(center, radius, Stroke::new(1.2 + pulse * 0.9, glow));
+                painter.circle_stroke(
+                    center,
+                    radius - 0.6,
+                    Stroke::new(1.0, signal.linear_multiply(0.30 + 0.70 * pulse.max(0.15))),
+                );
+            }
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    egui::pos2(rect.left(), rect.top()),
+                    egui::pos2(x0 - 0.5, rect.bottom()),
+                ),
+                0.0,
+                SURFACE_RAISED,
+            );
+
+            ui.label(
+                RichText::new(label)
+                    .small()
+                    .strong()
+                    .color(TEXT_PRIMARY)
+                    .family(FontFamily::Monospace),
+            );
+        });
+    });
+    inner.response.on_hover_text(tooltip)
+}
+
 pub fn top_bar_accent_strip(ui: &mut Ui) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 2.0), Sense::hover());
@@ -222,7 +289,7 @@ pub fn raised_frame() -> egui::Frame {
 }
 
 pub fn brand_lockup(ui: &mut Ui, title: &str, subtitle: &str) -> egui::Response {
-    let desired_size = egui::vec2(220.0, 28.0);
+    let desired_size = egui::vec2(220.0, 36.0);
     let (rect, response) = ui.allocate_exact_size(desired_size, Sense::hover());
     let painter = ui.painter_at(rect);
 
@@ -243,8 +310,8 @@ pub fn brand_lockup(ui: &mut Ui, title: &str, subtitle: &str) -> egui::Response 
     );
     painter.line_segment(
         [
-            egui::pos2(rect.left(), rect.bottom() - 8.0),
-            egui::pos2(rect.right() - 6.0, rect.bottom() - 8.0),
+            egui::pos2(rect.left(), rect.bottom() - 13.0),
+            egui::pos2(rect.right() - 6.0, rect.bottom() - 13.0),
         ],
         Stroke::new(1.0, AMBER_DIM),
     );
