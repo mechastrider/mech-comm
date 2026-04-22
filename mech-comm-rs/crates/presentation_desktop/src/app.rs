@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::App;
-use egui::{CollapsingHeader, Color32, Key, Modal, Modifiers, RichText, ScrollArea, Ui};
+use egui::{
+    CollapsingHeader, Color32, Frame, Key, Margin, Modal, Modifiers, RichText, ScrollArea, Ui,
+};
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
 use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
@@ -116,22 +118,54 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
     ui.separator();
 
     let s = state.read().unwrap();
-    let (status_text, status_color) = match &s.status {
-        PipelineStatus::Idle => ("Idle".into(), Color32::GRAY),
-        PipelineStatus::Running => ("Running".into(), Color32::GREEN),
-        PipelineStatus::Error(e) => (e.clone(), Color32::RED),
-    };
-    ui.label(RichText::new(&status_text).color(status_color));
+    let (status_caption, status_bg, status_fg, status_hover): (&str, Color32, Color32, String) =
+        match &s.status {
+            PipelineStatus::Idle => (
+                "Idle",
+                Color32::from_rgb(58, 58, 62),
+                Color32::from_rgb(210, 210, 215),
+                "Pipeline is stopped.".into(),
+            ),
+            PipelineStatus::Running => (
+                "Running",
+                Color32::from_rgb(28, 110, 58),
+                Color32::WHITE,
+                "Pipeline is running.".into(),
+            ),
+            PipelineStatus::Error(e) => (
+                "Error",
+                Color32::from_rgb(150, 36, 40),
+                Color32::WHITE,
+                e.clone(),
+            ),
+        };
+    compact_badge(
+        ui,
+        status_caption,
+        status_bg,
+        status_fg,
+        status_hover.as_str(),
+    );
 
     ui.separator();
 
     let voice_on = controller.voice_input_enabled().load(Ordering::Relaxed);
-    let (mech_label, mech_color) = if voice_on {
-        ("MechComm: on", Color32::GREEN)
+    let (mech_caption, mech_bg, mech_fg, mech_hover) = if voice_on {
+        (
+            "MechComm · on",
+            Color32::from_rgb(28, 110, 58),
+            Color32::WHITE,
+            "Voice commands are sent to the game.",
+        )
     } else {
-        ("MechComm: off", Color32::from_rgb(255, 200, 40))
+        (
+            "MechComm · off",
+            Color32::from_rgb(120, 90, 28),
+            Color32::from_rgb(24, 22, 14),
+            "Voice commands are gated off (system command or toggle).",
+        )
     };
-    ui.label(RichText::new(mech_label).color(mech_color));
+    compact_badge(ui, mech_caption, mech_bg, mech_fg, mech_hover);
 
     ui.separator();
 
@@ -173,18 +207,30 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
     );
 }
 
+fn compact_badge(ui: &mut Ui, caption: &str, bg: Color32, fg: Color32, hover: &str) {
+    let inner = Frame::new()
+        .fill(bg)
+        .corner_radius(6.0)
+        .inner_margin(Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.label(RichText::new(caption).color(fg).strong());
+        });
+    if !hover.is_empty() {
+        inner.response.on_hover_text(hover);
+    }
+}
+
 fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
-    let (dot, color) = match status {
-        StageStatus::Ok => ("\u{25cf}", Color32::GREEN),
-        StageStatus::Idle => ("\u{25cf}", Color32::from_rgb(255, 200, 40)),
-        StageStatus::Error(_) => ("\u{25cf}", Color32::RED),
+    let (bg, fg) = match status {
+        StageStatus::Ok => (Color32::from_rgb(28, 110, 58), Color32::WHITE),
+        StageStatus::Idle => (Color32::from_rgb(120, 90, 28), Color32::from_rgb(24, 22, 14)),
+        StageStatus::Error(_) => (Color32::from_rgb(150, 36, 40), Color32::WHITE),
     };
     let hover = match status {
         StageStatus::Error(msg) => format!("{summary}\n\nError:\n{msg}"),
         _ => summary.to_string(),
     };
-    ui.label(RichText::new(format!("{dot} {label}")).color(color))
-        .on_hover_text(hover);
+    compact_badge(ui, label, bg, fg, hover.as_str());
 }
 
 fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
