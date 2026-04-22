@@ -63,7 +63,7 @@ impl App for MechCommApp {
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            central_panel_events(ui, &self.state);
+            central_panel_events(ui, &self.controller, &self.state, now);
         });
 
         let scan_models = {
@@ -135,22 +135,56 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 
     ui.separator();
 
-    stage_indicator(ui, "mic", &s.stages.mic);
-    stage_indicator(ui, "vad", &s.stages.vad);
-    stage_indicator(ui, "stt", &s.stages.stt);
-    stage_indicator(ui, "input", &s.stages.input);
+    stage_indicator(
+        ui,
+        "mic",
+        &s.stages.mic,
+        "Microphone / audio capture.\n\
+        • Green: capture started.\n\
+        • Yellow: idle or pipeline stopped.\n\
+        • Red: audio subsystem failed.",
+    );
+    stage_indicator(
+        ui,
+        "vad",
+        &s.stages.vad,
+        "Voice activity detection (speech vs silence).\n\
+        • Green: speech segment active.\n\
+        • Yellow: silence or not speaking.\n\
+        • Red: VAD engine failed.",
+    );
+    stage_indicator(
+        ui,
+        "stt",
+        &s.stages.stt,
+        "Speech-to-text (transcription).\n\
+        • Green: recognition produced text.\n\
+        • Yellow: no transcript yet (or after full pipeline reset).\n\
+        • Red: STT engine failed.",
+    );
+    stage_indicator(
+        ui,
+        "input",
+        &s.stages.input,
+        "Command → keyboard / game input.\n\
+        • Green: command recognized or keys sent.\n\
+        • Yellow: no command handled yet.\n\
+        • Red: keyboard / injection layer failed.",
+    );
 }
 
-fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus) {
+fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
     let (dot, color) = match status {
         StageStatus::Ok => ("\u{25cf}", Color32::GREEN),
         StageStatus::Idle => ("\u{25cf}", Color32::from_rgb(255, 200, 40)),
         StageStatus::Error(_) => ("\u{25cf}", Color32::RED),
     };
-    let response = ui.label(RichText::new(format!("{dot} {label}")).color(color));
-    if let StageStatus::Error(msg) = status {
-        response.on_hover_text(msg);
-    }
+    let hover = match status {
+        StageStatus::Error(msg) => format!("{summary}\n\nError:\n{msg}"),
+        _ => summary.to_string(),
+    };
+    ui.label(RichText::new(format!("{dot} {label}")).color(color))
+        .on_hover_text(hover);
 }
 
 fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
@@ -502,7 +536,12 @@ fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
         });
 }
 
-fn central_panel_events(ui: &mut Ui, state: &SharedViewState) {
+fn central_panel_events(
+    ui: &mut Ui,
+    controller: &UiController,
+    state: &SharedViewState,
+    now_secs: f64,
+) {
     let filter = state.read().unwrap().event_filter.clone();
     let mut local = filter.clone();
     let mut do_copy = false;
@@ -521,7 +560,11 @@ fn central_panel_events(ui: &mut Ui, state: &SharedViewState) {
     });
 
     if local != filter {
-        state.write().unwrap().event_filter = local;
+        {
+            let mut s = state.write().unwrap();
+            s.event_filter = local.clone();
+        }
+        controller.persist_event_log_filter(&local, now_secs);
     }
 
     ui.separator();
@@ -539,22 +582,30 @@ fn central_panel_events(ui: &mut Ui, state: &SharedViewState) {
     }
 
     let s = state.read().unwrap();
-    ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-        for event in &s.events {
-            if !s.event_filter.matches(event) {
-                continue;
-            }
-            let text = format_event(event);
-            match event_color(event) {
-                Some(color) => {
-                    ui.label(RichText::new(&text).color(color));
+    let space = ui.available_size();
+    ScrollArea::vertical()
+        .stick_to_bottom(true)
+        // Fill width up to the side panel so the vertical scrollbar sits on the settings edge,
+        // not hugging the longest log line.
+        .auto_shrink([false, true])
+        .max_width(space.x)
+        .max_height(space.y)
+        .show(ui, |ui| {
+            for event in &s.events {
+                if !s.event_filter.matches(event) {
+                    continue;
                 }
-                None => {
-                    ui.label(&text);
+                let text = format_event(event);
+                match event_color(event) {
+                    Some(color) => {
+                        ui.label(RichText::new(&text).color(color));
+                    }
+                    None => {
+                        ui.label(&text);
+                    }
                 }
             }
-        }
-    });
+        });
 }
 
 fn format_event(event: &PipelineEvent) -> String {

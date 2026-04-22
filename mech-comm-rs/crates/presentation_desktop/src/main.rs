@@ -25,12 +25,18 @@ use mech_comm_presentation_desktop::controller::{
 
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
 
-struct NoopAudio;
+#[derive(Default)]
+struct NoopAudio {
+    listening: bool,
+}
+
 impl AudioCapture for NoopAudio {
     fn start(&mut self, _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>) -> AppResult<()> {
+        self.listening = true;
         Ok(())
     }
     fn stop(&mut self) -> AppResult<()> {
+        self.listening = false;
         Ok(())
     }
     fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
@@ -40,10 +46,14 @@ impl AudioCapture for NoopAudio {
         Ok(vec![])
     }
     fn is_listening(&self) -> bool {
-        false
+        self.listening
     }
     fn metrics(&self) -> AudioCaptureMetrics {
         AudioCaptureMetrics::default()
+    }
+
+    fn active_input_label(&self) -> String {
+        "noop audio (demo)".into()
     }
 }
 
@@ -126,7 +136,7 @@ fn main() -> eframe::Result<()> {
 
     let (rx, sink) = ChannelEventSink::create();
 
-    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(NoopAudio));
+    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(NoopAudio::default()));
     let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(NoopVad)));
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
@@ -138,7 +148,11 @@ fn main() -> eframe::Result<()> {
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt.clone()));
+    let stop_uc = Arc::new(StopListeningUseCase::new(
+        audio.clone(),
+        stt.clone(),
+        sink.clone(),
+    ));
     let view_state = Arc::new(SharedViewState::default());
     let voice_input_enabled = Arc::new(AtomicBool::new(true));
     let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {

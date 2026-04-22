@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 use std::sync::RwLock;
 
-use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SttModelStatus};
+use mech_comm_application::dto::{
+    AppConfig, ConfigSaveState, EventLogFilter, PipelineEvent, SttModelStatus,
+};
 
 const MAX_EVENTS: usize = 1000;
 const LATENCY_WINDOW: usize = 32;
@@ -142,6 +144,30 @@ impl EventFilter {
     }
 }
 
+impl From<EventLogFilter> for EventFilter {
+    fn from(p: EventLogFilter) -> Self {
+        Self {
+            audio: p.audio,
+            speech: p.speech,
+            stt: p.stt,
+            command: p.command,
+            error: p.error,
+        }
+    }
+}
+
+impl From<&EventFilter> for EventLogFilter {
+    fn from(f: &EventFilter) -> Self {
+        Self {
+            audio: f.audio,
+            speech: f.speech,
+            stt: f.stt,
+            command: f.command,
+            error: f.error,
+        }
+    }
+}
+
 /// Background risky-settings apply: `Done(None)` success, `Done(Some(msg))` error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApplyJobState {
@@ -194,6 +220,13 @@ impl Default for AppViewState {
 
 impl AppViewState {
     pub fn push_event(&mut self, event: PipelineEvent) {
+        if let PipelineEvent::PartialText { text } = &event {
+            if let Some(PipelineEvent::PartialText { text: prev }) = self.events.last() {
+                if prev == text {
+                    return;
+                }
+            }
+        }
         if self.events.len() >= MAX_EVENTS {
             self.events.remove(0);
         }
@@ -202,3 +235,48 @@ impl AppViewState {
 }
 
 pub type SharedViewState = RwLock<AppViewState>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_event_skips_consecutive_duplicate_partials() {
+        let mut s = AppViewState::default();
+        s.push_event(PipelineEvent::PartialText {
+            text: "same".into(),
+        });
+        s.push_event(PipelineEvent::PartialText {
+            text: "same".into(),
+        });
+        assert_eq!(s.events.len(), 1);
+    }
+
+    #[test]
+    fn push_event_keeps_partial_after_different_partial() {
+        let mut s = AppViewState::default();
+        s.push_event(PipelineEvent::PartialText {
+            text: "a".into(),
+        });
+        s.push_event(PipelineEvent::PartialText {
+            text: "ab".into(),
+        });
+        s.push_event(PipelineEvent::PartialText {
+            text: "ab".into(),
+        });
+        assert_eq!(s.events.len(), 2);
+    }
+
+    #[test]
+    fn push_event_keeps_same_partial_after_non_partial() {
+        let mut s = AppViewState::default();
+        s.push_event(PipelineEvent::PartialText {
+            text: "x".into(),
+        });
+        s.push_event(PipelineEvent::SpeechEnd { at_ms: 1 });
+        s.push_event(PipelineEvent::PartialText {
+            text: "x".into(),
+        });
+        assert_eq!(s.events.len(), 3);
+    }
+}

@@ -11,7 +11,7 @@ use mech_comm_domain::{CommandNode, CommandSchema};
 use mech_comm_infrastructure::command::{merge_nodes_with_system, merge_schemas_with_system};
 
 use crate::app_view_state::{
-    AppViewState, ApplyJobState, PipelineStatus, SharedViewState, StageStatus,
+    AppViewState, ApplyJobState, EventFilter, PipelineStatus, SharedViewState, StageStatus,
 };
 
 const CHANNEL_BOUND: usize = 500;
@@ -133,6 +133,7 @@ impl UiController {
             None => {
                 s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 if let Ok(d) = self.settings.draft_snapshot() {
+                    s.event_filter = EventFilter::from(d.ui.event_log_filter);
                     s.settings_draft = d;
                 }
             }
@@ -146,8 +147,10 @@ impl UiController {
     pub fn open_advanced_settings(&self) {
         let _ = self.settings.sync_draft_from_active();
         if let Ok(d) = self.settings.draft_snapshot() {
+            let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
             s.settings_draft = d;
+            s.event_filter = event_filter;
             s.advanced_settings_open = true;
         }
     }
@@ -175,13 +178,36 @@ impl UiController {
     }
 
     pub fn finish_first_run(&self, now_secs: f64) {
-        let ui = mech_comm_application::dto::UiPreferences {
-            first_run_completed: true,
-        };
+        let mut ui = self
+            .settings
+            .active_snapshot()
+            .map(|c| c.ui)
+            .unwrap_or_default();
+        ui.first_run_completed = true;
         let _ = self.settings.set_ui_preferences(ui, now_secs);
         let mut s = self.view_state.write().unwrap();
         s.first_run_wizard_open = false;
-        s.settings_draft.ui.first_run_completed = true;
+        if let Ok(d) = self.settings.draft_snapshot() {
+            s.settings_draft = d;
+        } else {
+            s.settings_draft.ui.first_run_completed = true;
+        }
+    }
+
+    /// Persists event log filter toggles into [`AppConfig::ui`] (debounced save via [`SettingsUseCase::tick_persist`]).
+    pub fn persist_event_log_filter(&self, filter: &EventFilter, now_secs: f64) {
+        let Ok(mut cfg) = self.settings.active_snapshot() else {
+            return;
+        };
+        cfg.ui.event_log_filter = filter.into();
+        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+            tracing::error!(error = %e, "failed to persist event log filter");
+            return;
+        }
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+        }
     }
 
     pub fn dismiss_first_run(&self, now_secs: f64) {
@@ -335,8 +361,10 @@ impl UiController {
     pub fn on_discard_risky_clicked(&self) {
         let _ = self.settings.discard_draft_risky();
         if let Ok(d) = self.settings.draft_snapshot() {
+            let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
             s.settings_draft = d;
+            s.event_filter = event_filter;
         }
     }
 
@@ -356,8 +384,10 @@ impl UiController {
     pub fn sync_view_from_persisted_settings(&self, now_secs: f64) {
         let _ = self.settings.sync_draft_from_active();
         if let Ok(d) = self.settings.draft_snapshot() {
+            let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
             s.settings_draft = d;
+            s.event_filter = event_filter;
         }
 
         if let Ok(cfg) = self.settings.active_snapshot() {

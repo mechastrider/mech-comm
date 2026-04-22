@@ -2,19 +2,32 @@ use std::sync::{Arc, Mutex};
 
 use mech_comm_domain::AppResult;
 
-use crate::ports::{AudioCapture, SttEngine};
+use crate::dto::PipelineEvent;
+use crate::ports::{AudioCapture, EventSink, SttEngine};
 
 pub struct StopListeningUseCase {
     audio: Arc<Mutex<dyn AudioCapture>>,
     stt: Arc<Mutex<Box<dyn SttEngine>>>,
+    sink: Arc<dyn EventSink>,
 }
 
 impl StopListeningUseCase {
-    pub fn new(audio: Arc<Mutex<dyn AudioCapture>>, stt: Arc<Mutex<Box<dyn SttEngine>>>) -> Self {
-        Self { audio, stt }
+    pub fn new(
+        audio: Arc<Mutex<dyn AudioCapture>>,
+        stt: Arc<Mutex<Box<dyn SttEngine>>>,
+        sink: Arc<dyn EventSink>,
+    ) -> Self {
+        Self { audio, stt, sink }
     }
 
     pub fn execute(&self) -> AppResult<()> {
+        let was_listening = self
+            .audio
+            .lock()
+            .map_err(|e| mech_comm_domain::AppError::Other {
+                message: format!("audio lock poisoned: {e}"),
+            })?
+            .is_listening();
         {
             let mut stt = self
                 .stt
@@ -33,6 +46,9 @@ impl StopListeningUseCase {
                 })?;
             audio.stop()?;
         }
+        if was_listening {
+            self.sink.emit(PipelineEvent::AudioStopped);
+        }
         Ok(())
     }
 }
@@ -42,6 +58,29 @@ mod tests {
     use super::*;
     use mech_comm_domain::{AudioCaptureMetrics, AudioChunk, RecognitionResult};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    struct VecSink {
+        events: Mutex<Vec<PipelineEvent>>,
+    }
+
+    impl VecSink {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                events: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn events(&self) -> Vec<PipelineEvent> {
+            self.events.lock().unwrap().clone()
+        }
+    }
+
+    impl EventSink for VecSink {
+        fn emit(&self, event: PipelineEvent) {
+            self.events.lock().unwrap().push(event);
+        }
+    }
 
     struct FakeAudioCapture {
         started: AtomicBool,
@@ -51,6 +90,12 @@ mod tests {
         fn new_started() -> Self {
             Self {
                 started: AtomicBool::new(true),
+            }
+        }
+
+        fn new_idle() -> Self {
+            Self {
+                started: AtomicBool::new(false),
             }
         }
     }
@@ -128,11 +173,25 @@ mod tests {
     fn stop_listening_calls_audio_stop_and_stt_stop_streaming() {
         let audio = make_audio_started();
         let stt = make_stt_streaming();
+        let sink = VecSink::new();
 
-        let uc = StopListeningUseCase::new(audio.clone(), stt.clone());
+        let uc = StopListeningUseCase::new(audio.clone(), stt.clone(), sink.clone());
         uc.execute().unwrap();
 
         assert!(!audio.lock().unwrap().is_listening());
         assert!(!stt.lock().unwrap().is_streaming());
+        assert_eq!(sink.events(), vec![PipelineEvent::AudioStopped]);
+    }
+
+    #[test]
+    fn stop_listening_does_not_emit_audio_stopped_when_capture_idle() {
+        let audio = Arc::new(Mutex::new(FakeAudioCapture::new_idle()));
+        let stt = make_stt_streaming();
+        let sink = VecSink::new();
+
+        let uc = StopListeningUseCase::new(audio.clone(), stt.clone(), sink.clone());
+        uc.execute().unwrap();
+
+        assert!(sink.events().is_empty());
     }
 }

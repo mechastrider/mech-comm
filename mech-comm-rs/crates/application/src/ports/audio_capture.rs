@@ -7,6 +7,11 @@ pub trait AudioCapture: Send {
     fn list_devices(&self) -> AppResult<Vec<AudioDevice>>;
     fn is_listening(&self) -> bool;
     fn metrics(&self) -> AudioCaptureMetrics;
+
+    /// Label for the configured or default input (for diagnostics / event log).
+    fn active_input_label(&self) -> String {
+        "(unknown input)".into()
+    }
 }
 
 #[cfg(test)]

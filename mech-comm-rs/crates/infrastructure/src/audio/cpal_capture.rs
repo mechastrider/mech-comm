@@ -453,6 +453,17 @@ impl AudioCapture for CpalAudioCapture {
             last_rms: *self.state.last_rms.lock(),
         }
     }
+
+    fn active_input_label(&self) -> String {
+        if let Some(name) = &self.selected_device_name {
+            return name.clone();
+        }
+        let host = cpal::default_host();
+        host.default_input_device()
+            .and_then(|d| d.description().ok())
+            .map(|d| d.to_string())
+            .unwrap_or_else(|| "default input (no device name)".into())
+    }
 }
 
 impl CpalAudioCapture {

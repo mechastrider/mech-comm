@@ -89,7 +89,7 @@ fn run_with_fake(
 ) {
     let (rx, sink) = ChannelEventSink::create();
 
-    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudio));
+    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudio::default()));
     let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(FakeVad)));
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(FakeStt)));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
@@ -101,7 +101,11 @@ fn run_with_fake(
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt));
+    let stop_uc = Arc::new(StopListeningUseCase::new(
+        audio.clone(),
+        stt,
+        sink.clone(),
+    ));
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let view_state = Arc::new(SharedViewState::default());
@@ -196,7 +200,11 @@ fn run_with_real(
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt.clone()));
+    let stop_uc = Arc::new(StopListeningUseCase::new(
+        audio.clone(),
+        stt.clone(),
+        sink.clone(),
+    ));
     let view_state = Arc::new(SharedViewState::default());
     let voice_input_enabled = Arc::new(AtomicBool::new(true));
     let system_effects: Arc<dyn SystemCommandEffects> = Arc::new(DesktopSystemCommandEffects {
@@ -315,13 +323,18 @@ fn init_telemetry(log_level: &Option<String>) {
     }));
 }
 
-struct FakeAudio;
+#[derive(Default)]
+struct FakeAudio {
+    listening: bool,
+}
 
 impl AudioCapture for FakeAudio {
     fn start(&mut self, _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>) -> AppResult<()> {
+        self.listening = true;
         Ok(())
     }
     fn stop(&mut self) -> AppResult<()> {
+        self.listening = false;
         Ok(())
     }
     fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
@@ -331,10 +344,14 @@ impl AudioCapture for FakeAudio {
         Ok(vec![])
     }
     fn is_listening(&self) -> bool {
-        false
+        self.listening
     }
     fn metrics(&self) -> AudioCaptureMetrics {
         AudioCaptureMetrics::default()
+    }
+
+    fn active_input_label(&self) -> String {
+        "fake audio".into()
     }
 }
 
