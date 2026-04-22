@@ -4,19 +4,22 @@ use std::time::Duration;
 
 use eframe::App;
 use egui::{
-    CollapsingHeader, Color32, Frame, Key, Margin, Modal, Modifiers, RichText, ScrollArea, Ui,
+    Align, CollapsingHeader, Color32, FontFamily, Frame, Key, Layout, Margin, Modal, Modifiers,
+    RichText, ScrollArea, Stroke, Ui,
 };
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
 use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
 use crate::controller::UiController;
 use crate::model_picker::{silero_onnx_row, vosk_folder_row, ModelScanCache};
+use crate::retro_theme::{self, IndicatorLight};
 
 pub struct MechCommApp {
     controller: Arc<UiController>,
     state: Arc<SharedViewState>,
     first_frame: bool,
     model_scan: ModelScanCache,
+    session_started_secs: f64,
 }
 
 impl MechCommApp {
@@ -27,6 +30,7 @@ impl MechCommApp {
             state,
             first_frame: true,
             model_scan: ModelScanCache::default(),
+            session_started_secs: 0.0,
         }
     }
 }
@@ -37,6 +41,8 @@ impl App for MechCommApp {
 
         if self.first_frame {
             self.first_frame = false;
+            self.session_started_secs = now;
+            retro_theme::init(ctx);
             self.controller.refresh_devices();
             self.controller.refresh_presets();
             self.controller.sync_view_from_persisted_settings(now);
@@ -48,25 +54,51 @@ impl App for MechCommApp {
         self.controller.poll_apply_job();
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("Mech-Comm");
-                ui.separator();
-                top_panel_controls(ui, &self.controller, &self.state);
-            });
+            ui.visuals_mut().panel_fill = retro_theme::SURFACE;
+            Frame::new()
+                .fill(retro_theme::SURFACE)
+                .inner_margin(Margin::symmetric(16, 8))
+                .show(ui, |ui| {
+                    top_panel_controls(ui, &self.controller, &self.state);
+                    retro_theme::top_bar_accent_strip(ui);
+                });
+        });
+
+        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+            ui.visuals_mut().panel_fill = retro_theme::SURFACE;
+            Frame::new()
+                .fill(retro_theme::SURFACE)
+                .inner_margin(Margin::symmetric(16, 4))
+                .show(ui, |ui| {
+                    bottom_status_bar(
+                        ui,
+                        &self.controller,
+                        &self.state,
+                        now - self.session_started_secs,
+                    );
+                });
         });
 
         egui::SidePanel::right("side_panel")
-            .min_width(200.0)
-            .default_width(260.0)
+            .min_width(220.0)
+            .default_width(280.0)
             .resizable(true)
+            .frame(
+                Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
+                    .inner_margin(Margin::same(8)),
+            )
             .show(ctx, |ui| {
                 side_panel_settings(ui, &self.controller, &self.state, now);
                 side_panel_metrics(ui, &self.state);
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            central_panel_events(ui, &self.controller, &self.state, now);
-        });
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(retro_theme::PANEL_BG))
+            .show(ctx, |ui| {
+                central_panel_events(ui, &self.controller, &self.state, now);
+            });
 
         let scan_models = {
             let s = self.state.read().unwrap();
@@ -97,140 +129,95 @@ impl App for MechCommApp {
 }
 
 fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedViewState) {
-    let is_idle = {
+    let (is_idle, pipeline_status, stages, voice_on) = {
         let s = state.read().unwrap();
-        s.status == PipelineStatus::Idle
+        (
+            s.status == PipelineStatus::Idle,
+            s.status.clone(),
+            s.stages.clone(),
+            controller.voice_input_enabled().load(Ordering::Relaxed),
+        )
     };
 
-    if ui
-        .add_enabled(is_idle, egui::Button::new("Start"))
-        .clicked()
-    {
-        controller.on_start_clicked();
-    }
-    if ui
-        .add_enabled(!is_idle, egui::Button::new("Stop"))
-        .clicked()
-    {
-        controller.on_stop_clicked();
-    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.label(retro_theme::title_text("MECH-COMM"));
 
-    ui.separator();
+        if ui
+            .add_enabled_ui(is_idle, |ui| {
+                retro_theme::physical_button(ui, "START", Some(retro_theme::GREEN_OK))
+            })
+            .inner
+            .clicked()
+        {
+            controller.on_start_clicked();
+        }
 
-    let s = state.read().unwrap();
-    let (status_caption, status_bg, status_fg, status_hover): (&str, Color32, Color32, String) =
-        match &s.status {
+        if ui
+            .add_enabled_ui(!is_idle, |ui| {
+                retro_theme::physical_button(ui, "STOP", Some(retro_theme::RED_ALERT))
+            })
+            .inner
+            .clicked()
+        {
+            controller.on_stop_clicked();
+        }
+
+        let (status_label, status_light, status_hover) = match &pipeline_status {
             PipelineStatus::Idle => (
-                "Idle",
-                Color32::from_rgb(58, 58, 62),
-                Color32::from_rgb(210, 210, 215),
-                "Pipeline is stopped.".into(),
+                "IDLE",
+                IndicatorLight::Yellow,
+                "Pipeline is stopped.".to_owned(),
             ),
             PipelineStatus::Running => (
-                "Running",
-                Color32::from_rgb(28, 110, 58),
-                Color32::WHITE,
-                "Pipeline is running.".into(),
+                "RUNNING",
+                IndicatorLight::Green,
+                "Pipeline is running.".to_owned(),
             ),
-            PipelineStatus::Error(e) => (
-                "Error",
-                Color32::from_rgb(150, 36, 40),
-                Color32::WHITE,
-                e.clone(),
-            ),
+            PipelineStatus::Error(err) => ("ERROR", IndicatorLight::Red, err.clone()),
         };
-    compact_badge(
-        ui,
-        status_caption,
-        status_bg,
-        status_fg,
-        status_hover.as_str(),
-    );
+        retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
 
-    ui.separator();
+        let mech_label = if voice_on { "MC ON" } else { "MC OFF" };
+        let mech_light = if voice_on {
+            IndicatorLight::Green
+        } else {
+            IndicatorLight::Off
+        };
+        retro_theme::cockpit_indicator(
+            ui,
+            mech_label,
+            mech_light,
+            "Voice commands routed to the game input layer.",
+        );
 
-    let voice_on = controller.voice_input_enabled().load(Ordering::Relaxed);
-    let (mech_caption, mech_bg, mech_fg, mech_hover) = if voice_on {
-        (
-            "MechComm · on",
-            Color32::from_rgb(28, 110, 58),
-            Color32::WHITE,
-            "Voice commands are sent to the game.",
-        )
-    } else {
-        (
-            "MechComm · off",
-            Color32::from_rgb(120, 90, 28),
-            Color32::from_rgb(24, 22, 14),
-            "Voice commands are gated off (system command or toggle).",
-        )
-    };
-    compact_badge(ui, mech_caption, mech_bg, mech_fg, mech_hover);
-
-    ui.separator();
-
-    stage_indicator(
-        ui,
-        "mic",
-        &s.stages.mic,
-        "Microphone / audio capture.\n\
-        • Green: capture started.\n\
-        • Yellow: idle or pipeline stopped.\n\
-        • Red: audio subsystem failed.",
-    );
-    stage_indicator(
-        ui,
-        "vad",
-        &s.stages.vad,
-        "Voice activity detection (speech vs silence).\n\
-        • Green: speech segment active.\n\
-        • Yellow: silence or not speaking.\n\
-        • Red: VAD engine failed.",
-    );
-    stage_indicator(
-        ui,
-        "stt",
-        &s.stages.stt,
-        "Speech-to-text (transcription).\n\
-        • Green: recognition produced text.\n\
-        • Yellow: no transcript yet (or after full pipeline reset).\n\
-        • Red: STT engine failed.",
-    );
-    stage_indicator(
-        ui,
-        "input",
-        &s.stages.input,
-        "Command → keyboard / game input.\n\
-        • Green: command recognized or keys sent.\n\
-        • Yellow: no command handled yet.\n\
-        • Red: keyboard / injection layer failed.",
-    );
-}
-
-fn compact_badge(ui: &mut Ui, caption: &str, bg: Color32, fg: Color32, hover: &str) {
-    let inner = Frame::new()
-        .fill(bg)
-        .corner_radius(6.0)
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            ui.label(RichText::new(caption).color(fg).strong());
-        });
-    if !hover.is_empty() {
-        inner.response.on_hover_text(hover);
-    }
+        let remaining_width = ui.available_width().max(0.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(remaining_width, 24.0),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                stage_indicator(
+                    ui,
+                    "INP",
+                    &stages.input,
+                    "Command to keyboard / game input.",
+                );
+                stage_indicator(ui, "STT", &stages.stt, "Speech-to-text recognition.");
+                stage_indicator(ui, "VAD", &stages.vad, "Voice activity detection.");
+                stage_indicator(ui, "MIC", &stages.mic, "Microphone / audio capture.");
+            },
+        );
+    });
 }
 
 fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {
-    let (bg, fg) = match status {
-        StageStatus::Ok => (Color32::from_rgb(28, 110, 58), Color32::WHITE),
-        StageStatus::Idle => (Color32::from_rgb(120, 90, 28), Color32::from_rgb(24, 22, 14)),
-        StageStatus::Error(_) => (Color32::from_rgb(150, 36, 40), Color32::WHITE),
-    };
+    let light = stage_indicator_light(status);
     let hover = match status {
         StageStatus::Error(msg) => format!("{summary}\n\nError:\n{msg}"),
-        _ => summary.to_string(),
+        StageStatus::Idle => format!("{summary}\n\nStatus: idle"),
+        StageStatus::Ok => format!("{summary}\n\nStatus: active"),
     };
-    compact_badge(ui, label, bg, fg, hover.as_str());
+    retro_theme::cockpit_indicator(ui, label, light, &hover);
 }
 
 fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
@@ -259,26 +246,38 @@ fn side_panel_settings(
     state: &SharedViewState,
     now_secs: f64,
 ) {
-    ui.heading("Settings");
-    ui.separator();
+    ui.label(retro_theme::panel_heading("SETTINGS"));
+    ui.add_space(4.0);
 
     {
         let s = state.read().unwrap();
         let t = save_status_label(&s);
         if !t.is_empty() {
-            ui.label(RichText::new(t).color(Color32::LIGHT_GRAY));
+            ui.label(RichText::new(t).color(retro_theme::TEXT_DIM));
         }
     }
     let a = apply_status_label(controller);
     if !a.is_empty() {
-        ui.label(RichText::new(a).color(Color32::from_rgb(255, 200, 40)));
+        ui.label(RichText::new(a).color(retro_theme::YELLOW_BRIGHT));
     }
 
-    if ui.button("Advanced settings…").clicked() {
+    if ui
+        .add_sized(
+            [ui.available_width(), 26.0],
+            egui::Button::new(
+                RichText::new("ADVANCED...")
+                    .strong()
+                    .family(FontFamily::Monospace),
+            )
+            .fill(retro_theme::PHYSICAL_BTN_FILL)
+            .stroke(Stroke::new(2.0, retro_theme::BORDER)),
+        )
+        .clicked()
+    {
         controller.open_advanced_settings();
     }
 
-    ui.separator();
+    ui.add_space(8.0);
 
     CollapsingHeader::new("Audio")
         .default_open(true)
@@ -288,7 +287,7 @@ fn side_panel_settings(
                 (s.devices.clone(), s.selected_device)
             };
 
-            ui.label("Device:");
+            ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
             let mut local_sel = selected_device.unwrap_or(0);
             let combo = egui::ComboBox::from_id_salt("device_select")
                 .selected_text(
@@ -330,10 +329,10 @@ fn side_panel_settings(
         CollapsingHeader::new("VAD")
             .default_open(true)
             .show(ui, |ui| {
-                ui.label(format!("Threshold: {:.2}", active.vad.threshold));
-                ui.label(format!("Pre-buffer: {} ms", active.vad.pre_buffer_ms));
-                ui.label(format!("Min speech: {} ms", active.vad.min_speech_ms));
-                ui.label(format!("Min silence: {} ms", active.vad.min_silence_ms));
+                settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
+                settings_value_row(ui, "Pre-buffer", format!("{} ms", active.vad.pre_buffer_ms));
+                settings_value_row(ui, "Min speech", format!("{} ms", active.vad.min_speech_ms));
+                settings_value_row(ui, "Min silence", format!("{} ms", active.vad.min_silence_ms));
             });
 
         CollapsingHeader::new("STT")
@@ -342,12 +341,17 @@ fn side_panel_settings(
                 let engine = match active.stt.engine {
                     SttEngineKind::Vosk => "vosk",
                 };
-                ui.label(format!("Engine: {engine}"));
-                ui.label(format!("Language: {}", active.stt.language));
+                settings_value_row(ui, "Engine", engine);
+                settings_value_row(ui, "Language", active.stt.language.as_str());
                 if active.stt.model_path.is_empty() {
-                    ui.label(RichText::new("Vosk folder: (not set)").color(Color32::YELLOW));
+                    settings_value_row_colored(
+                        ui,
+                        "Vosk folder",
+                        "(not set)",
+                        retro_theme::YELLOW_BRIGHT,
+                    );
                 } else {
-                    ui.label(format!("Vosk folder: {}", active.stt.model_path));
+                    settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
                 }
             });
 
@@ -359,8 +363,8 @@ fn side_panel_settings(
                     KeyInputMode::ScanCode => "ScanCode",
                     KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
                 };
-                ui.label(format!("Mode: {mode}"));
-                ui.label(format!("Delay: {} ms", active.keyboard.default_delay_ms));
+                settings_value_row(ui, "Mode", mode);
+                settings_value_row(ui, "Delay", format!("{} ms", active.keyboard.default_delay_ms));
             });
     }
 }
@@ -375,109 +379,162 @@ fn advanced_settings_window(
         return;
     }
 
-    let modal_response = Modal::new(egui::Id::new("mech_comm_advanced_settings")).show(
-        ctx,
-        |ui| {
-            ui.set_min_width(420.0);
-            ui.heading("Advanced settings");
-            ui.horizontal(|ui| {
-                if ui.button("Close").clicked() {
-                    controller.close_advanced_settings();
-                }
+    let modal_response = Modal::new(egui::Id::new("mech_comm_advanced_settings")).show(ctx, |ui| {
+        ui.set_min_width(520.0);
+        Frame::new()
+            .fill(retro_theme::SURFACE)
+            .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
+            .inner_margin(Margin::ZERO)
+            .show(ui, |ui| {
+                Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .inner_margin(Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        modal_header(ui, "ADVANCED SETTINGS", "CLOSE", || {
+                            controller.close_advanced_settings();
+                        });
+                        ui.label(
+                            RichText::new(
+                                "Risky parameters require Apply and stop the pipeline if it is running.",
+                            )
+                            .color(retro_theme::TEXT_DIM),
+                        );
+                    });
+
+                retro_theme::top_bar_accent_strip(ui);
+
+                Frame::new()
+                    .fill(retro_theme::PANEL_BG)
+                    .inner_margin(Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        let mut draft = state.read().unwrap().settings_draft.clone();
+
+                        ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
+                            modal_section_heading(ui, "STT (VOSK)");
+                            vosk_folder_row(
+                                ui,
+                                &mut draft.stt.model_path,
+                                &models.vosk_folders,
+                                "adv_stt",
+                            );
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("Language").color(retro_theme::TEXT_DIM));
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut draft.stt.language)
+                                        .desired_width(140.0),
+                                );
+                            });
+
+                            ui.add_space(8.0);
+                            modal_section_heading(ui, "VAD (SILERO)");
+                            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+                            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "adv_vad");
+                            draft.vad.model_path = if vad_path.trim().is_empty() {
+                                None
+                            } else {
+                                Some(vad_path)
+                            };
+                            ui.add(
+                                egui::Slider::new(&mut draft.vad.threshold, 0.0_f32..=1.0_f32)
+                                    .text("threshold"),
+                            );
+                            ui.add(
+                                egui::Slider::new(&mut draft.vad.pre_buffer_ms, 0..=2000)
+                                    .text("pre-buffer ms"),
+                            );
+                            ui.add(
+                                egui::Slider::new(&mut draft.vad.min_speech_ms, 0..=2000)
+                                    .text("min speech ms"),
+                            );
+                            ui.add(
+                                egui::Slider::new(&mut draft.vad.min_silence_ms, 0..=3000)
+                                    .text("min silence ms"),
+                            );
+
+                            ui.add_space(8.0);
+                            modal_section_heading(ui, "AUDIO (RISKY)");
+                            ui.add(
+                                egui::Slider::new(&mut draft.audio.sample_rate, 8000..=48000)
+                                    .text("sample_rate"),
+                            );
+                            ui.add(egui::Slider::new(&mut draft.audio.channels, 1..=2).text("channels"));
+                            ui.add(egui::Slider::new(&mut draft.audio.frame_ms, 10..=100).text("frame_ms"));
+
+                            ui.add_space(8.0);
+                            modal_section_heading(ui, "KEYBOARD");
+                            egui::ComboBox::from_id_salt("kbd_mode_adv")
+                                .selected_text(match draft.keyboard.mode {
+                                    KeyInputMode::VK => "VK",
+                                    KeyInputMode::ScanCode => "ScanCode",
+                                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                                })
+                                .show_ui(ui, |ui| {
+                                    if ui
+                                        .selectable_label(draft.keyboard.mode == KeyInputMode::VK, "VK")
+                                        .clicked()
+                                    {
+                                        draft.keyboard.mode = KeyInputMode::VK;
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            draft.keyboard.mode == KeyInputMode::ScanCode,
+                                            "ScanCode",
+                                        )
+                                        .clicked()
+                                    {
+                                        draft.keyboard.mode = KeyInputMode::ScanCode;
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            draft.keyboard.mode == KeyInputMode::ScanCodeWithExtended,
+                                            "ScanCode+Extended",
+                                        )
+                                        .clicked()
+                                    {
+                                        draft.keyboard.mode = KeyInputMode::ScanCodeWithExtended;
+                                    }
+                                });
+                            ui.add(
+                                egui::Slider::new(&mut draft.keyboard.default_delay_ms, 0..=500)
+                                    .text("delay ms"),
+                            );
+                        });
+
+                        state.write().unwrap().settings_draft = draft.clone();
+
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if retro_theme::physical_button(
+                                ui,
+                                "APPLY",
+                                Some(retro_theme::GREEN_OK),
+                            )
+                            .clicked()
+                            {
+                                controller.on_apply_risky_clicked();
+                            }
+                            if retro_theme::physical_button(
+                                ui,
+                                "CANCEL",
+                                Some(retro_theme::RED_ALERT),
+                            )
+                            .clicked()
+                            {
+                                controller.on_discard_risky_clicked();
+                                controller.close_advanced_settings();
+                            }
+                        });
+
+                        if let Ok(true) = controller.settings().draft_risky_differs_from_active() {
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new("Unsaved risky changes")
+                                    .color(retro_theme::YELLOW_BRIGHT),
+                            );
+                        }
+                    });
             });
-            ui.label("Risky parameters require Apply and stop the pipeline if it is running.");
-            ui.separator();
-
-            let mut draft = state.read().unwrap().settings_draft.clone();
-
-            ui.heading("STT (Vosk)");
-            vosk_folder_row(
-                ui,
-                &mut draft.stt.model_path,
-                &models.vosk_folders,
-                "adv_stt",
-            );
-            ui.horizontal(|ui| {
-                ui.label("Language:");
-                ui.add(egui::TextEdit::singleline(&mut draft.stt.language).desired_width(120.0));
-            });
-
-            ui.heading("VAD (Silero)");
-            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "adv_vad");
-            draft.vad.model_path = if vad_path.trim().is_empty() {
-                None
-            } else {
-                Some(vad_path)
-            };
-            ui.add(
-                egui::Slider::new(&mut draft.vad.threshold, 0.0_f32..=1.0_f32).text("threshold"),
-            );
-            ui.add(egui::Slider::new(&mut draft.vad.pre_buffer_ms, 0..=2000).text("pre-buffer ms"));
-            ui.add(egui::Slider::new(&mut draft.vad.min_speech_ms, 0..=2000).text("min speech ms"));
-            ui.add(
-                egui::Slider::new(&mut draft.vad.min_silence_ms, 0..=3000).text("min silence ms"),
-            );
-
-            ui.heading("Audio (risky)");
-            ui.add(
-                egui::Slider::new(&mut draft.audio.sample_rate, 8000..=48000).text("sample_rate"),
-            );
-            ui.add(egui::Slider::new(&mut draft.audio.channels, 1..=2).text("channels"));
-            ui.add(egui::Slider::new(&mut draft.audio.frame_ms, 10..=100).text("frame_ms"));
-
-            ui.heading("Keyboard");
-            egui::ComboBox::from_id_salt("kbd_mode_adv")
-                .selected_text(match draft.keyboard.mode {
-                    KeyInputMode::VK => "VK",
-                    KeyInputMode::ScanCode => "ScanCode",
-                    KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
-                })
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(draft.keyboard.mode == KeyInputMode::VK, "VK")
-                        .clicked()
-                    {
-                        draft.keyboard.mode = KeyInputMode::VK;
-                    }
-                    if ui
-                        .selectable_label(draft.keyboard.mode == KeyInputMode::ScanCode, "ScanCode")
-                        .clicked()
-                    {
-                        draft.keyboard.mode = KeyInputMode::ScanCode;
-                    }
-                    if ui
-                        .selectable_label(
-                            draft.keyboard.mode == KeyInputMode::ScanCodeWithExtended,
-                            "ScanCode+Extended",
-                        )
-                        .clicked()
-                    {
-                        draft.keyboard.mode = KeyInputMode::ScanCodeWithExtended;
-                    }
-                });
-            ui.add(
-                egui::Slider::new(&mut draft.keyboard.default_delay_ms, 0..=500).text("delay ms"),
-            );
-
-            state.write().unwrap().settings_draft = draft.clone();
-
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
-                    controller.on_apply_risky_clicked();
-                }
-                if ui.button("Cancel").clicked() {
-                    controller.on_discard_risky_clicked();
-                    controller.close_advanced_settings();
-                }
-            });
-
-            if let Ok(true) = controller.settings().draft_risky_differs_from_active() {
-                ui.label(RichText::new("Unsaved risky changes").color(Color32::YELLOW));
-            }
-        },
-    );
+    });
     if modal_response.should_close() {
         controller.close_advanced_settings();
     }
@@ -495,69 +552,98 @@ fn first_run_wizard_window(
     }
 
     let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
-        ui.set_min_width(440.0);
-        ui.heading("Welcome to Mech-Comm");
-        ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
-                controller.dismiss_first_run(now_secs);
-            }
-        });
-        ui.label("Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX (paths can be typed).");
-        ui.separator();
+        ui.set_min_width(520.0);
+        Frame::new()
+            .fill(retro_theme::SURFACE)
+            .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
+            .inner_margin(Margin::ZERO)
+            .show(ui, |ui| {
+                Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .inner_margin(Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
+                            controller.dismiss_first_run(now_secs);
+                        });
+                        ui.label(
+                            RichText::new(
+                                "Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX.",
+                            )
+                            .color(retro_theme::TEXT_DIM),
+                        );
+                    });
 
-        let (devices, selected_device) = {
-            let s = state.read().unwrap();
-            (s.devices.clone(), s.selected_device)
-        };
+                retro_theme::top_bar_accent_strip(ui);
 
-        ui.label("Microphone:");
-        let mut local_sel = selected_device.unwrap_or(0);
-        let combo = egui::ComboBox::from_id_salt("first_run_mic")
-            .selected_text(
-                devices
-                    .get(local_sel)
-                    .cloned()
-                    .unwrap_or_else(|| "No device".into()),
-            )
-            .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
-                devices.get(i).cloned().unwrap_or_default()
+                Frame::new()
+                    .fill(retro_theme::PANEL_BG)
+                    .inner_margin(Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        let (devices, selected_device) = {
+                            let s = state.read().unwrap();
+                            (s.devices.clone(), s.selected_device)
+                        };
+
+                        let mut draft = state.read().unwrap().settings_draft.clone();
+
+                        modal_section_heading(ui, "MICROPHONE");
+                        let mut local_sel = selected_device.unwrap_or(0);
+                        let combo = egui::ComboBox::from_id_salt("first_run_mic")
+                            .selected_text(
+                                devices
+                                    .get(local_sel)
+                                    .cloned()
+                                    .unwrap_or_else(|| "No device".into()),
+                            )
+                            .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
+                                devices.get(i).cloned().unwrap_or_default()
+                            });
+                        if combo.changed() && !devices.is_empty() {
+                            controller.on_device_changed(local_sel, now_secs);
+                        }
+
+                        ui.add_space(8.0);
+                        modal_section_heading(ui, "MODEL PATHS");
+                        vosk_folder_row(
+                            ui,
+                            &mut draft.stt.model_path,
+                            &models.vosk_folders,
+                            "first_stt",
+                        );
+                        let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+                        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
+                        draft.vad.model_path = if vad_path.trim().is_empty() {
+                            None
+                        } else {
+                            Some(vad_path)
+                        };
+
+                        state.write().unwrap().settings_draft = draft.clone();
+                        controller.refresh_stt_model_status();
+                        let status = state.read().unwrap().stt_model_status;
+                        ui.add_space(8.0);
+                        settings_value_row(ui, "Model status", format!("{status:?}"));
+
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            if retro_theme::physical_button(
+                                ui,
+                                "FINISH",
+                                Some(retro_theme::GREEN_OK),
+                            )
+                            .clicked()
+                            {
+                                let d = state.read().unwrap().settings_draft.clone();
+                                let _ = controller.settings().set_draft(d);
+                                controller.on_apply_risky_clicked();
+                                controller.finish_first_run(now_secs);
+                            }
+                            if retro_theme::physical_button(ui, "SKIP", None).clicked() {
+                                controller.dismiss_first_run(now_secs);
+                            }
+                        });
+                    });
             });
-        if combo.changed() && !devices.is_empty() {
-            controller.on_device_changed(local_sel, now_secs);
-        }
-
-        let mut draft = state.read().unwrap().settings_draft.clone();
-        vosk_folder_row(
-            ui,
-            &mut draft.stt.model_path,
-            &models.vosk_folders,
-            "first_stt",
-        );
-        let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
-        draft.vad.model_path = if vad_path.trim().is_empty() {
-            None
-        } else {
-            Some(vad_path)
-        };
-
-        state.write().unwrap().settings_draft = draft.clone();
-        controller.refresh_stt_model_status();
-        let status = state.read().unwrap().stt_model_status;
-        ui.label(format!("Model status: {status:?}"));
-
-        ui.separator();
-        ui.horizontal(|ui| {
-            if ui.button("Finish").clicked() {
-                let d = state.read().unwrap().settings_draft.clone();
-                let _ = controller.settings().set_draft(d);
-                controller.on_apply_risky_clicked();
-                controller.finish_first_run(now_secs);
-            }
-            if ui.button("Skip for now").clicked() {
-                controller.dismiss_first_run(now_secs);
-            }
-        });
     });
     // Block main window; do not dismiss on backdrop click (avoid accidental skip).
     if modal_response.is_top_modal
@@ -569,17 +655,40 @@ fn first_run_wizard_window(
 }
 
 fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
-    ui.separator();
-    CollapsingHeader::new("Metrics")
-        .default_open(true)
-        .show(ui, |ui| {
-            let s = state.read().unwrap();
-            let avg = s.metrics.avg_latency_ms();
-            ui.label(format!("Avg latency: {avg:.1} ms"));
-            ui.label(format!("Commands: {}", s.metrics.command_count));
-            ui.label(format!("Errors: {}", s.metrics.error_count));
-            ui.label(format!("Dropped chunks: {}", s.metrics.dropped_chunks));
-        });
+    ui.add_space(8.0);
+    ui.label(retro_theme::panel_heading("METRICS"));
+    ui.add_space(4.0);
+
+    let s = state.read().unwrap();
+    let avg_latency = s.metrics.avg_latency_ms();
+    retro_theme::metric_gauge(
+        ui,
+        "Avg latency",
+        (avg_latency as f32 / 1000.0).clamp(0.0, 1.0),
+        &format!("{avg_latency:.0} ms"),
+        retro_theme::AMBER_DIM,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Commands",
+        (s.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
+        &s.metrics.command_count.to_string(),
+        retro_theme::AMBER_DIM,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Errors",
+        (s.metrics.error_count as f32 / 10.0).clamp(0.0, 1.0),
+        &s.metrics.error_count.to_string(),
+        retro_theme::RED_ALERT,
+    );
+    retro_theme::metric_gauge(
+        ui,
+        "Dropped",
+        (s.metrics.dropped_chunks as f32 / 10.0).clamp(0.0, 1.0),
+        &s.metrics.dropped_chunks.to_string(),
+        retro_theme::AMBER_DIM,
+    );
 }
 
 fn central_panel_events(
@@ -591,67 +700,89 @@ fn central_panel_events(
     let filter = state.read().unwrap().event_filter.clone();
     let mut local = filter.clone();
     let mut do_copy = false;
+    let panel_size = ui.available_size();
 
-    ui.horizontal(|ui| {
-        ui.heading("Event Log");
-        ui.separator();
-        ui.checkbox(&mut local.audio, "Audio");
-        ui.checkbox(&mut local.speech, "Speech");
-        ui.checkbox(&mut local.stt, "STT");
-        ui.checkbox(&mut local.command, "Cmd");
-        ui.checkbox(&mut local.error, "Err");
-        if ui.button("Copy").clicked() {
-            do_copy = true;
-        }
-    });
-
-    if local != filter {
-        {
-            let mut s = state.write().unwrap();
-            s.event_filter = local.clone();
-        }
-        controller.persist_event_log_filter(&local, now_secs);
-    }
-
-    ui.separator();
-
-    if do_copy {
-        let s = state.read().unwrap();
-        let text: String = s
-            .events
-            .iter()
-            .filter(|e| s.event_filter.matches(e))
-            .map(format_event)
-            .collect::<Vec<_>>()
-            .join("\n");
-        ui.ctx().copy_text(text);
-    }
-
-    let s = state.read().unwrap();
-    let space = ui.available_size();
-    ScrollArea::vertical()
-        .stick_to_bottom(true)
-        // Fill width up to the side panel so the vertical scrollbar sits on the settings edge,
-        // not hugging the longest log line.
-        .auto_shrink([false, true])
-        .max_width(space.x)
-        .max_height(space.y)
+    Frame::new()
+        .fill(retro_theme::SURFACE)
+        .stroke(Stroke::new(2.0, retro_theme::AMBER_DIM))
+        .inner_margin(Margin::ZERO)
         .show(ui, |ui| {
-            for event in &s.events {
-                if !s.event_filter.matches(event) {
-                    continue;
-                }
-                let text = format_event(event);
-                match event_color(event) {
-                    Some(color) => {
-                        ui.label(RichText::new(&text).color(color));
+            ui.set_min_size(panel_size);
+            Frame::new()
+                .fill(retro_theme::SURFACE)
+                .inner_margin(Margin::symmetric(12, 6))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(retro_theme::panel_heading("EVENT LOG"));
+                        filter_toggle(ui, "Audio", &mut local.audio);
+                        filter_toggle(ui, "Speech", &mut local.speech);
+                        filter_toggle(ui, "STT", &mut local.stt);
+                        filter_toggle(ui, "Cmd", &mut local.command);
+                        filter_toggle(ui, "Err", &mut local.error);
+
+                        let remaining = ui.available_width().max(0.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(remaining, 22.0),
+                            Layout::right_to_left(Align::Center),
+                            |ui| {
+                                if retro_theme::physical_button(ui, "COPY", None).clicked() {
+                                    do_copy = true;
+                                }
+                            },
+                        );
+                    });
+                });
+
+            retro_theme::top_bar_accent_strip(ui);
+
+            let body_size = ui.available_size();
+            Frame::new()
+                .fill(retro_theme::CONSOLE_BG)
+                .inner_margin(Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.set_min_size(body_size);
+                    if local != filter {
+                        {
+                            let mut s = state.write().unwrap();
+                            s.event_filter = local.clone();
+                        }
+                        controller.persist_event_log_filter(&local, now_secs);
                     }
-                    None => {
-                        ui.label(&text);
+
+                    if do_copy {
+                        let s = state.read().unwrap();
+                        let text: String = s
+                            .events
+                            .iter()
+                            .filter(|e| s.event_filter.matches(e))
+                            .map(format_event)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        ui.ctx().copy_text(text);
                     }
-                }
-            }
-        });
+
+                    let s = state.read().unwrap();
+                    let space = ui.available_size();
+                    ScrollArea::vertical()
+                        .stick_to_bottom(true)
+                        .auto_shrink([false, true])
+                        .max_width(space.x)
+                        .max_height(space.y)
+                        .show(ui, |ui| {
+                            for event in &s.events {
+                                if !s.event_filter.matches(event) {
+                                    continue;
+                                }
+                                let text = format_event(event);
+                                let line = RichText::new(text)
+                                    .family(FontFamily::Monospace)
+                                    .size(12.0)
+                                    .color(event_color(event).unwrap_or(retro_theme::TEXT_PRIMARY));
+                                ui.label(line);
+                            }
+                        });
+                });
+    });
 }
 
 fn format_event(event: &PipelineEvent) -> String {
@@ -691,9 +822,191 @@ fn event_color(event: &PipelineEvent) -> Option<Color32> {
     match event {
         PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
         PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
-            Some(Color32::from_rgb(120, 255, 120))
+            Some(retro_theme::GREEN_BRIGHT)
         }
-        PipelineEvent::PartialText { .. } => Some(Color32::GRAY),
-        _ => None,
+        PipelineEvent::PartialText { .. } => Some(retro_theme::TEXT_DIM),
+        PipelineEvent::FinalText { .. } => Some(retro_theme::AMBER),
+        PipelineEvent::AudioStarted { .. }
+        | PipelineEvent::AudioStopped
+        | PipelineEvent::SpeechStart { .. }
+        | PipelineEvent::SpeechEnd { .. } => Some(Color32::from_rgb(0x99, 0x99, 0x99)),
     }
+}
+
+fn filter_toggle(ui: &mut Ui, label: &str, value: &mut bool) {
+    let fill = if *value {
+        retro_theme::SURFACE
+    } else {
+        retro_theme::SURFACE_RAISED
+    };
+    let stroke = if *value {
+        retro_theme::GREEN_OK
+    } else {
+        retro_theme::BORDER
+    };
+    let text = if *value {
+        retro_theme::GREEN_BRIGHT
+    } else {
+        retro_theme::TEXT_DIM
+    };
+    if ui
+        .add(
+            egui::Button::new(
+                RichText::new(label)
+                    .small()
+                    .color(text)
+                    .family(FontFamily::Monospace),
+            )
+            .fill(fill)
+            .stroke(Stroke::new(1.0, stroke)),
+        )
+        .clicked()
+    {
+        *value = !*value;
+    }
+}
+
+fn settings_value_row(ui: &mut Ui, label: &str, value: impl AsRef<str>) {
+    settings_value_row_colored(ui, label, value, retro_theme::TEXT_PRIMARY);
+}
+
+fn settings_value_row_colored(
+    ui: &mut Ui,
+    label: &str,
+    value: impl AsRef<str>,
+    value_color: Color32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).color(retro_theme::TEXT_DIM));
+        let remaining = ui.available_width().max(0.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(remaining, 18.0),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                ui.label(
+                    RichText::new(value.as_ref())
+                        .color(value_color)
+                        .family(FontFamily::Monospace),
+                );
+            },
+        );
+    });
+}
+
+fn stage_indicator_light(status: &StageStatus) -> IndicatorLight {
+    match status {
+        StageStatus::Ok => IndicatorLight::Green,
+        StageStatus::Idle => IndicatorLight::Yellow,
+        StageStatus::Error(_) => IndicatorLight::Red,
+    }
+}
+
+fn bottom_status_bar(
+    ui: &mut Ui,
+    controller: &UiController,
+    state: &SharedViewState,
+    uptime_secs: f64,
+) {
+    let state_guard = state.read().unwrap();
+    let status = state_guard.status.clone();
+    let avg_latency = state_guard.metrics.avg_latency_ms();
+    let active = controller.settings().active_snapshot().ok();
+    let (sample_rate, frame_ms) = match active {
+        Some(cfg) => (cfg.audio.sample_rate, cfg.audio.frame_ms),
+        None => (16_000, 30),
+    };
+
+    ui.horizontal(|ui| {
+        status_tag(ui, &format!("VER {}", env!("CARGO_PKG_VERSION")));
+        ui.label(
+            RichText::new(format!("Pipeline: {}", pipeline_caption(&status)))
+                .color(match &status {
+                    PipelineStatus::Running => retro_theme::GREEN_BRIGHT,
+                    PipelineStatus::Error(_) => retro_theme::RED_BRIGHT,
+                    PipelineStatus::Idle => retro_theme::TEXT_DIM,
+                })
+                .family(FontFamily::Monospace),
+        );
+        ui.label(
+            RichText::new(format!("Uptime: {}", format_uptime(uptime_secs)))
+                .color(retro_theme::TEXT_DIM)
+                .family(FontFamily::Monospace),
+        );
+
+        let remaining = ui.available_width().max(0.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(remaining, 18.0),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                ui.label(
+                    RichText::new(format!("Latency: {:.0} ms", avg_latency))
+                        .color(retro_theme::TEXT_DIM)
+                        .family(FontFamily::Monospace),
+                );
+                ui.label(RichText::new("|").color(retro_theme::TEXT_DIM));
+                ui.label(
+                    RichText::new(format!("Frame: {frame_ms} ms"))
+                        .color(retro_theme::TEXT_DIM)
+                        .family(FontFamily::Monospace),
+                );
+                ui.label(RichText::new("|").color(retro_theme::TEXT_DIM));
+                ui.label(
+                    RichText::new(format!("Sample: {sample_rate} Hz"))
+                        .color(retro_theme::TEXT_DIM)
+                        .family(FontFamily::Monospace),
+                );
+            },
+        );
+    });
+}
+
+fn modal_header(ui: &mut Ui, title: &str, action_label: &str, mut action: impl FnMut()) {
+    ui.horizontal(|ui| {
+        ui.label(retro_theme::title_text(title));
+        let remaining_width = ui.available_width().max(0.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(remaining_width, 24.0),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                if retro_theme::physical_button(ui, action_label, None).clicked() {
+                    action();
+                }
+            },
+        );
+    });
+}
+
+fn modal_section_heading(ui: &mut Ui, title: &str) {
+    ui.label(retro_theme::panel_heading(title));
+    ui.add_space(2.0);
+}
+
+fn status_tag(ui: &mut Ui, text: &str) {
+    Frame::new()
+        .fill(retro_theme::SURFACE_RAISED)
+        .stroke(Stroke::new(1.0, retro_theme::BORDER))
+        .inner_margin(Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(text)
+                    .color(retro_theme::TEXT_DIM)
+                    .family(FontFamily::Monospace),
+            );
+        });
+}
+
+fn pipeline_caption(status: &PipelineStatus) -> &'static str {
+    match status {
+        PipelineStatus::Idle => "IDLE",
+        PipelineStatus::Running => "ACTIVE",
+        PipelineStatus::Error(_) => "FAULT",
+    }
+}
+
+fn format_uptime(secs: f64) -> String {
+    let secs = secs.max(0.0) as u64;
+    let hours = secs / 3600;
+    let minutes = (secs % 3600) / 60;
+    let seconds = secs % 60;
+    format!("{hours:02}:{minutes:02}:{seconds:02}")
 }
