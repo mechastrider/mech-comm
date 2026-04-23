@@ -210,6 +210,26 @@ impl UiController {
         }
     }
 
+    /// Persists side-panel state (collapsed flag + section open/close) into [`AppConfig::ui`].
+    pub fn persist_side_panel_state(
+        &self,
+        state: &mech_comm_application::dto::SidePanelState,
+        now_secs: f64,
+    ) {
+        let Ok(mut cfg) = self.settings.active_snapshot() else {
+            return;
+        };
+        cfg.ui.side_panel = *state;
+        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+            tracing::error!(error = %e, "failed to persist side panel state");
+            return;
+        }
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+        }
+    }
+
     pub fn dismiss_first_run(&self, now_secs: f64) {
         self.finish_first_run(now_secs);
     }

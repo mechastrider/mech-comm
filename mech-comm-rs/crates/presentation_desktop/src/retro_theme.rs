@@ -121,6 +121,24 @@ pub fn panel_heading(text: impl Into<String>) -> RichText {
 }
 
 pub fn physical_button(ui: &mut Ui, label: &str, accent: Option<Color32>) -> egui::Response {
+    physical_button_inner(ui, label, accent, None)
+}
+
+pub fn physical_button_sized(
+    ui: &mut Ui,
+    label: &str,
+    accent: Option<Color32>,
+    size: egui::Vec2,
+) -> egui::Response {
+    physical_button_inner(ui, label, accent, Some(size))
+}
+
+fn physical_button_inner(
+    ui: &mut Ui,
+    label: &str,
+    accent: Option<Color32>,
+    size: Option<egui::Vec2>,
+) -> egui::Response {
     let border = accent.unwrap_or(BORDER);
     let text_color = match accent {
         Some(c) if c == GREEN_OK || c == GREEN_BRIGHT => GREEN_BRIGHT,
@@ -138,17 +156,19 @@ pub fn physical_button(ui: &mut Ui, label: &str, accent: Option<Color32>) -> egu
     const GRAD_BOT: Color32 = Color32::from_rgb(0x28, 0x28, 0x2c);
 
     // Use a transparent button so egui sizes & senses the widget for us.
-    let response = ui.add(
-        egui::Button::new(
-            RichText::new(label)
-                .color(Color32::TRANSPARENT) // invisible — we repaint below
-                .strong()
-                .family(FontFamily::Monospace),
-        )
+    let button = egui::Button::new(
+        RichText::new(label)
+            .color(Color32::TRANSPARENT) // invisible — we repaint below
+            .strong()
+            .family(FontFamily::Monospace),
+    )
         .fill(Color32::TRANSPARENT)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::ZERO),
-    );
+        .corner_radius(CornerRadius::ZERO);
+    let response = match size {
+        Some(size) => ui.add_sized(size, button),
+        None => ui.add(button),
+    };
 
     let is_pressed = response.is_pointer_button_down_on();
     let (top_light, bot_dark, grad_top, grad_bot) = if is_pressed {
@@ -436,4 +456,27 @@ pub fn metric_gauge(
                 .color(AMBER),
         );
     });
+}
+
+/// Paint CRT scanline overlay over `rect` — repeating 2 px transparent / 2 px darkened bands,
+/// matching the HTML mockup's `repeating-linear-gradient(0deg, transparent 2px, rgba(0,0,0,0.15) 4px)`.
+pub fn scanline_overlay(painter: &egui::Painter, rect: egui::Rect) {
+    let scanline_color = Color32::from_rgba_premultiplied(0, 0, 0, 38); // ≈ rgba(0,0,0,0.15)
+    let step = 4.0_f32;
+    let y_start = rect.top();
+    let y_end = rect.bottom();
+    let mut y = y_start;
+    while y < y_end {
+        let band_top = y + 2.0;
+        if band_top >= y_end {
+            break;
+        }
+        let band_bot = (y + step).min(y_end);
+        let band = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), band_top),
+            egui::pos2(rect.right(), band_bot),
+        );
+        painter.rect_filled(band, 0.0, scanline_color);
+        y += step;
+    }
 }

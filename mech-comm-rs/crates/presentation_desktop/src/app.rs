@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use eframe::App;
 use egui::{
-    Align, CollapsingHeader, Color32, FontFamily, Frame, Key, Layout, Margin, Modal, Modifiers,
-    RichText, ScrollArea, Sense, Stroke, Ui,
+    Align, Align2, CollapsingHeader, Color32, FontFamily, FontId, Frame, Key, Layout, Margin,
+    Modal, Modifiers, RichText, ScrollArea, Sense, Stroke, Ui,
 };
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
@@ -20,17 +20,32 @@ pub struct MechCommApp {
     first_frame: bool,
     model_scan: ModelScanCache,
     session_started_secs: f64,
+    side_panel_width: f32,
 }
+
+const SIDE_PANEL_EXPANDED: f32 = 320.0;
+const SIDE_PANEL_COLLAPSED: f32 = 24.0;
+const SIDE_PANEL_CONTENT_RIGHT_GUTTER: f32 = 8.0;
 
 impl MechCommApp {
     pub fn new(controller: Arc<UiController>) -> Self {
         let state = controller.view_state().clone();
+        let collapsed = controller
+            .settings()
+            .active_snapshot()
+            .map(|c| c.ui.side_panel.collapsed)
+            .unwrap_or(false);
         Self {
             controller,
             state,
             first_frame: true,
             model_scan: ModelScanCache::default(),
             session_started_secs: 0.0,
+            side_panel_width: if collapsed {
+                SIDE_PANEL_COLLAPSED
+            } else {
+                SIDE_PANEL_EXPANDED
+            },
         }
     }
 }
@@ -77,15 +92,120 @@ impl App for MechCommApp {
                 });
         });
 
+        // Animated side panel
+        let collapsed = self
+            .controller
+            .settings()
+            .active_snapshot()
+            .map(|c| c.ui.side_panel.collapsed)
+            .unwrap_or(false);
+        let target_width = if collapsed {
+            SIDE_PANEL_COLLAPSED
+        } else {
+            SIDE_PANEL_EXPANDED
+        };
+        let t = ctx.input(|i| i.stable_dt).min(0.1) * 12.0;
+        self.side_panel_width =
+            egui::lerp(self.side_panel_width..=target_width, t.clamp(0.0, 1.0));
+        if (self.side_panel_width - target_width).abs() > 0.5 {
+            ctx.request_repaint();
+        } else {
+            self.side_panel_width = target_width;
+        }
+
+        let is_expanded = self.side_panel_width > SIDE_PANEL_COLLAPSED + 10.0;
+
         egui::SidePanel::right("side_panel")
-            .min_width(320.0)
-            .max_width(320.0)
-            .default_width(320.0)
+            .exact_width(self.side_panel_width)
             .resizable(false)
-            .frame(retro_theme::panel_frame().inner_margin(Margin::same(8)))
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .stroke(Stroke::new(2.0, retro_theme::BEZEL_GRAY))
+                    .inner_margin(Margin::ZERO),
+            )
             .show(ctx, |ui| {
-                side_panel_settings(ui, &self.controller, &self.state, now);
-                side_panel_metrics(ui, &self.state);
+                let default_item_spacing = ui.style().spacing.item_spacing;
+                // Keep the collapse strip, separator and content perfectly flush.
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+                    // --- Collapse toggle strip (left edge) ---
+                    let strip_w = SIDE_PANEL_COLLAPSED.min(ui.available_width());
+                    let (strip_rect, strip_response) =
+                        ui.allocate_exact_size(egui::vec2(strip_w, ui.available_height()), Sense::click());
+                    let strip_painter = ui.painter_at(strip_rect);
+                    strip_painter.rect_filled(strip_rect, 0.0, retro_theme::SURFACE_RAISED);
+                    let chevron = if collapsed { "\u{25C0}" } else { "\u{25B6}" };
+                    strip_painter.text(
+                        strip_rect.center(),
+                        Align2::CENTER_CENTER,
+                        chevron,
+                        FontId::new(12.0, FontFamily::Monospace),
+                        if strip_response.hovered() {
+                            retro_theme::AMBER
+                        } else {
+                            retro_theme::TEXT_DIM
+                        },
+                    );
+                    if collapsed {
+                        let cx = strip_rect.center().x;
+                        let top = strip_rect.center().y + 16.0;
+                        for (i, ch) in "SETTINGS".chars().enumerate() {
+                            strip_painter.text(
+                                egui::pos2(cx, top + i as f32 * 13.0),
+                                Align2::CENTER_CENTER,
+                                ch.to_string(),
+                                FontId::new(9.0, FontFamily::Monospace),
+                                retro_theme::TEXT_DIM.linear_multiply(0.5),
+                            );
+                        }
+                    }
+                    if strip_response.clicked() {
+                        let new_state = mech_comm_application::dto::SidePanelState {
+                            collapsed: !collapsed,
+                            ..self
+                                .controller
+                                .settings()
+                                .active_snapshot()
+                                .map(|c| c.ui.side_panel)
+                                .unwrap_or_default()
+                        };
+                        self.controller.persist_side_panel_state(&new_state, now);
+                    }
+
+                    // --- Separator line (1px) between strip and content ---
+                    if is_expanded {
+                        let (sep_rect, _) =
+                            ui.allocate_exact_size(egui::vec2(1.0, ui.available_height()), Sense::hover());
+                        ui.painter().rect_filled(sep_rect, 0.0, retro_theme::BORDER);
+                    }
+
+                    // --- Content area (uses remaining space) ---
+                    if is_expanded && ui.available_width() > 10.0 {
+                        let content_w =
+                            (ui.available_width() - SIDE_PANEL_CONTENT_RIGHT_GUTTER).max(1.0);
+                        let content_h = ui.available_height();
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(content_w, content_h),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing = default_item_spacing;
+                                egui::Frame::new()
+                                    .inner_margin(Margin::symmetric(8, 6))
+                                    .show(ui, |ui| {
+                                        side_panel_settings(
+                                            ui,
+                                            &self.controller,
+                                            &self.state,
+                                            now,
+                                        );
+                                        side_panel_metrics(ui, &self.state);
+                                    });
+                            },
+                        );
+                    }
+                });
             });
 
         egui::CentralPanel::default()
@@ -262,115 +382,169 @@ fn side_panel_settings(
         ui.label(RichText::new(a).color(retro_theme::YELLOW_BRIGHT));
     }
 
-    {
-        let avail = ui.available_width();
-        let btn_width = avail.max(72.0);
-        let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(btn_width, 26.0),
-            Sense::click(),
+    side_panel_inset_block(ui, |ui| {
+        let button_width = ui.available_width().max(1.0);
+        let inner_resp = retro_theme::physical_button_sized(
+            ui,
+            "ADVANCED...",
+            None,
+            egui::vec2(button_width, 26.0),
         );
-        let inner_resp = ui.put(rect, |ui: &mut Ui| {
-            ui.set_min_size(rect.size());
-            retro_theme::physical_button(ui, "ADVANCED...", None)
-        });
         if inner_resp.clicked() {
             controller.open_advanced_settings();
         }
-    }
+    });
 
     ui.add_space(8.0);
 
-    section_box(ui, |ui| {
-        CollapsingHeader::new("Audio").default_open(true).show(ui, |ui| {
-            let (devices, selected_device) = {
-                let s = state.read().unwrap();
-                (s.devices.clone(), s.selected_device)
-            };
+    // Read persisted section open/close state
+    let mut panel_state = controller
+        .settings()
+        .active_snapshot()
+        .map(|c| c.ui.side_panel)
+        .unwrap_or_default();
 
-            ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
-            let mut local_sel = selected_device.unwrap_or(0);
-            let combo = egui::ComboBox::from_id_salt("device_select")
-                .selected_text(
-                    devices
-                        .get(local_sel)
-                        .cloned()
-                        .unwrap_or_else(|| "No device".into()),
-                )
-                .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
-                    devices.get(i).cloned().unwrap_or_default()
+    side_panel_inset_block(ui, |ui| {
+        section_box(ui, |ui| {
+            let open = collapsing_section(ui, "Audio", panel_state.sections.audio, "section_audio", |ui| {
+                let (devices, selected_device) = {
+                    let s = state.read().unwrap();
+                    (s.devices.clone(), s.selected_device)
+                };
+
+                ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
+                let mut local_sel = selected_device.unwrap_or(0);
+                let combo_width = (ui.available_width() - 6.0).max(80.0);
+                let selected_device_text_full = devices
+                    .get(local_sel)
+                    .cloned()
+                    .unwrap_or_else(|| "No device".into());
+                let selected_device_text =
+                    combo_selected_text_fit(ui, &selected_device_text_full, combo_width - 26.0);
+                let mut changed = false;
+                fixed_width_ui(ui, combo_width, |ui| {
+                    egui::ComboBox::from_id_salt("device_select")
+                        .width(combo_width)
+                        .selected_text(selected_device_text)
+                        .show_ui(ui, |ui| {
+                            for (idx, name) in devices.iter().enumerate() {
+                                let response = ui.selectable_label(local_sel == idx, name);
+                                let response = response.on_hover_text(name);
+                                if response.clicked() {
+                                    local_sel = idx;
+                                    changed = true;
+                                }
+                            }
+                        });
                 });
-            if combo.changed() && !devices.is_empty() {
-                controller.on_device_changed(local_sel, now_secs);
-            }
+                if changed && !devices.is_empty() {
+                    controller.on_device_changed(local_sel, now_secs);
+                }
+            });
+            panel_state.sections.audio = open;
         });
     });
 
-    section_box(ui, |ui| {
-        CollapsingHeader::new("Presets")
-            .default_open(true)
-            .show(ui, |ui| {
+    side_panel_inset_block(ui, |ui| {
+        section_box(ui, |ui| {
+            let open = collapsing_section(ui, "Presets", panel_state.sections.presets, "section_presets", |ui| {
                 let (presets, selected_preset) = {
                     let s = state.read().unwrap();
                     (s.presets.clone(), s.selected_preset.clone())
                 };
 
                 let current_text = selected_preset.as_deref().unwrap_or("(none)");
-                egui::ComboBox::from_id_salt("preset_select")
-                    .selected_text(current_text)
-                    .show_ui(ui, |ui| {
-                        for name in &presets {
-                            let sel = selected_preset.as_deref() == Some(name.as_str());
-                            if ui.selectable_label(sel, name).clicked() {
-                                controller.on_preset_changed(name, now_secs);
+                let combo_width = (ui.available_width() - 6.0).max(80.0);
+                let selected_preset_text =
+                    combo_selected_text_fit(ui, current_text, combo_width - 26.0);
+                fixed_width_ui(ui, combo_width, |ui| {
+                    egui::ComboBox::from_id_salt("preset_select")
+                        .width(combo_width)
+                        .selected_text(selected_preset_text)
+                        .show_ui(ui, |ui| {
+                            for name in &presets {
+                                let sel = selected_preset.as_deref() == Some(name.as_str());
+                                if ui.selectable_label(sel, name).clicked() {
+                                    controller.on_preset_changed(name, now_secs);
+                                }
                             }
-                        }
-                    });
+                        });
+                });
             });
+            panel_state.sections.presets = open;
+        });
     });
 
     if let Ok(active) = controller.settings().active_snapshot() {
-        section_box(ui, |ui| {
-            CollapsingHeader::new("VAD").default_open(true).show(ui, |ui| {
-                settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
-                settings_value_row(ui, "Pre-buffer", format!("{} ms", active.vad.pre_buffer_ms));
-                settings_value_row(ui, "Min speech", format!("{} ms", active.vad.min_speech_ms));
-                settings_value_row(ui, "Min silence", format!("{} ms", active.vad.min_silence_ms));
-            });
-        });
-
-        section_box(ui, |ui| {
-            CollapsingHeader::new("STT").default_open(true).show(ui, |ui| {
-                let engine = match active.stt.engine {
-                    SttEngineKind::Vosk => "vosk",
-                };
-                settings_value_row(ui, "Engine", engine);
-                settings_value_row(ui, "Language", active.stt.language.as_str());
-                if active.stt.model_path.is_empty() {
-                    settings_value_row_colored(
-                        ui,
-                        "Vosk folder",
-                        "(not set)",
-                        retro_theme::YELLOW_BRIGHT,
-                    );
-                } else {
-                    settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
-                }
-            });
-        });
-
-        section_box(ui, |ui| {
-            CollapsingHeader::new("Keyboard")
-                .default_open(true)
-                .show(ui, |ui| {
-                    let mode = match active.keyboard.mode {
-                        KeyInputMode::VK => "VK",
-                        KeyInputMode::ScanCode => "ScanCode",
-                        KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
-                    };
-                    settings_value_row(ui, "Mode", mode);
-                    settings_value_row(ui, "Delay", format!("{} ms", active.keyboard.default_delay_ms));
+        side_panel_inset_block(ui, |ui| {
+            section_box(ui, |ui| {
+                let open = collapsing_section(ui, "VAD", panel_state.sections.vad, "section_vad", |ui| {
+                    settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
+                    settings_value_row(ui, "Pre-buffer", format!("{} ms", active.vad.pre_buffer_ms));
+                    settings_value_row(ui, "Min speech", format!("{} ms", active.vad.min_speech_ms));
+                    settings_value_row(ui, "Min silence", format!("{} ms", active.vad.min_silence_ms));
                 });
+                panel_state.sections.vad = open;
+            });
         });
+
+        side_panel_inset_block(ui, |ui| {
+            section_box(ui, |ui| {
+                let open = collapsing_section(ui, "STT", panel_state.sections.stt, "section_stt", |ui| {
+                    let engine = match active.stt.engine {
+                        SttEngineKind::Vosk => "vosk",
+                    };
+                    settings_value_row(ui, "Engine", engine);
+                    settings_value_row(ui, "Language", active.stt.language.as_str());
+                    if active.stt.model_path.is_empty() {
+                        settings_value_row_colored(
+                            ui,
+                            "Vosk folder",
+                            "(not set)",
+                            retro_theme::YELLOW_BRIGHT,
+                        );
+                    } else {
+                        settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
+                    }
+                });
+                panel_state.sections.stt = open;
+            });
+        });
+
+        side_panel_inset_block(ui, |ui| {
+            section_box(ui, |ui| {
+                let open = collapsing_section(
+                    ui,
+                    "Keyboard",
+                    panel_state.sections.keyboard,
+                    "section_keyboard",
+                    |ui| {
+                        let mode = match active.keyboard.mode {
+                            KeyInputMode::VK => "VK",
+                            KeyInputMode::ScanCode => "ScanCode",
+                            KeyInputMode::ScanCodeWithExtended => "ScanCode+Extended",
+                        };
+                        settings_value_row(ui, "Mode", mode);
+                        settings_value_row(
+                            ui,
+                            "Delay",
+                            format!("{} ms", active.keyboard.default_delay_ms),
+                        );
+                    },
+                );
+                panel_state.sections.keyboard = open;
+            });
+        });
+    }
+
+    // Persist section state if any section changed
+    let original = controller
+        .settings()
+        .active_snapshot()
+        .map(|c| c.ui.side_panel)
+        .unwrap_or_default();
+    if panel_state.sections != original.sections {
+        controller.persist_side_panel_state(&panel_state, now_secs);
     }
 }
 
@@ -750,7 +924,7 @@ fn central_panel_events(
             retro_theme::top_bar_accent_strip(ui);
 
             let body_size = ui.available_size();
-            Frame::new()
+            let console_body = Frame::new()
                 .fill(retro_theme::CONSOLE_BG)
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
@@ -796,6 +970,10 @@ fn central_panel_events(
                             }
                         });
                 });
+
+            // CRT scanline overlay matching the HTML mockup.
+            let painter = ui.painter_at(console_body.response.rect);
+            retro_theme::scanline_overlay(&painter, console_body.response.rect);
     });
 }
 
@@ -1001,7 +1179,99 @@ fn modal_section_heading(ui: &mut Ui, title: &str) {
 }
 
 fn section_box(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
-    retro_theme::raised_frame().show(ui, |ui| add_contents(ui));
+    let width = ui.available_width().max(1.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_width(width);
+            ui.set_max_width(width);
+            retro_theme::raised_frame().show(ui, |ui| {
+                let inner_width = ui.available_width().max(1.0);
+                ui.set_min_width(inner_width);
+                ui.set_width(inner_width);
+                ui.set_max_width(inner_width);
+                add_contents(ui);
+                let expand = ui.available_rect_before_wrap();
+                ui.allocate_space(egui::vec2(expand.width(), 0.0));
+            });
+        },
+    );
+}
+
+fn side_panel_inset_block(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    let width = ui.available_width().max(1.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_min_width(width);
+            ui.set_width(width);
+            ui.set_max_width(width);
+            add_contents(ui);
+            let expand = ui.available_rect_before_wrap();
+            ui.allocate_space(egui::vec2(expand.width(), 0.0));
+        },
+    );
+}
+
+fn fixed_width_ui(ui: &mut Ui, width: f32, add_contents: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_width(width);
+            ui.set_max_width(width);
+            ui.spacing_mut().combo_width = width;
+            add_contents(ui);
+        },
+    );
+}
+
+fn combo_selected_text_fit(ui: &Ui, text: &str, max_width: f32) -> String {
+    if max_width <= 0.0 {
+        return String::new();
+    }
+    let font_id = egui::TextStyle::Button.resolve(ui.style());
+    let color = ui.visuals().widgets.inactive.fg_stroke.color;
+    let full = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font_id.clone(), color);
+    if full.size().x <= max_width {
+        return text.to_owned();
+    }
+
+    let chars: Vec<char> = text.chars().collect();
+    for count in (0..chars.len()).rev() {
+        let mut candidate: String = chars.iter().take(count).collect();
+        candidate.push_str("...");
+        let galley = ui
+            .painter()
+            .layout_no_wrap(candidate.clone(), font_id.clone(), color);
+        if galley.size().x <= max_width {
+            return candidate;
+        }
+    }
+    "...".to_owned()
+}
+
+/// Renders a `CollapsingHeader` with a persisted default-open state.
+/// Returns `true` if the section is open after rendering (for persisting state changes).
+fn collapsing_section(
+    ui: &mut Ui,
+    label: &str,
+    default_open: bool,
+    id_salt: &str,
+    add_contents: impl FnOnce(&mut Ui),
+) -> bool {
+    let resp = CollapsingHeader::new(label)
+        .default_open(default_open)
+        .id_salt(id_salt)
+        .show(ui, |ui| {
+            add_contents(ui);
+        });
+    resp.fully_open()
 }
 
 fn status_tag(ui: &mut Ui, text: &str) {
