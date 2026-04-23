@@ -127,31 +127,102 @@ pub fn physical_button(ui: &mut Ui, label: &str, accent: Option<Color32>) -> egu
         Some(c) if c == RED_ALERT || c == RED_BRIGHT => RED_BRIGHT,
         _ => TEXT_PRIMARY,
     };
+
+    // Light edge (top / left) and dark edge (bottom / right) for the 3-D bevel.
+    const LIGHT_EDGE: Color32 = Color32::from_rgb(0x66, 0x66, 0x66);
+    const DARK_EDGE: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
+    // Gradient stops matching the HTML mockup:
+    //   normal  — top=#3a3a3e  bottom=#28282c
+    //   pressed — top=#28282c  bottom=#3a3a3e  (inverted)
+    const GRAD_TOP: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x3e);
+    const GRAD_BOT: Color32 = Color32::from_rgb(0x28, 0x28, 0x2c);
+
+    // Use a transparent button so egui sizes & senses the widget for us.
     let response = ui.add(
         egui::Button::new(
             RichText::new(label)
-                .color(text_color)
+                .color(Color32::TRANSPARENT) // invisible — we repaint below
                 .strong()
                 .family(FontFamily::Monospace),
         )
-        .fill(PHYSICAL_BTN_FILL)
-        .stroke(Stroke::new(2.0, border))
-        .corner_radius(CornerRadius::from(2)),
+        .fill(Color32::TRANSPARENT)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::ZERO),
     );
 
-    let glow = accent.unwrap_or(AMBER_DIM);
-    let painter = ui.painter_at(response.rect.expand(4.0));
+    let is_pressed = response.is_pointer_button_down_on();
+    let (top_light, bot_dark, grad_top, grad_bot) = if is_pressed {
+        (DARK_EDGE, LIGHT_EDGE, GRAD_BOT, GRAD_TOP)
+    } else {
+        (LIGHT_EDGE, DARK_EDGE, GRAD_TOP, GRAD_BOT)
+    };
+
+    let rect = response.rect;
+    let painter = ui.painter_at(rect);
+    let bw = 2.0_f32;
+
+    // --- vertical gradient fill (horizontal bands) ---
+    let inner = rect.shrink(bw);
+    let steps = (inner.height().ceil() as usize).max(1);
+    let band_h = inner.height() / steps as f32;
+    for i in 0..steps {
+        let t = i as f32 / (steps - 1).max(1) as f32;
+        let color = grad_top.lerp_to_gamma(grad_bot, t);
+        let band = egui::Rect::from_min_size(
+            egui::pos2(inner.left(), inner.top() + i as f32 * band_h),
+            egui::vec2(inner.width(), band_h + 0.5),
+        );
+        painter.rect_filled(band, 0.0, color);
+    }
+
+    // --- light bevel (top & left) ---
+    painter.rect_filled(
+        egui::Rect::from_min_size(rect.left_top(), egui::vec2(rect.width(), bw)),
+        0.0,
+        top_light,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_size(
+            rect.left_top() + egui::vec2(0.0, bw),
+            egui::vec2(bw, rect.height() - bw),
+        ),
+        0.0,
+        top_light,
+    );
+
+    // --- dark bevel (bottom & right) ---
+    painter.rect_filled(
+        egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.bottom() - bw),
+            egui::vec2(rect.width(), bw),
+        ),
+        0.0,
+        bot_dark,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_size(
+            rect.right_top() + egui::vec2(-bw, bw),
+            egui::vec2(bw, rect.height() - bw),
+        ),
+        0.0,
+        bot_dark,
+    );
+
+    // --- accent-coloured 1 px outer outline ---
     painter.rect_stroke(
-        response.rect.expand(1.0),
-        CornerRadius::from(3),
-        Stroke::new(1.0, glow.linear_multiply(0.7)),
+        rect,
+        CornerRadius::from(1),
+        Stroke::new(1.0, border),
         StrokeKind::Outside,
     );
-    painter.rect_stroke(
-        response.rect.expand(3.0),
-        CornerRadius::from(4),
-        Stroke::new(1.0, glow.linear_multiply(0.2)),
-        StrokeKind::Outside,
+
+    // --- text on top ---
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::new(12.0, FontFamily::Monospace),
+        text_color,
     );
 
     response

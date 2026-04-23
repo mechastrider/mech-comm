@@ -5,7 +5,7 @@ use std::time::Duration;
 use eframe::App;
 use egui::{
     Align, CollapsingHeader, Color32, FontFamily, Frame, Key, Layout, Margin, Modal, Modifiers,
-    RichText, ScrollArea, Stroke, Ui,
+    RichText, ScrollArea, Sense, Stroke, Ui,
 };
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
@@ -262,20 +262,20 @@ fn side_panel_settings(
         ui.label(RichText::new(a).color(retro_theme::YELLOW_BRIGHT));
     }
 
-    if ui
-        .add_sized(
-            [ui.available_width(), 26.0],
-            egui::Button::new(
-                RichText::new("ADVANCED...")
-                    .strong()
-                    .family(FontFamily::Monospace),
-            )
-            .fill(retro_theme::PHYSICAL_BTN_FILL)
-            .stroke(Stroke::new(2.0, retro_theme::BORDER)),
-        )
-        .clicked()
     {
-        controller.open_advanced_settings();
+        let avail = ui.available_width();
+        let btn_width = avail.max(72.0);
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(btn_width, 26.0),
+            Sense::click(),
+        );
+        let inner_resp = ui.put(rect, |ui: &mut Ui| {
+            ui.set_min_size(rect.size());
+            retro_theme::physical_button(ui, "ADVANCED...", None)
+        });
+        if inner_resp.clicked() {
+            controller.open_advanced_settings();
+        }
     }
 
     ui.add_space(8.0);
