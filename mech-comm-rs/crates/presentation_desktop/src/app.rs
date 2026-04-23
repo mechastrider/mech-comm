@@ -891,11 +891,8 @@ fn central_panel_events(
     let filter = state.read().unwrap().event_filter.clone();
     let mut local = filter.clone();
     let mut do_copy = false;
-    let panel_size = ui.available_size();
 
-    retro_theme::panel_frame()
-        .show(ui, |ui| {
-            ui.set_min_size(panel_size);
+    let event_log_panel = retro_theme::panel_frame_no_stroke().show(ui, |ui| {
             Frame::new()
                 .fill(retro_theme::SURFACE)
                 .inner_margin(Margin::symmetric(12, 6))
@@ -923,12 +920,10 @@ fn central_panel_events(
 
             retro_theme::top_bar_accent_strip(ui);
 
-            let body_size = ui.available_size();
             let console_body = Frame::new()
                 .fill(retro_theme::CONSOLE_BG)
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
-                    ui.set_min_size(body_size);
                     if local != filter {
                         {
                             let mut s = state.write().unwrap();
@@ -952,8 +947,10 @@ fn central_panel_events(
                     let s = state.read().unwrap();
                     let space = ui.available_size();
                     ScrollArea::vertical()
+                        .id_salt("event_log")
                         .stick_to_bottom(true)
-                        .auto_shrink([false, true])
+                        // Fill the console rect; do not let the viewport shrink vertically with content.
+                        .auto_shrink([false, false])
                         .max_width(space.x)
                         .max_height(space.y)
                         .show(ui, |ui| {
@@ -968,13 +965,25 @@ fn central_panel_events(
                                     .color(event_color(event).unwrap_or(retro_theme::TEXT_PRIMARY));
                                 ui.label(line);
                             }
+                            // Tiny slack so descenders are not clipped (keep small to avoid a tall empty tail).
+                            ui.add_space(3.0);
                         });
                 });
 
-            // CRT scanline overlay matching the HTML mockup.
-            let painter = ui.painter_at(console_body.response.rect);
-            retro_theme::scanline_overlay(&painter, console_body.response.rect);
+            // CRT scanline overlay (keep bottom strip free so the last log line is not darkened).
+            let console_rect = console_body.response.rect;
+            let scan_bottom = (console_rect.max.y - 18.0).max(console_rect.min.y + 8.0);
+            let scan_rect = console_rect.with_max_y(scan_bottom);
+            if scan_rect.height() > 8.0 {
+                let painter = ui.painter_at(scan_rect);
+                retro_theme::scanline_overlay(&painter, scan_rect);
+            }
     });
+    retro_theme::paint_bezel_open_right(
+        &ui.painter_at(event_log_panel.response.rect),
+        event_log_panel.response.rect,
+        Stroke::new(2.0, retro_theme::BEZEL_GRAY),
+    );
 }
 
 fn format_event(event: &PipelineEvent) -> String {

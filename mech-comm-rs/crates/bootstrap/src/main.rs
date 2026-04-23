@@ -179,6 +179,15 @@ fn run_with_real(
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = create_stt_engine(&initial.stt);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
+    #[cfg(target_os = "windows")]
+    let keyboard: Arc<dyn KeyboardController> = {
+        let profile =
+            mech_comm_infrastructure::keyboard::KeyboardProfile::from_config(&initial.keyboard);
+        Arc::new(
+            mech_comm_infrastructure::keyboard::WindowsSendInputKeyboard::from_profile(&profile),
+        )
+    };
+    #[cfg(not(target_os = "windows"))]
     let keyboard: Arc<dyn KeyboardController> =
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController);
     let preset_repo: Arc<dyn PresetRepository> =

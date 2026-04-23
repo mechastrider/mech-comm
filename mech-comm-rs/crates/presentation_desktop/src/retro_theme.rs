@@ -1,8 +1,8 @@
 //! Retro cockpit palette from `docs/ui-mockups/variant1-retro-cockpit.html`.
 
 use egui::{
-    Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Margin, RichText, Sense, Stroke,
-    StrokeKind, TextStyle, Ui, Visuals,
+    Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Margin, Painter, Rect, RichText,
+    Sense, Stroke, StrokeKind, TextStyle, Ui, Visuals,
 };
 
 pub const PANEL_BG: Color32 = Color32::from_rgb(0x1a, 0x1a, 0x1e);
@@ -370,6 +370,22 @@ pub fn panel_frame() -> egui::Frame {
         .fill(SURFACE)
         .stroke(Stroke::new(2.0, BEZEL_GRAY))
         .inner_margin(Margin::ZERO)
+}
+
+/// Same fill as [`panel_frame`], but no stroke — use with [`paint_bezel_open_right`] when this
+/// panel shares an edge with the settings side column (avoids a double gray line).
+pub fn panel_frame_no_stroke() -> egui::Frame {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(Stroke::NONE)
+        .inner_margin(Margin::ZERO)
+}
+
+/// Bezel on top, left, and bottom only (no line on `rect.right()`).
+pub fn paint_bezel_open_right(painter: &Painter, rect: Rect, stroke: Stroke) {
+    painter.line_segment([rect.left_top(), rect.right_top()], stroke);
+    painter.line_segment([rect.left_top(), rect.left_bottom()], stroke);
+    painter.line_segment([rect.left_bottom(), rect.right_bottom()], stroke);
 }
 
 pub fn raised_frame() -> egui::Frame {
