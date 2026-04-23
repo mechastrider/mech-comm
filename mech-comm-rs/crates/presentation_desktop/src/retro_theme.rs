@@ -1,7 +1,7 @@
 //! Retro cockpit palette from `docs/ui-mockups/variant1-retro-cockpit.html`.
 
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Margin, RichText, Sense, Stroke,
+    Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Margin, RichText, Sense, Stroke,
     StrokeKind, TextStyle, Ui, Visuals,
 };
 
@@ -245,7 +245,7 @@ fn physical_button_inner(
         text_color,
     );
 
-    response
+    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 pub fn cockpit_indicator(

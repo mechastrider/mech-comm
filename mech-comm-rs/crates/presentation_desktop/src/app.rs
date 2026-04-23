@@ -1041,17 +1041,18 @@ fn filter_toggle(ui: &mut Ui, label: &str, value: &mut bool) {
     } else {
         retro_theme::TEXT_DIM
     };
-    if ui
-        .add(
-            egui::Button::new(
-                RichText::new(label)
-                    .small()
-                    .color(text)
-                    .family(FontFamily::Monospace),
-            )
-            .fill(fill)
-            .stroke(Stroke::new(1.0, stroke)),
+    let response = ui.add(
+        egui::Button::new(
+            RichText::new(label)
+                .small()
+                .color(text)
+                .family(FontFamily::Monospace),
         )
+        .fill(fill)
+        .stroke(Stroke::new(1.0, stroke)),
+    );
+    if response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
     {
         *value = !*value;
