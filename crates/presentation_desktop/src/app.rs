@@ -622,7 +622,7 @@ fn side_panel_settings(
                                 for name in &presets {
                                     let sel = selected_preset.as_deref() == Some(name.as_str());
                                     if ui.selectable_label(sel, name).clicked() {
-                                        controller.on_preset_changed(name, now_secs);
+                                        controller.on_preset_changed(name, now_secs, true);
                                     }
                                 }
                             });
@@ -1179,6 +1179,9 @@ fn format_event(event: &PipelineEvent) -> String {
         PipelineEvent::CommandExecuted { schema_id, action } => {
             format!("[Executed] {schema_id} \u{2192} {action}")
         }
+        PipelineEvent::PresetChanged { preset_id } => {
+            format!("[Preset] active={preset_id}")
+        }
         PipelineEvent::Error { source, context } => {
             format!("[Error] {source}: {context}")
         }
@@ -1188,9 +1191,9 @@ fn format_event(event: &PipelineEvent) -> String {
 fn event_color(event: &PipelineEvent) -> Option<Color32> {
     match event {
         PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
-        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
-            Some(retro_theme::GREEN_BRIGHT)
-        }
+        PipelineEvent::CommandRecognized { .. }
+        | PipelineEvent::CommandExecuted { .. }
+        | PipelineEvent::PresetChanged { .. } => Some(retro_theme::GREEN_BRIGHT),
         PipelineEvent::PartialText { .. } => Some(retro_theme::TEXT_DIM),
         PipelineEvent::FinalText { .. } => Some(retro_theme::AMBER),
         PipelineEvent::AudioStarted { .. }

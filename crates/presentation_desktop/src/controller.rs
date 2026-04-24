@@ -47,6 +47,7 @@ pub struct UiController {
     start_uc: Arc<StartListeningUseCase>,
     stop_uc: Arc<StopListeningUseCase>,
     execute_uc: Arc<ExecuteCommandUseCase>,
+    event_sink: Arc<dyn EventSink>,
     audio: Arc<Mutex<dyn AudioCapture>>,
     preset_repo: Arc<dyn PresetRepository>,
     preset_buffers: PresetBuffers,
@@ -63,6 +64,7 @@ impl UiController {
         start_uc: Arc<StartListeningUseCase>,
         stop_uc: Arc<StopListeningUseCase>,
         execute_uc: Arc<ExecuteCommandUseCase>,
+        event_sink: Arc<dyn EventSink>,
         audio: Arc<Mutex<dyn AudioCapture>>,
         preset_repo: Arc<dyn PresetRepository>,
         preset_buffers: PresetBuffers,
@@ -75,6 +77,7 @@ impl UiController {
             start_uc,
             stop_uc,
             execute_uc,
+            event_sink,
             audio,
             preset_repo,
             preset_buffers,
@@ -299,7 +302,14 @@ impl UiController {
         s.selected_device = Some(idx);
     }
 
-    pub fn on_preset_changed(&self, name: &str, now_secs: f64) {
+    pub fn on_preset_changed(&self, name: &str, now_secs: f64, log_switch: bool) {
+        let prev_preset = {
+            let s = self.view_state.read().unwrap();
+            s.selected_preset.clone()
+        };
+        let selection_changed = prev_preset.as_deref() != Some(name);
+
+        let mut schemas_loaded = false;
         match self.preset_repo.load_preset(name) {
             Ok(new_schemas) => {
                 let merged = merge_schemas_with_system(new_schemas);
@@ -308,6 +318,7 @@ impl UiController {
                 }
                 let mut s = self.view_state.write().unwrap();
                 s.selected_preset = Some(name.to_string());
+                schemas_loaded = true;
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to load preset");
@@ -332,6 +343,13 @@ impl UiController {
             if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
                 tracing::error!(error = %e, "failed to persist preset selection");
             }
+        }
+
+        if log_switch && selection_changed && schemas_loaded {
+            tracing::info!(preset = %name, "preset changed");
+            self.event_sink.emit(PipelineEvent::PresetChanged {
+                preset_id: name.to_string(),
+            });
         }
     }
 
@@ -434,7 +452,7 @@ impl UiController {
             }
 
             if let Some(name) = cfg.active_preset_id.as_deref() {
-                self.on_preset_changed(name, now_secs);
+                self.on_preset_changed(name, now_secs, false);
             }
         }
 
@@ -544,5 +562,6 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
                 _ => {}
             }
         }
+        PipelineEvent::PresetChanged { .. } => {}
     }
 }

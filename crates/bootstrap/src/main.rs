@@ -117,7 +117,7 @@ fn run_with_fake(
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
         Arc::new(FakeAnalyzer),
-        sink,
+        sink.clone(),
         schemas.clone(),
         0.5,
         voice_input_enabled.clone(),
@@ -142,6 +142,7 @@ fn run_with_fake(
         start_uc,
         stop_uc,
         execute_uc,
+        sink,
         audio,
         Arc::new(FakePresetRepo),
         preset_buffers,
@@ -223,7 +224,7 @@ fn run_with_real(
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         keyboard,
         analyzer,
-        sink,
+        sink.clone(),
         schemas.clone(),
         0.5,
         voice_input_enabled.clone(),
@@ -249,6 +250,7 @@ fn run_with_real(
         start_uc,
         stop_uc,
         execute_uc,
+        sink,
         audio,
         preset_repo,
         preset_buffers,

@@ -19,6 +19,8 @@ pub enum PipelineEvent {
     CommandRecognized { schema_id: String, confidence: f32 },
     #[serde(rename = "command_executed")]
     CommandExecuted { schema_id: String, action: String },
+    #[serde(rename = "preset_changed")]
+    PresetChanged { preset_id: String },
     #[serde(rename = "error")]
     Error { source: String, context: String },
 }
@@ -50,6 +52,9 @@ mod tests {
             PipelineEvent::CommandExecuted {
                 schema_id: "fire".into(),
                 action: "KeyPress(f)".into(),
+            },
+            PipelineEvent::PresetChanged {
+                preset_id: "mw5mercs.default".into(),
             },
             PipelineEvent::Error {
                 source: "stt".into(),

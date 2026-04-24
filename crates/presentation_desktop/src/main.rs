@@ -164,7 +164,7 @@ fn main() -> eframe::Result<()> {
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(NoopKeyboard),
         Arc::new(NoopAnalyzer),
-        sink,
+        sink.clone(),
         Arc::new(RwLock::new(vec![])),
         0.5,
         voice_input_enabled.clone(),
@@ -194,6 +194,7 @@ fn main() -> eframe::Result<()> {
         start_uc,
         stop_uc,
         execute_uc,
+        sink,
         audio,
         Arc::new(NoopPresetRepo),
         preset_buffers,

@@ -103,9 +103,9 @@ impl From<&PipelineEvent> for EventCategory {
             PipelineEvent::AudioStarted { .. } | PipelineEvent::AudioStopped => Self::Audio,
             PipelineEvent::SpeechStart { .. } | PipelineEvent::SpeechEnd { .. } => Self::Speech,
             PipelineEvent::PartialText { .. } | PipelineEvent::FinalText { .. } => Self::Stt,
-            PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandExecuted { .. } => {
-                Self::Command
-            }
+            PipelineEvent::CommandRecognized { .. }
+            | PipelineEvent::CommandExecuted { .. }
+            | PipelineEvent::PresetChanged { .. } => Self::Command,
             PipelineEvent::Error { .. } => Self::Error,
         }
     }
