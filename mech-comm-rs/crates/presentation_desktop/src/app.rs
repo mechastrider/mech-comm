@@ -31,7 +31,7 @@ const TITLE_BAR_HEIGHT: f32 = 24.0;
 const TITLE_BAR_BUTTON_W: f32 = 26.0;
 const TOP_CONTROLS_ROW_HEIGHT: f32 = 36.0;
 const WINDOW_RESIZE_BORDER: f32 = 6.0;
-const TITLE_BAR_RIGHT_PADDING: f32 = 6.0;
+const TITLE_BAR_RIGHT_PADDING: f32 = 30.0;
 
 impl MechCommApp {
     pub fn new(controller: Arc<UiController>) -> Self {
@@ -85,16 +85,20 @@ impl App for MechCommApp {
             .show(ctx, |ui| {
                 ui.visuals_mut().panel_fill = retro_theme::SURFACE;
                 let top_panel = retro_theme::panel_frame_no_stroke()
-                    .inner_margin(Margin {
-                        left: 8,
-                        right: 8,
-                        top: 8,
-                        bottom: 8,
-                    })
+                    .inner_margin(Margin::ZERO)
                     .show(ui, |ui| {
                         window_title_bar(ui, ctx);
                         ui.add_space(6.0);
-                        top_panel_controls(ui, &self.controller, &self.state);
+                        egui::Frame::new()
+                            .inner_margin(Margin {
+                                left: 8,
+                                right: 8,
+                                top: 0,
+                                bottom: 8,
+                            })
+                            .show(ui, |ui| {
+                                top_panel_controls(ui, &self.controller, &self.state);
+                            });
                     });
                 retro_theme::paint_top_panel_edges(
                     &ui.painter_at(top_panel.response.rect),
@@ -370,9 +374,8 @@ fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
         |ui| {
             let old_spacing = ui.spacing().item_spacing.x;
             ui.spacing_mut().item_spacing.x = 0.0;
-            let drag_width =
-                (ui.available_width() - TITLE_BAR_BUTTON_W * 3.0 - TITLE_BAR_RIGHT_PADDING)
-                    .max(0.0);
+            let right_pad = TITLE_BAR_RIGHT_PADDING.min(ui.available_width());
+            let drag_width = (ui.available_width() - TITLE_BAR_BUTTON_W * 3.0 - right_pad).max(0.0);
             let (drag_rect, drag_response) = ui.allocate_exact_size(
                 egui::vec2(drag_width, TITLE_BAR_HEIGHT),
                 Sense::click_and_drag(),
@@ -427,7 +430,7 @@ fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
             {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
-            ui.add_space(TITLE_BAR_RIGHT_PADDING);
+            let _ = ui.allocate_exact_size(egui::vec2(right_pad, TITLE_BAR_HEIGHT), Sense::hover());
             ui.spacing_mut().item_spacing.x = old_spacing;
         },
     );
