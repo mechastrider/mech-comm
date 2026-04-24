@@ -10,7 +10,8 @@ use std::sync::{Arc, RwLock};
 use mech_comm_application::ports::{CommandAnalyzer, PresetRepository};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
-    merge_nodes_with_system, JsonPresetRepository, PhoneticCommandAnalyzerV2, RussianPhoneticEncoder,
+    merge_nodes_with_system, JsonPresetRepository, PhoneticCommandAnalyzerV2,
+    RussianPhoneticEncoder,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,10 +202,7 @@ fn analyze_exact_phrases_from_preset() {
             "переключить тепловизор",
             vec![ExpectedCommand::simple("thermovision")],
         ),
-        (
-            "переключить фонари",
-            vec![ExpectedCommand::simple("light")],
-        ),
+        ("переключить фонари", vec![ExpectedCommand::simple("light")]),
         ("отмена", vec![ExpectedCommand::simple("cancel_order")]),
         (
             "отмена команды",
@@ -213,186 +211,318 @@ fn analyze_exact_phrases_from_preset() {
         // Compound order: to_all_lance + attack
         (
             "весь отряд атакуй",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "весь ленс атакуй",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "весь ланс атакуй цель",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "приказ копью атакуй цель",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "приказ отряду открыть огонь",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "команда всем открыть огонь",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "команда всему копью займись целью",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "команда ленсу атакуй мою цель",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "всем бойцам займись противником",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "отряд огонь по противнику",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "копье стреляй в него",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         // to_all_lance + follow_me
         (
             "весь отряд следуй за мной",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
         ),
         (
             "команда всему отряду за мной",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
         ),
         (
             "приказ ленсу ко мне",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
         ),
         (
             "ленс следовать за мной",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
         ),
         // to_all_lance + go_there
         (
             "весь отряд иди на позицию",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
         ),
         (
             "всему отряду занять позицию",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
         ),
         (
             "все занять позицию",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
         ),
         (
             "отряд иди в точку",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
         ),
         (
             "весь ленс займи позицию",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
         ),
         // to_all_lance + cease_fire
         (
             "весь отряд прекратить огонь",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "cease_fire"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "cease_fire"],
+            )],
         ),
         (
             "команда всем переключить режим огня",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "cease_fire"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "cease_fire"],
+            )],
         ),
         (
             "приказ отряду прекратить огонь",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "cease_fire"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "cease_fire"],
+            )],
         ),
         // to_first_lancemate + directive
         (
             "первый следуй за мной",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "follow_me"],
+            )],
         ),
         (
             "альфа за мной",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "follow_me"],
+            )],
         ),
         (
             "первый следовать за мной",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "follow_me"],
+            )],
         ),
         (
             "первый атакуй цель",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
         ),
         (
             "альфа займись целью",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
         ),
         (
             "первый удерживать позицию",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "go_there"],
+            )],
         ),
         // to_second_lancemate + directive
         (
             "второй займись целью",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "attack"],
+            )],
         ),
         (
             "вторую занять позицию",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "go_there"],
+            )],
         ),
         (
             "браво ко мне",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "follow_me"],
+            )],
         ),
         (
             "второй следуй за мной",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "follow_me"],
+            )],
         ),
         (
             "второй займи позицию",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "go_there"],
+            )],
         ),
         (
             "браво иди на позицию",
-            vec![ExpectedCommand::compound("order", &["to_second_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "go_there"],
+            )],
         ),
         // to_third_lancemate + directive
         (
             "третий иди на позицию",
-            vec![ExpectedCommand::compound("order", &["to_third_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "go_there"],
+            )],
         ),
         (
             "чарли следуй за мной",
-            vec![ExpectedCommand::compound("order", &["to_third_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "follow_me"],
+            )],
         ),
         (
             "третий ко мне",
-            vec![ExpectedCommand::compound("order", &["to_third_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "follow_me"],
+            )],
         ),
         (
             "третий занять позицию",
-            vec![ExpectedCommand::compound("order", &["to_third_lancemate", "go_there"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "go_there"],
+            )],
         ),
         (
             "чарли переключить режим огня",
-            vec![ExpectedCommand::compound("order", &["to_third_lancemate", "cease_fire"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "cease_fire"],
+            )],
         ),
         // Phonetic approximations in compound
         (
             "весь отряд а такую",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "первой следуй за мной",
-            vec![ExpectedCommand::compound("order", &["to_first_lancemate", "follow_me"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "follow_me"],
+            )],
         ),
         (
             "команда всему копье такой тебя цель",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         (
             "команда всем атакое тебя цель",
-            vec![ExpectedCommand::compound("order", &["to_all_lance", "attack"])],
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
         ),
         // Incomplete phrases — should not match
         ("весь отряд", vec![]),
@@ -476,10 +606,7 @@ fn analyzer_is_fast() {
         "exact analysis took {exact_elapsed:?}, expected < 0.1s"
     );
 
-    let fuzzy_phrases = [
-        "весь отряд а такую",
-        "первой следуй за мной",
-    ];
+    let fuzzy_phrases = ["весь отряд а такую", "первой следуй за мной"];
     let start = std::time::Instant::now();
     for phrase in fuzzy_phrases {
         let _ = analyze_text(&analyzer, phrase);

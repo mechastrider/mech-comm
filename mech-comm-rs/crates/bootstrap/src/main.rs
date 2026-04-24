@@ -103,11 +103,7 @@ fn run_with_fake(
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(
-        audio.clone(),
-        stt,
-        sink.clone(),
-    ));
+    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt, sink.clone()));
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let view_state = Arc::new(SharedViewState::default());

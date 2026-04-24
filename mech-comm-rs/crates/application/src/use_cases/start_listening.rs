@@ -168,13 +168,15 @@ impl StartListeningUseCase {
         }
 
         let device = {
-            let audio = self.audio.lock().map_err(|e| mech_comm_domain::AppError::Other {
-                message: format!("audio lock poisoned: {e}"),
-            })?;
+            let audio = self
+                .audio
+                .lock()
+                .map_err(|e| mech_comm_domain::AppError::Other {
+                    message: format!("audio lock poisoned: {e}"),
+                })?;
             audio.active_input_label()
         };
-        self.sink
-            .emit(PipelineEvent::AudioStarted { device });
+        self.sink.emit(PipelineEvent::AudioStarted { device });
 
         Ok(())
     }

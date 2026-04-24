@@ -48,26 +48,35 @@ This directory is for transient comparison assets (app captures, mockup captures
 5. Stop when diff meaningfully decreases or root cause is no longer clear.
 
 ## Screenshot Capture Workflow (Windows)
-Use this flow before visual comparison:
+Use the repo script from the repository root before visual comparison:
 
-1. Build fresh binary:
-   - `cargo build -p mech-comm-bootstrap`
-2. Run real app in fake mode:
-   - `mech-comm-rs/target/debug/mech-comm.exe --fake`
-3. Capture the app window using DPI-aware bounds:
-   - Enable DPI awareness in the capture process.
-   - Read window rect via `DwmGetWindowAttribute(..., DWMWA_EXTENDED_FRAME_BOUNDS, ...)`.
-   - Fallback to `GetWindowRect` if needed.
-4. Save app screenshot as:
-   - `docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png`
-5. Capture mockup screenshot (same run/session) as:
-   - `docs/ui-mockups/screenshots/mockup-<variant>-<size>.png`
-6. Optional side-by-side helper image:
-   - `docs/ui-mockups/screenshots/compare-mockup-vs-real-app-dpi-fixed.png`
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1
+```
+
+The script builds `mech-comm-bootstrap`, runs `mech-comm-rs/target/debug/mech-comm.exe --fake`,
+captures the real app window using DPI-aware bounds, and saves:
+
+`docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png`
+
+Useful options:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1 -SkipBuild
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1 -OutputPath docs/ui-mockups/screenshots/app-custom.png
+```
+
+If the script fails in sandbox with `CopyFromScreen` / `The handle is invalid`, rerun the same
+script with escalated permissions. Do not replace it with an ad hoc capture implementation unless
+the script itself is broken.
+
+Optional side-by-side helper image:
+
+`docs/ui-mockups/screenshots/compare-mockup-vs-real-app-dpi-fixed.png`
 
 Important:
 - Do not use `mech-comm-rs/tests/ui_snapshot.rs` output as the app screenshot for UI parity.
-- If first-run wizard appears in fake mode, rebuild `mech-comm-bootstrap` and retry from step 1.
+- If first-run wizard appears in fake mode, rerun the capture script without `-SkipBuild`.
 - Keep file names stable across iterations so tooling and manual review stay consistent.
 
 ## Allowed Changes

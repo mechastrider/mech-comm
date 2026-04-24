@@ -70,17 +70,20 @@ impl App for MechCommApp {
 
         egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
             ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            retro_theme::panel_frame()
+            let top_panel = retro_theme::panel_frame_no_stroke()
                 .inner_margin(Margin::symmetric(16, 8))
                 .show(ui, |ui| {
                     top_panel_controls(ui, &self.controller, &self.state);
-                    retro_theme::top_bar_accent_strip(ui);
                 });
+            retro_theme::paint_top_panel_edges(
+                &ui.painter_at(top_panel.response.rect),
+                top_panel.response.rect,
+            );
         });
 
         egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
             ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            retro_theme::panel_frame()
+            let status_bar = retro_theme::panel_frame_no_stroke()
                 .inner_margin(Margin::symmetric(16, 4))
                 .show(ui, |ui| {
                     bottom_status_bar(
@@ -90,6 +93,10 @@ impl App for MechCommApp {
                         now - self.session_started_secs,
                     );
                 });
+            retro_theme::paint_bottom_panel_edges(
+                &ui.painter_at(status_bar.response.rect),
+                status_bar.response.rect,
+            );
         });
 
         // Animated side panel
@@ -105,8 +112,7 @@ impl App for MechCommApp {
             SIDE_PANEL_EXPANDED
         };
         let t = ctx.input(|i| i.stable_dt).min(0.1) * 12.0;
-        self.side_panel_width =
-            egui::lerp(self.side_panel_width..=target_width, t.clamp(0.0, 1.0));
+        self.side_panel_width = egui::lerp(self.side_panel_width..=target_width, t.clamp(0.0, 1.0));
         if (self.side_panel_width - target_width).abs() > 0.5 {
             ctx.request_repaint();
         } else {
@@ -122,18 +128,21 @@ impl App for MechCommApp {
             .frame(
                 egui::Frame::new()
                     .fill(retro_theme::SURFACE)
-                    .stroke(Stroke::new(2.0, retro_theme::BEZEL_GRAY))
+                    .stroke(Stroke::NONE)
                     .inner_margin(Margin::ZERO),
             )
             .show(ctx, |ui| {
+                let side_panel_rect = ui.max_rect();
                 let default_item_spacing = ui.style().spacing.item_spacing;
                 // Keep the collapse strip, separator and content perfectly flush.
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                     // --- Collapse toggle strip (left edge) ---
                     let strip_w = SIDE_PANEL_COLLAPSED.min(ui.available_width());
-                    let (strip_rect, strip_response) =
-                        ui.allocate_exact_size(egui::vec2(strip_w, ui.available_height()), Sense::click());
+                    let (strip_rect, strip_response) = ui.allocate_exact_size(
+                        egui::vec2(strip_w, ui.available_height()),
+                        Sense::click(),
+                    );
                     let strip_painter = ui.painter_at(strip_rect);
                     strip_painter.rect_filled(strip_rect, 0.0, retro_theme::SURFACE_RAISED);
                     let chevron = if collapsed { "\u{25C0}" } else { "\u{25B6}" };
@@ -176,8 +185,10 @@ impl App for MechCommApp {
 
                     // --- Separator line (1px) between strip and content ---
                     if is_expanded {
-                        let (sep_rect, _) =
-                            ui.allocate_exact_size(egui::vec2(1.0, ui.available_height()), Sense::hover());
+                        let (sep_rect, _) = ui.allocate_exact_size(
+                            egui::vec2(1.0, ui.available_height()),
+                            Sense::hover(),
+                        );
                         ui.painter().rect_filled(sep_rect, 0.0, retro_theme::BORDER);
                     }
 
@@ -194,18 +205,17 @@ impl App for MechCommApp {
                                 egui::Frame::new()
                                     .inner_margin(Margin::symmetric(8, 6))
                                     .show(ui, |ui| {
-                                        side_panel_settings(
-                                            ui,
-                                            &self.controller,
-                                            &self.state,
-                                            now,
-                                        );
+                                        side_panel_settings(ui, &self.controller, &self.state, now);
                                         side_panel_metrics(ui, &self.state);
                                     });
                             },
                         );
                     }
                 });
+                retro_theme::paint_right_outer_edge(
+                    &ui.painter_at(side_panel_rect),
+                    side_panel_rect,
+                );
             });
 
         egui::CentralPanel::default()
@@ -220,19 +230,8 @@ impl App for MechCommApp {
         };
         let model_suggestions = self.model_scan.suggestions(now, scan_models);
 
-        advanced_settings_window(
-            ctx,
-            &self.controller,
-            &self.state,
-            model_suggestions,
-        );
-        first_run_wizard_window(
-            ctx,
-            &self.controller,
-            &self.state,
-            now,
-            model_suggestions,
-        );
+        advanced_settings_window(ctx, &self.controller, &self.state, model_suggestions);
+        first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);
 
         ctx.request_repaint_after(Duration::from_millis(100));
     }
@@ -406,71 +405,83 @@ fn side_panel_settings(
 
     side_panel_inset_block(ui, |ui| {
         section_box(ui, |ui| {
-            let open = collapsing_section(ui, "Audio", panel_state.sections.audio, "section_audio", |ui| {
-                let (devices, selected_device) = {
-                    let s = state.read().unwrap();
-                    (s.devices.clone(), s.selected_device)
-                };
+            let open = collapsing_section(
+                ui,
+                "Audio",
+                panel_state.sections.audio,
+                "section_audio",
+                |ui| {
+                    let (devices, selected_device) = {
+                        let s = state.read().unwrap();
+                        (s.devices.clone(), s.selected_device)
+                    };
 
-                ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
-                let mut local_sel = selected_device.unwrap_or(0);
-                let combo_width = (ui.available_width() - 6.0).max(80.0);
-                let selected_device_text_full = devices
-                    .get(local_sel)
-                    .cloned()
-                    .unwrap_or_else(|| "No device".into());
-                let selected_device_text =
-                    combo_selected_text_fit(ui, &selected_device_text_full, combo_width - 26.0);
-                let mut changed = false;
-                fixed_width_ui(ui, combo_width, |ui| {
-                    egui::ComboBox::from_id_salt("device_select")
-                        .width(combo_width)
-                        .selected_text(selected_device_text)
-                        .show_ui(ui, |ui| {
-                            for (idx, name) in devices.iter().enumerate() {
-                                let response = ui.selectable_label(local_sel == idx, name);
-                                let response = response.on_hover_text(name);
-                                if response.clicked() {
-                                    local_sel = idx;
-                                    changed = true;
+                    ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
+                    let mut local_sel = selected_device.unwrap_or(0);
+                    let combo_width = (ui.available_width() - 6.0).max(80.0);
+                    let selected_device_text_full = devices
+                        .get(local_sel)
+                        .cloned()
+                        .unwrap_or_else(|| "No device".into());
+                    let selected_device_text =
+                        combo_selected_text_fit(ui, &selected_device_text_full, combo_width - 26.0);
+                    let mut changed = false;
+                    fixed_width_ui(ui, combo_width, |ui| {
+                        egui::ComboBox::from_id_salt("device_select")
+                            .width(combo_width)
+                            .selected_text(selected_device_text)
+                            .show_ui(ui, |ui| {
+                                for (idx, name) in devices.iter().enumerate() {
+                                    let response = ui.selectable_label(local_sel == idx, name);
+                                    let response = response.on_hover_text(name);
+                                    if response.clicked() {
+                                        local_sel = idx;
+                                        changed = true;
+                                    }
                                 }
-                            }
-                        });
-                });
-                if changed && !devices.is_empty() {
-                    controller.on_device_changed(local_sel, now_secs);
-                }
-            });
+                            });
+                    });
+                    if changed && !devices.is_empty() {
+                        controller.on_device_changed(local_sel, now_secs);
+                    }
+                },
+            );
             panel_state.sections.audio = open;
         });
     });
 
     side_panel_inset_block(ui, |ui| {
         section_box(ui, |ui| {
-            let open = collapsing_section(ui, "Presets", panel_state.sections.presets, "section_presets", |ui| {
-                let (presets, selected_preset) = {
-                    let s = state.read().unwrap();
-                    (s.presets.clone(), s.selected_preset.clone())
-                };
+            let open = collapsing_section(
+                ui,
+                "Presets",
+                panel_state.sections.presets,
+                "section_presets",
+                |ui| {
+                    let (presets, selected_preset) = {
+                        let s = state.read().unwrap();
+                        (s.presets.clone(), s.selected_preset.clone())
+                    };
 
-                let current_text = selected_preset.as_deref().unwrap_or("(none)");
-                let combo_width = (ui.available_width() - 6.0).max(80.0);
-                let selected_preset_text =
-                    combo_selected_text_fit(ui, current_text, combo_width - 26.0);
-                fixed_width_ui(ui, combo_width, |ui| {
-                    egui::ComboBox::from_id_salt("preset_select")
-                        .width(combo_width)
-                        .selected_text(selected_preset_text)
-                        .show_ui(ui, |ui| {
-                            for name in &presets {
-                                let sel = selected_preset.as_deref() == Some(name.as_str());
-                                if ui.selectable_label(sel, name).clicked() {
-                                    controller.on_preset_changed(name, now_secs);
+                    let current_text = selected_preset.as_deref().unwrap_or("(none)");
+                    let combo_width = (ui.available_width() - 6.0).max(80.0);
+                    let selected_preset_text =
+                        combo_selected_text_fit(ui, current_text, combo_width - 26.0);
+                    fixed_width_ui(ui, combo_width, |ui| {
+                        egui::ComboBox::from_id_salt("preset_select")
+                            .width(combo_width)
+                            .selected_text(selected_preset_text)
+                            .show_ui(ui, |ui| {
+                                for name in &presets {
+                                    let sel = selected_preset.as_deref() == Some(name.as_str());
+                                    if ui.selectable_label(sel, name).clicked() {
+                                        controller.on_preset_changed(name, now_secs);
+                                    }
                                 }
-                            }
-                        });
-                });
-            });
+                            });
+                    });
+                },
+            );
             panel_state.sections.presets = open;
         });
     });
@@ -478,35 +489,49 @@ fn side_panel_settings(
     if let Ok(active) = controller.settings().active_snapshot() {
         side_panel_inset_block(ui, |ui| {
             section_box(ui, |ui| {
-                let open = collapsing_section(ui, "VAD", panel_state.sections.vad, "section_vad", |ui| {
-                    settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
-                    settings_value_row(ui, "Pre-buffer", format!("{} ms", active.vad.pre_buffer_ms));
-                    settings_value_row(ui, "Min speech", format!("{} ms", active.vad.min_speech_ms));
-                    settings_value_row(ui, "Min silence", format!("{} ms", active.vad.min_silence_ms));
-                });
+                let open =
+                    collapsing_section(ui, "VAD", panel_state.sections.vad, "section_vad", |ui| {
+                        settings_value_row(ui, "Threshold", format!("{:.2}", active.vad.threshold));
+                        settings_value_row(
+                            ui,
+                            "Pre-buffer",
+                            format!("{} ms", active.vad.pre_buffer_ms),
+                        );
+                        settings_value_row(
+                            ui,
+                            "Min speech",
+                            format!("{} ms", active.vad.min_speech_ms),
+                        );
+                        settings_value_row(
+                            ui,
+                            "Min silence",
+                            format!("{} ms", active.vad.min_silence_ms),
+                        );
+                    });
                 panel_state.sections.vad = open;
             });
         });
 
         side_panel_inset_block(ui, |ui| {
             section_box(ui, |ui| {
-                let open = collapsing_section(ui, "STT", panel_state.sections.stt, "section_stt", |ui| {
-                    let engine = match active.stt.engine {
-                        SttEngineKind::Vosk => "vosk",
-                    };
-                    settings_value_row(ui, "Engine", engine);
-                    settings_value_row(ui, "Language", active.stt.language.as_str());
-                    if active.stt.model_path.is_empty() {
-                        settings_value_row_colored(
-                            ui,
-                            "Vosk folder",
-                            "(not set)",
-                            retro_theme::YELLOW_BRIGHT,
-                        );
-                    } else {
-                        settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
-                    }
-                });
+                let open =
+                    collapsing_section(ui, "STT", panel_state.sections.stt, "section_stt", |ui| {
+                        let engine = match active.stt.engine {
+                            SttEngineKind::Vosk => "vosk",
+                        };
+                        settings_value_row(ui, "Engine", engine);
+                        settings_value_row(ui, "Language", active.stt.language.as_str());
+                        if active.stt.model_path.is_empty() {
+                            settings_value_row_colored(
+                                ui,
+                                "Vosk folder",
+                                "(not set)",
+                                retro_theme::YELLOW_BRIGHT,
+                            );
+                        } else {
+                            settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
+                        }
+                    });
                 panel_state.sections.stt = open;
             });
         });
@@ -740,101 +765,96 @@ fn first_run_wizard_window(
 
     let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
         ui.set_min_width(520.0);
-        retro_theme::panel_frame()
-            .show(ui, |ui| {
-                Frame::new()
-                    .fill(retro_theme::SURFACE)
-                    .inner_margin(Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
-                            controller.dismiss_first_run(now_secs);
-                        });
-                        ui.label(
-                            RichText::new(
-                                "Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX.",
+        retro_theme::panel_frame().show(ui, |ui| {
+            Frame::new()
+                .fill(retro_theme::SURFACE)
+                .inner_margin(Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
+                        controller.dismiss_first_run(now_secs);
+                    });
+                    ui.label(
+                        RichText::new(
+                            "Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX.",
+                        )
+                        .color(retro_theme::TEXT_DIM),
+                    );
+                });
+
+            retro_theme::top_bar_accent_strip(ui);
+
+            Frame::new()
+                .fill(retro_theme::PANEL_BG)
+                .inner_margin(Margin::symmetric(12, 10))
+                .show(ui, |ui| {
+                    let (devices, selected_device) = {
+                        let s = state.read().unwrap();
+                        (s.devices.clone(), s.selected_device)
+                    };
+
+                    let mut draft = state.read().unwrap().settings_draft.clone();
+
+                    section_box(ui, |ui| {
+                        modal_section_heading(ui, "MICROPHONE");
+                        let mut local_sel = selected_device.unwrap_or(0);
+                        let combo = egui::ComboBox::from_id_salt("first_run_mic")
+                            .selected_text(
+                                devices
+                                    .get(local_sel)
+                                    .cloned()
+                                    .unwrap_or_else(|| "No device".into()),
                             )
-                            .color(retro_theme::TEXT_DIM),
+                            .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
+                                devices.get(i).cloned().unwrap_or_default()
+                            });
+                        if combo.changed() && !devices.is_empty() {
+                            controller.on_device_changed(local_sel, now_secs);
+                        }
+                    });
+
+                    ui.add_space(8.0);
+                    section_box(ui, |ui| {
+                        modal_section_heading(ui, "MODEL PATHS");
+                        vosk_folder_row(
+                            ui,
+                            &mut draft.stt.model_path,
+                            &models.vosk_folders,
+                            "first_stt",
                         );
-                    });
-
-                retro_theme::top_bar_accent_strip(ui);
-
-                Frame::new()
-                    .fill(retro_theme::PANEL_BG)
-                    .inner_margin(Margin::symmetric(12, 10))
-                    .show(ui, |ui| {
-                        let (devices, selected_device) = {
-                            let s = state.read().unwrap();
-                            (s.devices.clone(), s.selected_device)
+                        let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
+                        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
+                        draft.vad.model_path = if vad_path.trim().is_empty() {
+                            None
+                        } else {
+                            Some(vad_path)
                         };
-
-                        let mut draft = state.read().unwrap().settings_draft.clone();
-
-                        section_box(ui, |ui| {
-                            modal_section_heading(ui, "MICROPHONE");
-                            let mut local_sel = selected_device.unwrap_or(0);
-                            let combo = egui::ComboBox::from_id_salt("first_run_mic")
-                                .selected_text(
-                                    devices
-                                        .get(local_sel)
-                                        .cloned()
-                                        .unwrap_or_else(|| "No device".into()),
-                                )
-                                .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
-                                    devices.get(i).cloned().unwrap_or_default()
-                                });
-                            if combo.changed() && !devices.is_empty() {
-                                controller.on_device_changed(local_sel, now_secs);
-                            }
-                        });
-
-                        ui.add_space(8.0);
-                        section_box(ui, |ui| {
-                            modal_section_heading(ui, "MODEL PATHS");
-                            vosk_folder_row(
-                                ui,
-                                &mut draft.stt.model_path,
-                                &models.vosk_folders,
-                                "first_stt",
-                            );
-                            let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-                            silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
-                            draft.vad.model_path = if vad_path.trim().is_empty() {
-                                None
-                            } else {
-                                Some(vad_path)
-                            };
-                        });
-
-                        state.write().unwrap().settings_draft = draft.clone();
-                        controller.refresh_stt_model_status();
-                        let status = state.read().unwrap().stt_model_status;
-                        ui.add_space(8.0);
-                        section_box(ui, |ui| {
-                            modal_section_heading(ui, "STATUS");
-                            settings_value_row(ui, "Model status", format!("{status:?}"));
-                        });
-
-                        ui.add_space(10.0);
-                        ui.horizontal(|ui| {
-                            if retro_theme::physical_button(
-                                ui,
-                                "FINISH",
-                                Some(retro_theme::GREEN_OK),
-                            )
-                            .clicked()
-                            {
-                                let d = state.read().unwrap().settings_draft.clone();
-                                let _ = controller.settings().set_draft(d);
-                                controller.on_apply_risky_clicked();
-                                controller.finish_first_run(now_secs);
-                            }
-                            if retro_theme::physical_button(ui, "SKIP", None).clicked() {
-                                controller.dismiss_first_run(now_secs);
-                            }
-                        });
                     });
-            });
+
+                    state.write().unwrap().settings_draft = draft.clone();
+                    controller.refresh_stt_model_status();
+                    let status = state.read().unwrap().stt_model_status;
+                    ui.add_space(8.0);
+                    section_box(ui, |ui| {
+                        modal_section_heading(ui, "STATUS");
+                        settings_value_row(ui, "Model status", format!("{status:?}"));
+                    });
+
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if retro_theme::physical_button(ui, "FINISH", Some(retro_theme::GREEN_OK))
+                            .clicked()
+                        {
+                            let d = state.read().unwrap().settings_draft.clone();
+                            let _ = controller.settings().set_draft(d);
+                            controller.on_apply_risky_clicked();
+                            controller.finish_first_run(now_secs);
+                        }
+                        if retro_theme::physical_button(ui, "SKIP", None).clicked() {
+                            controller.dismiss_first_run(now_secs);
+                        }
+                    });
+                });
+        });
     });
     // Block main window; do not dismiss on backdrop click (avoid accidental skip).
     if modal_response.is_top_modal
@@ -893,96 +913,95 @@ fn central_panel_events(
     let mut do_copy = false;
 
     let event_log_panel = retro_theme::panel_frame_no_stroke().show(ui, |ui| {
-            Frame::new()
-                .fill(retro_theme::SURFACE)
-                .inner_margin(Margin::symmetric(12, 6))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(retro_theme::panel_heading("EVENT LOG"));
-                        filter_toggle(ui, "Audio", &mut local.audio);
-                        filter_toggle(ui, "Speech", &mut local.speech);
-                        filter_toggle(ui, "STT", &mut local.stt);
-                        filter_toggle(ui, "Cmd", &mut local.command);
-                        filter_toggle(ui, "Err", &mut local.error);
+        Frame::new()
+            .fill(retro_theme::SURFACE)
+            .inner_margin(Margin::symmetric(12, 6))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(retro_theme::panel_heading("EVENT LOG"));
+                    filter_toggle(ui, "Audio", &mut local.audio);
+                    filter_toggle(ui, "Speech", &mut local.speech);
+                    filter_toggle(ui, "STT", &mut local.stt);
+                    filter_toggle(ui, "Cmd", &mut local.command);
+                    filter_toggle(ui, "Err", &mut local.error);
 
-                        let remaining = ui.available_width().max(0.0);
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(remaining, 22.0),
-                            Layout::right_to_left(Align::Center),
-                            |ui| {
-                                if retro_theme::physical_button(ui, "COPY", None).clicked() {
-                                    do_copy = true;
-                                }
-                            },
-                        );
-                    });
-                });
-
-            retro_theme::top_bar_accent_strip(ui);
-
-            let console_body = Frame::new()
-                .fill(retro_theme::CONSOLE_BG)
-                .inner_margin(Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    if local != filter {
-                        {
-                            let mut s = state.write().unwrap();
-                            s.event_filter = local.clone();
-                        }
-                        controller.persist_event_log_filter(&local, now_secs);
-                    }
-
-                    if do_copy {
-                        let s = state.read().unwrap();
-                        let text: String = s
-                            .events
-                            .iter()
-                            .filter(|e| s.event_filter.matches(e))
-                            .map(format_event)
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        ui.ctx().copy_text(text);
-                    }
-
-                    let s = state.read().unwrap();
-                    let space = ui.available_size();
-                    ScrollArea::vertical()
-                        .id_salt("event_log")
-                        .stick_to_bottom(true)
-                        // Fill the console rect; do not let the viewport shrink vertically with content.
-                        .auto_shrink([false, false])
-                        .max_width(space.x)
-                        .max_height(space.y)
-                        .show(ui, |ui| {
-                            for event in &s.events {
-                                if !s.event_filter.matches(event) {
-                                    continue;
-                                }
-                                let text = format_event(event);
-                                let line = RichText::new(text)
-                                    .family(FontFamily::Monospace)
-                                    .size(12.0)
-                                    .color(event_color(event).unwrap_or(retro_theme::TEXT_PRIMARY));
-                                ui.label(line);
+                    let remaining = ui.available_width().max(0.0);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(remaining, 22.0),
+                        Layout::right_to_left(Align::Center),
+                        |ui| {
+                            if retro_theme::physical_button(ui, "COPY", None).clicked() {
+                                do_copy = true;
                             }
-                            // Tiny slack so descenders are not clipped (keep small to avoid a tall empty tail).
-                            ui.add_space(3.0);
-                        });
+                        },
+                    );
                 });
+            });
 
-            // CRT scanline overlay (keep bottom strip free so the last log line is not darkened).
-            let console_rect = console_body.response.rect;
-            let scan_bottom = (console_rect.max.y - 18.0).max(console_rect.min.y + 8.0);
-            let scan_rect = console_rect.with_max_y(scan_bottom);
-            if scan_rect.height() > 8.0 {
-                let painter = ui.painter_at(scan_rect);
-                retro_theme::scanline_overlay(&painter, scan_rect);
-            }
+        retro_theme::top_bar_accent_strip(ui);
+
+        let console_body = Frame::new()
+            .fill(retro_theme::CONSOLE_BG)
+            .inner_margin(Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                if local != filter {
+                    {
+                        let mut s = state.write().unwrap();
+                        s.event_filter = local.clone();
+                    }
+                    controller.persist_event_log_filter(&local, now_secs);
+                }
+
+                if do_copy {
+                    let s = state.read().unwrap();
+                    let text: String = s
+                        .events
+                        .iter()
+                        .filter(|e| s.event_filter.matches(e))
+                        .map(format_event)
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    ui.ctx().copy_text(text);
+                }
+
+                let s = state.read().unwrap();
+                let space = ui.available_size();
+                ScrollArea::vertical()
+                    .id_salt("event_log")
+                    .stick_to_bottom(true)
+                    // Fill the console rect; do not let the viewport shrink vertically with content.
+                    .auto_shrink([false, false])
+                    .max_width(space.x)
+                    .max_height(space.y)
+                    .show(ui, |ui| {
+                        for event in &s.events {
+                            if !s.event_filter.matches(event) {
+                                continue;
+                            }
+                            let text = format_event(event);
+                            let line = RichText::new(text)
+                                .family(FontFamily::Monospace)
+                                .size(12.0)
+                                .color(event_color(event).unwrap_or(retro_theme::TEXT_PRIMARY));
+                            ui.label(line);
+                        }
+                        // Tiny slack so descenders are not clipped (keep small to avoid a tall empty tail).
+                        ui.add_space(3.0);
+                    });
+            });
+
+        // CRT scanline overlay (keep bottom strip free so the last log line is not darkened).
+        let console_rect = console_body.response.rect;
+        let scan_bottom = (console_rect.max.y - 18.0).max(console_rect.min.y + 8.0);
+        let scan_rect = console_rect.with_max_y(scan_bottom);
+        if scan_rect.height() > 8.0 {
+            let painter = ui.painter_at(scan_rect);
+            retro_theme::scanline_overlay(&painter, scan_rect);
+        }
     });
-    retro_theme::paint_bezel_open_right(
+    retro_theme::paint_main_console_edges(
         &ui.painter_at(event_log_panel.response.rect),
         event_log_panel.response.rect,
-        Stroke::new(2.0, retro_theme::BEZEL_GRAY),
     );
 }
 
@@ -1190,53 +1209,41 @@ fn modal_section_heading(ui: &mut Ui, title: &str) {
 
 fn section_box(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let width = ui.available_width().max(1.0);
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 0.0),
-        Layout::top_down(Align::Min),
-        |ui| {
-            ui.set_min_width(width);
-            ui.set_width(width);
-            ui.set_max_width(width);
-            retro_theme::raised_frame().show(ui, |ui| {
-                let inner_width = ui.available_width().max(1.0);
-                ui.set_min_width(inner_width);
-                ui.set_width(inner_width);
-                ui.set_max_width(inner_width);
-                add_contents(ui);
-                let expand = ui.available_rect_before_wrap();
-                ui.allocate_space(egui::vec2(expand.width(), 0.0));
-            });
-        },
-    );
+    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_min_width(width);
+        ui.set_width(width);
+        ui.set_max_width(width);
+        retro_theme::raised_frame().show(ui, |ui| {
+            let inner_width = ui.available_width().max(1.0);
+            ui.set_min_width(inner_width);
+            ui.set_width(inner_width);
+            ui.set_max_width(inner_width);
+            add_contents(ui);
+            let expand = ui.available_rect_before_wrap();
+            ui.allocate_space(egui::vec2(expand.width(), 0.0));
+        });
+    });
 }
 
 fn side_panel_inset_block(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let width = ui.available_width().max(1.0);
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 0.0),
-        Layout::top_down(Align::Min),
-        |ui| {
-            ui.set_min_width(width);
-            ui.set_width(width);
-            ui.set_max_width(width);
-            add_contents(ui);
-            let expand = ui.available_rect_before_wrap();
-            ui.allocate_space(egui::vec2(expand.width(), 0.0));
-        },
-    );
+    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_min_width(width);
+        ui.set_width(width);
+        ui.set_max_width(width);
+        add_contents(ui);
+        let expand = ui.available_rect_before_wrap();
+        ui.allocate_space(egui::vec2(expand.width(), 0.0));
+    });
 }
 
 fn fixed_width_ui(ui: &mut Ui, width: f32, add_contents: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 0.0),
-        Layout::top_down(Align::Min),
-        |ui| {
-            ui.set_width(width);
-            ui.set_max_width(width);
-            ui.spacing_mut().combo_width = width;
-            add_contents(ui);
-        },
-    );
+    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        ui.set_max_width(width);
+        ui.spacing_mut().combo_width = width;
+        add_contents(ui);
+    });
 }
 
 fn combo_selected_text_fit(ui: &Ui, text: &str, max_width: f32) -> String {

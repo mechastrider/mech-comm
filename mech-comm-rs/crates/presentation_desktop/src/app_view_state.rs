@@ -255,28 +255,18 @@ mod tests {
     #[test]
     fn push_event_keeps_partial_after_different_partial() {
         let mut s = AppViewState::default();
-        s.push_event(PipelineEvent::PartialText {
-            text: "a".into(),
-        });
-        s.push_event(PipelineEvent::PartialText {
-            text: "ab".into(),
-        });
-        s.push_event(PipelineEvent::PartialText {
-            text: "ab".into(),
-        });
+        s.push_event(PipelineEvent::PartialText { text: "a".into() });
+        s.push_event(PipelineEvent::PartialText { text: "ab".into() });
+        s.push_event(PipelineEvent::PartialText { text: "ab".into() });
         assert_eq!(s.events.len(), 2);
     }
 
     #[test]
     fn push_event_keeps_same_partial_after_non_partial() {
         let mut s = AppViewState::default();
-        s.push_event(PipelineEvent::PartialText {
-            text: "x".into(),
-        });
+        s.push_event(PipelineEvent::PartialText { text: "x".into() });
         s.push_event(PipelineEvent::SpeechEnd { at_ms: 1 });
-        s.push_event(PipelineEvent::PartialText {
-            text: "x".into(),
-        });
+        s.push_event(PipelineEvent::PartialText { text: "x".into() });
         assert_eq!(s.events.len(), 3);
     }
 }
