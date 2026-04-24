@@ -50,7 +50,9 @@ fn main() {
     init_telemetry(&cli.log_level);
 
     let repo: Arc<dyn ConfigRepository> = if cli.fake {
-        Arc::new(MemoryConfigRepository::new(AppConfig::default()))
+        let mut fake_config = AppConfig::default();
+        fake_config.ui.first_run_completed = true;
+        Arc::new(MemoryConfigRepository::new(fake_config))
     } else {
         Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
     };

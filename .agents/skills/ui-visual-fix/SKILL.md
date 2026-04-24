@@ -9,6 +9,13 @@ trigger: when UI snapshot tests fail or visual diff artifacts appear
 ## Purpose
 Use this skill to iteratively reduce visual mismatch between egui output and a reference image (usually from an HTML mockup).
 
+## Screenshot Artifacts Directory
+Store all local visual artifacts in:
+
+`docs/ui-mockups/screenshots/`
+
+This directory is for transient comparison assets (app captures, mockup captures, side-by-side files).
+
 ## Expected Inputs
 1. Relevant Rust egui UI code.
 2. Diff JSON:
@@ -24,6 +31,7 @@ Use this skill to iteratively reduce visual mismatch between egui output and a r
 
 3. Diff image (mismatch-highlighted).
 4. Reference screenshot (optional but recommended).
+5. Fresh app screenshot captured from the real window (not from synthetic snapshot test UI).
 
 ## Hard Constraints
 1. Do not redesign the UI.
@@ -38,6 +46,29 @@ Use this skill to iteratively reduce visual mismatch between egui output and a r
 3. Apply one small fix per iteration.
 4. Re-check expected impact on neighboring layout.
 5. Stop when diff meaningfully decreases or root cause is no longer clear.
+
+## Screenshot Capture Workflow (Windows)
+Use this flow before visual comparison:
+
+1. Build fresh binary:
+   - `cargo build -p mech-comm-bootstrap`
+2. Run real app in fake mode:
+   - `mech-comm-rs/target/debug/mech-comm.exe --fake`
+3. Capture the app window using DPI-aware bounds:
+   - Enable DPI awareness in the capture process.
+   - Read window rect via `DwmGetWindowAttribute(..., DWMWA_EXTENDED_FRAME_BOUNDS, ...)`.
+   - Fallback to `GetWindowRect` if needed.
+4. Save app screenshot as:
+   - `docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png`
+5. Capture mockup screenshot (same run/session) as:
+   - `docs/ui-mockups/screenshots/mockup-<variant>-<size>.png`
+6. Optional side-by-side helper image:
+   - `docs/ui-mockups/screenshots/compare-mockup-vs-real-app-dpi-fixed.png`
+
+Important:
+- Do not use `mech-comm-rs/tests/ui_snapshot.rs` output as the app screenshot for UI parity.
+- If first-run wizard appears in fake mode, rebuild `mech-comm-bootstrap` and retry from step 1.
+- Keep file names stable across iterations so tooling and manual review stay consistent.
 
 ## Allowed Changes
 - `ui.add_space`, `item_spacing`, margins, padding.

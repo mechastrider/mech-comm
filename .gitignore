@@ -25,6 +25,7 @@ Desktop.ini
 *.temp
 *.bak
 ~$*
+docs/ui-mockups/screenshots/
 
 # Python prototype (STT models download here)
 prototype/models/
