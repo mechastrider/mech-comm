@@ -84,18 +84,18 @@ impl BkTree {
             if dist == 0 {
                 return;
             }
-            if node_ref.children.contains_key(&dist) {
-                node_ref = node_ref.children.get_mut(&dist).unwrap();
-            } else {
-                node_ref.children.insert(
-                    dist,
-                    BkTreeNode {
+            match node_ref.children.entry(dist) {
+                std::collections::hash_map::Entry::Occupied(entry) => {
+                    node_ref = entry.into_mut();
+                }
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(BkTreeNode {
                         word: word.to_string(),
                         children: HashMap::new(),
-                    },
-                );
-                self.size += 1;
-                return;
+                    });
+                    self.size += 1;
+                    return;
+                }
             }
         }
     }

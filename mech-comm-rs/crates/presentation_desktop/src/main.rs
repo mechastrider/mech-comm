@@ -130,6 +130,7 @@ fn main() -> eframe::Result<()> {
     let options = NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 600.0])
+            .with_decorations(false)
             .with_min_inner_size([600.0, 400.0]),
         ..Default::default()
     };

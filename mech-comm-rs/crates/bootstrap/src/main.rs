@@ -73,6 +73,7 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 600.0])
+            .with_decorations(false)
             .with_min_inner_size([600.0, 400.0]),
         ..Default::default()
     };
@@ -285,6 +286,7 @@ fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 600.0])
+            .with_decorations(false)
             .with_min_inner_size([600.0, 400.0]),
         ..Default::default()
     };

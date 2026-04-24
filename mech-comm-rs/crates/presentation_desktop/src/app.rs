@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use eframe::App;
 use egui::{
-    Align, Align2, CollapsingHeader, Color32, FontFamily, FontId, Frame, Key, Layout, Margin,
-    Modal, Modifiers, RichText, ScrollArea, Sense, Stroke, Ui,
+    Align, Align2, CollapsingHeader, Color32, CursorIcon, FontFamily, FontId, Frame, Key, Layout,
+    Margin, Modal, Modifiers, ResizeDirection, RichText, ScrollArea, Sense, Stroke, Ui,
+    ViewportCommand,
 };
 use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
 
@@ -26,6 +27,11 @@ pub struct MechCommApp {
 const SIDE_PANEL_EXPANDED: f32 = 320.0;
 const SIDE_PANEL_COLLAPSED: f32 = 24.0;
 const SIDE_PANEL_CONTENT_RIGHT_GUTTER: f32 = 8.0;
+const TITLE_BAR_HEIGHT: f32 = 24.0;
+const TITLE_BAR_BUTTON_W: f32 = 26.0;
+const TOP_CONTROLS_ROW_HEIGHT: f32 = 36.0;
+const WINDOW_RESIZE_BORDER: f32 = 6.0;
+const TITLE_BAR_RIGHT_PADDING: f32 = 6.0;
 
 impl MechCommApp {
     pub fn new(controller: Arc<UiController>) -> Self {
@@ -68,36 +74,64 @@ impl App for MechCommApp {
         self.controller.tick_settings_persist(now);
         self.controller.poll_apply_job();
 
-        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
-            ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            let top_panel = retro_theme::panel_frame_no_stroke()
-                .inner_margin(Margin::symmetric(16, 8))
-                .show(ui, |ui| {
-                    top_panel_controls(ui, &self.controller, &self.state);
-                });
-            retro_theme::paint_top_panel_edges(
-                &ui.painter_at(top_panel.response.rect),
-                top_panel.response.rect,
-            );
-        });
+        egui::TopBottomPanel::top("top_panel")
+            .frame(
+                egui::Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .stroke(Stroke::NONE)
+                    .inner_margin(Margin::ZERO)
+                    .outer_margin(Margin::ZERO),
+            )
+            .show(ctx, |ui| {
+                ui.visuals_mut().panel_fill = retro_theme::SURFACE;
+                let top_panel = retro_theme::panel_frame_no_stroke()
+                    .inner_margin(Margin {
+                        left: 8,
+                        right: 8,
+                        top: 8,
+                        bottom: 8,
+                    })
+                    .show(ui, |ui| {
+                        window_title_bar(ui, ctx);
+                        ui.add_space(6.0);
+                        top_panel_controls(ui, &self.controller, &self.state);
+                    });
+                retro_theme::paint_top_panel_edges(
+                    &ui.painter_at(top_panel.response.rect),
+                    top_panel.response.rect,
+                );
+            });
 
-        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
-            ui.visuals_mut().panel_fill = retro_theme::SURFACE;
-            let status_bar = retro_theme::panel_frame_no_stroke()
-                .inner_margin(Margin::symmetric(16, 4))
-                .show(ui, |ui| {
-                    bottom_status_bar(
-                        ui,
-                        &self.controller,
-                        &self.state,
-                        now - self.session_started_secs,
-                    );
-                });
-            retro_theme::paint_bottom_panel_edges(
-                &ui.painter_at(status_bar.response.rect),
-                status_bar.response.rect,
-            );
-        });
+        egui::TopBottomPanel::bottom("status_bar")
+            .frame(
+                egui::Frame::new()
+                    .fill(retro_theme::SURFACE)
+                    .stroke(Stroke::NONE)
+                    .inner_margin(Margin::ZERO)
+                    .outer_margin(Margin::ZERO),
+            )
+            .show(ctx, |ui| {
+                ui.visuals_mut().panel_fill = retro_theme::SURFACE;
+                let status_bar = retro_theme::panel_frame_no_stroke()
+                    .inner_margin(Margin {
+                        left: 8,
+                        right: 8,
+                        top: 4,
+                        bottom: 4,
+                    })
+                    .show(ui, |ui| {
+                        bottom_status_bar(
+                            ui,
+                            &self.controller,
+                            &self.state,
+                            now - self.session_started_secs,
+                        );
+                    });
+                retro_theme::paint_bottom_panel_edges(
+                    &ui.painter_at(status_bar.response.rect),
+                    status_bar.response.rect,
+                );
+            });
 
         // Animated side panel
         let collapsed = self
@@ -232,6 +266,7 @@ impl App for MechCommApp {
 
         advanced_settings_window(ctx, &self.controller, &self.state, model_suggestions);
         first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);
+        window_resize_handles(ctx);
 
         ctx.request_repaint_after(Duration::from_millis(100));
     }
@@ -252,9 +287,8 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         )
     };
 
-    let row_height = 36.0;
     ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), row_height),
+        egui::vec2(ui.available_width(), TOP_CONTROLS_ROW_HEIGHT),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -309,7 +343,7 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
 
             let remaining_width = ui.available_width().max(0.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(remaining_width, row_height),
+                egui::vec2(remaining_width, TOP_CONTROLS_ROW_HEIGHT),
                 Layout::right_to_left(Align::Center),
                 |ui| {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -327,6 +361,116 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
             );
         },
     );
+}
+
+fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), TITLE_BAR_HEIGHT),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            let old_spacing = ui.spacing().item_spacing.x;
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let drag_width =
+                (ui.available_width() - TITLE_BAR_BUTTON_W * 3.0 - TITLE_BAR_RIGHT_PADDING)
+                    .max(0.0);
+            let (drag_rect, drag_response) = ui.allocate_exact_size(
+                egui::vec2(drag_width, TITLE_BAR_HEIGHT),
+                Sense::click_and_drag(),
+            );
+            let drag_painter = ui.painter_at(drag_rect);
+            drag_painter.rect_filled(drag_rect, 0.0, retro_theme::SURFACE_RAISED);
+            drag_painter.text(
+                drag_rect.left_center() + egui::vec2(10.0, 0.0),
+                Align2::LEFT_CENTER,
+                "MECH-COMM :: TACTICAL CONSOLE",
+                FontId::new(11.0, FontFamily::Monospace),
+                retro_theme::AMBER_DIM,
+            );
+            if drag_response.double_clicked() {
+                let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+            } else if drag_response.drag_started() {
+                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+            }
+
+            if retro_theme::physical_button_sized(
+                ui,
+                "_",
+                Some(retro_theme::AMBER),
+                egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
+            )
+            .clicked()
+            {
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            }
+
+            let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            let maximize_label = if maximized { "❐" } else { "□" };
+            if retro_theme::physical_button_sized(
+                ui,
+                maximize_label,
+                Some(retro_theme::AMBER),
+                egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
+            )
+            .clicked()
+            {
+                ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+            }
+
+            if retro_theme::physical_button_sized(
+                ui,
+                "X",
+                Some(retro_theme::RED_ALERT),
+                egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
+            )
+            .clicked()
+            {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            ui.add_space(TITLE_BAR_RIGHT_PADDING);
+            ui.spacing_mut().item_spacing.x = old_spacing;
+        },
+    );
+}
+
+fn window_resize_handles(ctx: &egui::Context) {
+    let rect = ctx.input(|i| i.screen_rect());
+    let Some(pointer_pos) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    let border = WINDOW_RESIZE_BORDER;
+    let near_left = pointer_pos.x <= rect.left() + border;
+    let near_right = pointer_pos.x >= rect.right() - border;
+    let near_top = pointer_pos.y <= rect.top() + border;
+    let near_bottom = pointer_pos.y >= rect.bottom() - border;
+
+    let resize = if near_top && near_left {
+        Some((ResizeDirection::NorthWest, CursorIcon::ResizeNwSe))
+    } else if near_top && near_right {
+        Some((ResizeDirection::NorthEast, CursorIcon::ResizeNeSw))
+    } else if near_bottom && near_left {
+        Some((ResizeDirection::SouthWest, CursorIcon::ResizeNeSw))
+    } else if near_bottom && near_right {
+        Some((ResizeDirection::SouthEast, CursorIcon::ResizeNwSe))
+    } else if near_left {
+        Some((ResizeDirection::West, CursorIcon::ResizeHorizontal))
+    } else if near_right {
+        Some((ResizeDirection::East, CursorIcon::ResizeHorizontal))
+    } else if near_top {
+        Some((ResizeDirection::North, CursorIcon::ResizeVertical))
+    } else if near_bottom {
+        Some((ResizeDirection::South, CursorIcon::ResizeVertical))
+    } else {
+        None
+    };
+
+    if let Some((direction, cursor)) = resize {
+        ctx.set_cursor_icon(cursor);
+        let should_begin_resize = ctx.input(|i| i.pointer.primary_pressed());
+        if should_begin_resize {
+            ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        }
+    }
 }
 
 fn stage_indicator(ui: &mut Ui, label: &str, status: &StageStatus, summary: &'static str) {

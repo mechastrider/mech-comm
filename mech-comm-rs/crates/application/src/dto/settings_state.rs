@@ -59,21 +59,12 @@ impl Default for SidePanelSections {
 }
 
 /// Side panel collapse state (persisted).
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SidePanelState {
     #[serde(default)]
     pub collapsed: bool,
     #[serde(default)]
     pub sections: SidePanelSections,
-}
-
-impl Default for SidePanelState {
-    fn default() -> Self {
-        Self {
-            collapsed: false,
-            sections: SidePanelSections::default(),
-        }
-    }
 }
 
 /// Persisted UI state (first-run wizard, etc.).
