@@ -254,10 +254,41 @@
 
   /* ---- RIGHT PANEL — SETTINGS ---- */
   /* [egui: SidePanel::right("side_panel").resizable(true)] */
-  .side-panel {
+  .side-panel-shell {
     width: 280px;
     min-width: 220px;
     background: var(--surface);
+    display: flex;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .collapse-strip {
+    width: 26px;
+    background: var(--surface-raised);
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+    transition: color 0.1s;
+  }
+  .collapse-strip:hover {
+    color: var(--amber);
+  }
+
+  .side-panel-separator {
+    width: 1px;
+    background: var(--border-color);
+    flex-shrink: 0;
+  }
+
+  .side-panel {
+    flex: 1;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -512,10 +543,13 @@
       </div>
 
       <!-- SETTINGS PANEL -->
-      <div class="side-panel">
-        <div class="panel-heading">Settings</div>
+      <div class="side-panel-shell" title="Collapse panel strip (as in app)">
+        <div class="collapse-strip" title="Hide settings panel">▶</div>
+        <div class="side-panel-separator"></div>
+        <div class="side-panel">
+          <div class="panel-heading">Settings</div>
 
-        <button class="btn-physical" style="width:100%;margin-bottom:8px;">⚙ Advanced…</button>
+          <button class="btn-physical" style="width:100%;margin-bottom:8px;">⚙ Advanced…</button>
 
         <!-- AUDIO -->
         <div class="section">
@@ -575,26 +609,27 @@
         </div>
 
         <!-- METRICS -->
-        <div class="panel-heading" style="margin-top:8px;">Metrics</div>
-        <div class="gauge">
-          <span class="g-label">Avg latency</span>
-          <div class="g-bar"><div class="g-fill" style="width:30%"></div></div>
-          <span class="g-val">295 ms</span>
-        </div>
-        <div class="gauge">
-          <span class="g-label">Commands</span>
-          <div class="g-bar"><div class="g-fill" style="width:15%"></div></div>
-          <span class="g-val">4</span>
-        </div>
-        <div class="gauge">
-          <span class="g-label">Errors</span>
-          <div class="g-bar"><div class="g-fill" style="width:5%;background:var(--red-alert)"></div></div>
-          <span class="g-val" style="color:var(--red-bright)">1</span>
-        </div>
-        <div class="gauge">
-          <span class="g-label">Dropped</span>
-          <div class="g-bar"><div class="g-fill" style="width:0%"></div></div>
-          <span class="g-val">0</span>
+          <div class="panel-heading" style="margin-top:8px;">Metrics</div>
+          <div class="gauge">
+            <span class="g-label">Avg latency</span>
+            <div class="g-bar"><div class="g-fill" style="width:30%"></div></div>
+            <span class="g-val">295 ms</span>
+          </div>
+          <div class="gauge">
+            <span class="g-label">Commands</span>
+            <div class="g-bar"><div class="g-fill" style="width:15%"></div></div>
+            <span class="g-val">4</span>
+          </div>
+          <div class="gauge">
+            <span class="g-label">Errors</span>
+            <div class="g-bar"><div class="g-fill" style="width:5%;background:var(--red-alert)"></div></div>
+            <span class="g-val" style="color:var(--red-bright)">1</span>
+          </div>
+          <div class="gauge">
+            <span class="g-label">Dropped</span>
+            <div class="g-bar"><div class="g-fill" style="width:0%"></div></div>
+            <span class="g-val">0</span>
+          </div>
         </div>
       </div>
     </div>
