@@ -4,8 +4,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
-$RsDir = Join-Path $RepoRoot "mech-comm-rs"
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$RsDir = $RepoRoot
 $DistDir = Join-Path $RepoRoot "dist"
 
 if (-not $Version) {
@@ -52,9 +52,9 @@ try {
     Copy-Item (Join-Path $RsDir "config.example.yaml") $DistPath
 
     $PresetsDest = Join-Path $DistPath "presets"
-    $ProtoPresets = Join-Path $RepoRoot "prototype\presets"
-    if (Test-Path $ProtoPresets) {
-        Copy-Item $ProtoPresets $PresetsDest -Recurse
+    $TrackedPresets = Join-Path $RepoRoot "presets"
+    if (Test-Path $TrackedPresets) {
+        Copy-Item $TrackedPresets $PresetsDest -Recurse
     } else {
         New-Item -ItemType Directory -Path $PresetsDest -Force | Out-Null
     }

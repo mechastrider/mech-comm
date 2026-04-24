@@ -4,9 +4,17 @@
 # Cursor
 .cursor/plans/
 
-# Rust
+# Rust workspace (repository root)
 **/target/
 **/*.rs.bk
+/models
+config.yaml
+*.dll
+*.pdb
+
+# User presets (system presets *.default.json are tracked)
+/presets/*.json
+!/presets/*.default.json
 
 # Node / npm / frontend tooling
 node_modules/
@@ -27,67 +35,10 @@ Desktop.ini
 ~$*
 docs/ui-mockups/screenshots/
 
-# Python prototype (STT models download here)
-prototype/models/
-
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[codz]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# PyInstaller
-#   Usually these files are written by a python script from a template
-#   before PyInstaller builds the exe, so as to inject date/other infos into it.
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py.cover
-.hypothesis/
-.pytest_cache/
-cover/
-
 # Environments
 .env
 .envrc
 .venv
-env/
 venv/
 ENV/
 env.bak/
@@ -96,9 +47,8 @@ venv.bak/
 # Application data
 app.log
 
-# User config overrides
-prototype/config/app_config.override.yaml
+# Local scratch trees
+var/
 
-# User presets (system presets *.default.json are tracked)
-prototype/presets/*.json
-!prototype/presets/*.default.json
+# Release build output (scripts/build_release.ps1)
+/dist/

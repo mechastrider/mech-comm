@@ -1,0 +1,403 @@
+{
+  "description": "Historical snapshot of phonetic analyzer outputs (leaf commands only). Used by Rust parity tests in tests/parity/.",
+  "phoneme_encoding": [
+    {
+      "input": "огонь",
+      "expected_phonemes": "agan",
+      "actual_phonemes": "agan",
+      "match": true
+    },
+    {
+      "input": "атакуй",
+      "expected_phonemes": "atakuj",
+      "actual_phonemes": "atakuj",
+      "match": true
+    },
+    {
+      "input": "перезарядка",
+      "expected_phonemes": "perezaradka",
+      "actual_phonemes": "perezaradka",
+      "match": true
+    },
+    {
+      "input": "стрелять",
+      "expected_phonemes": "strelat",
+      "actual_phonemes": "strelat",
+      "match": true
+    },
+    {
+      "input": "тормоз",
+      "expected_phonemes": "tarmaz",
+      "actual_phonemes": "tarmaz",
+      "match": true
+    },
+    {
+      "input": "прыжок",
+      "expected_phonemes": "prizhak",
+      "actual_phonemes": "prizhak",
+      "match": true
+    },
+    {
+      "input": "отмена",
+      "expected_phonemes": "atmana",
+      "actual_phonemes": "atmena",
+      "match": false
+    },
+    {
+      "input": "отбой",
+      "expected_phonemes": "atbaj",
+      "actual_phonemes": "atbaj",
+      "match": true
+    },
+    {
+      "input": "прыгай",
+      "expected_phonemes": "prigaj",
+      "actual_phonemes": "prigaj",
+      "match": true
+    },
+    {
+      "input": "стоп",
+      "expected_phonemes": "stap",
+      "actual_phonemes": "stap",
+      "match": true
+    }
+  ],
+  "levenshtein_pairs": [
+    {
+      "s1": "agan",
+      "s2": "agan",
+      "desc": "identical",
+      "similarity": 1.0
+    },
+    {
+      "s1": "agan",
+      "s2": "agany",
+      "desc": "one_insert",
+      "similarity": 0.8
+    },
+    {
+      "s1": "atakuj",
+      "s2": "atakoj",
+      "desc": "one_sub",
+      "similarity": 0.833333
+    },
+    {
+      "s1": "strelat",
+      "s2": "strelat",
+      "desc": "identical",
+      "similarity": 1.0
+    },
+    {
+      "s1": "perezaradka",
+      "s2": "perizaradka",
+      "desc": "vowel_swap",
+      "similarity": 0.909091
+    }
+  ],
+  "test_cases": [
+    {
+      "label": "exact_single",
+      "input": [
+        "огонь"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        }
+      ]
+    },
+    {
+      "label": "exact_alternative",
+      "input": [
+        "стрелять"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "стрелять"
+        }
+      ]
+    },
+    {
+      "label": "phoneme_vowel_swap",
+      "input": [
+        "агонь"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "агонь"
+        }
+      ]
+    },
+    {
+      "label": "multi_word_exact",
+      "input": [
+        "открыть",
+        "огонь"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "открыть огонь"
+        }
+      ]
+    },
+    {
+      "label": "two_commands",
+      "input": [
+        "огонь",
+        "перезарядка"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        },
+        {
+          "schema_id": "reload",
+          "confidence": 1.0,
+          "source_text": "перезарядка"
+        }
+      ]
+    },
+    {
+      "label": "attack_exact",
+      "input": [
+        "атакуй"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "attack",
+          "confidence": 1.0,
+          "source_text": "атакуй"
+        }
+      ]
+    },
+    {
+      "label": "attack_phoneme",
+      "input": [
+        "атака"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "attack",
+          "confidence": 1.0,
+          "source_text": "атака"
+        }
+      ]
+    },
+    {
+      "label": "brake_exact",
+      "input": [
+        "тормоз"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "brake",
+          "confidence": 1.0,
+          "source_text": "тормоз"
+        }
+      ]
+    },
+    {
+      "label": "jump_exact",
+      "input": [
+        "прыжок"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "jump",
+          "confidence": 1.0,
+          "source_text": "прыжок"
+        }
+      ]
+    },
+    {
+      "label": "cancel_exact",
+      "input": [
+        "отмена"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "cancel",
+          "confidence": 1.0,
+          "source_text": "отмена"
+        }
+      ]
+    },
+    {
+      "label": "cancel_alternative",
+      "input": [
+        "отбой"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "cancel",
+          "confidence": 1.0,
+          "source_text": "отбой"
+        }
+      ]
+    },
+    {
+      "label": "three_commands",
+      "input": [
+        "огонь",
+        "атакуй",
+        "перезарядка"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        },
+        {
+          "schema_id": "attack",
+          "confidence": 1.0,
+          "source_text": "атакуй"
+        },
+        {
+          "schema_id": "reload",
+          "confidence": 1.0,
+          "source_text": "перезарядка"
+        }
+      ]
+    },
+    {
+      "label": "no_match",
+      "input": [
+        "привет",
+        "мир"
+      ],
+      "expected_commands": []
+    },
+    {
+      "label": "uppercase",
+      "input": [
+        "ОГОНЬ"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        }
+      ]
+    },
+    {
+      "label": "punctuation",
+      "input": [
+        "огонь!"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        }
+      ]
+    },
+    {
+      "label": "fuzzy_reload",
+      "input": [
+        "перизарядка"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "reload",
+          "confidence": 0.909091,
+          "source_text": "перизарядка"
+        }
+      ]
+    },
+    {
+      "label": "attack_then_fire",
+      "input": [
+        "атакуй",
+        "огонь"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "attack",
+          "confidence": 1.0,
+          "source_text": "атакуй"
+        },
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        }
+      ]
+    },
+    {
+      "label": "three_different",
+      "input": [
+        "прыгай",
+        "тормоз",
+        "отмена"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "jump",
+          "confidence": 1.0,
+          "source_text": "прыгай"
+        },
+        {
+          "schema_id": "brake",
+          "confidence": 1.0,
+          "source_text": "тормоз"
+        },
+        {
+          "schema_id": "cancel",
+          "confidence": 1.0,
+          "source_text": "отмена"
+        }
+      ]
+    },
+    {
+      "label": "fire_cancel",
+      "input": [
+        "стрелять",
+        "отбой"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "стрелять"
+        },
+        {
+          "schema_id": "cancel",
+          "confidence": 1.0,
+          "source_text": "отбой"
+        }
+      ]
+    },
+    {
+      "label": "duplicate_fire",
+      "input": [
+        "огонь",
+        "огонь"
+      ],
+      "expected_commands": [
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        },
+        {
+          "schema_id": "fire",
+          "confidence": 1.0,
+          "source_text": "огонь"
+        }
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@ if (-not $OutputPath) {
     $OutputPath = Join-Path $RepoRoot "docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png"
 }
 
-$rustRoot = Join-Path $RepoRoot "mech-comm-rs"
+$rustRoot = $RepoRoot
 $exePath = Join-Path $rustRoot "target/debug/mech-comm.exe"
 $outDir = Split-Path -Parent $OutputPath
 New-Item -ItemType Directory -Force $outDir | Out-Null

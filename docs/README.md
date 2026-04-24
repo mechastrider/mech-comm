@@ -1,11 +1,22 @@
-# Документация (корень репозитория)
+# Документация Mech-Comm
 
-## Миграция на Rust
+## Архитектура и стек
 
-Материалы по переходу с Python-прототипа на Rust и целевой desktop-стек (**egui** / `eframe`):
+- [RUST_RECOMMENDATIONS.md](RUST_RECOMMENDATIONS.md) — выбор GUI, ввода клавиш, зависимостей
+- [RUST_ARCHITECTURE_DRAFT.md](RUST_ARCHITECTURE_DRAFT.md) — слои (domain / application / infrastructure / presentation), порты и потоки данных
 
-- [RUST_RECOMMENDATIONS.md](RUST_RECOMMENDATIONS.md) — рекомендации (GUI, ввод клавиш, стек)
-- [RUST_ARCHITECTURE_DRAFT.md](RUST_ARCHITECTURE_DRAFT.md) — черновик архитектуры Rust-версии
-- [RUST_MIGRATION_CHECKLIST.md](RUST_MIGRATION_CHECKLIST.md) — чеклист по этапам миграции
+## Поведение и домен
 
-Документация по **текущему Python-прототипу** (архитектура, STT, тесты) остаётся в [`prototype/docs/`](../prototype/docs/) и в [`prototype/README.md`](../prototype/README.md).
+- [STT_FLOW.md](STT_FLOW.md) — поток распознавания речи
+- [PHONETIC_ANALYZER_V2.md](PHONETIC_ANALYZER_V2.md) — фонетический анализатор команд
+- [COMPOUND_COMMANDS.md](COMPOUND_COMMANDS.md) — составные команды (sequence / oneOf)
+- [TESTING.md](TESTING.md) — тестирование и регрессии
+
+## Исследования и заметки
+
+- [research/](research/) — исторические разборы и эксперименты (матчинг, ложные срабатывания Vosk и т.д.)
+
+## Прочее
+
+- [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)
+- [ui-mockups/](ui-mockups/) — HTML-макеты интерфейса

@@ -1,6 +1,6 @@
-# Черновик архитектуры Rust-версии Mech-Comm
+# Архитектура Rust-версии Mech-Comm
 
-Документ описывает целевую архитектуру переписывания проекта на Rust без изменения бизнес-целей приложения:
+Документ описывает актуальную архитектуру desktop-приложения на Rust и бизнес-цели:
 
 - потоковое распознавание речи;
 - анализ команд;
@@ -14,11 +14,11 @@
 3. Сделать заменяемыми ключевые адаптеры: `STT`, `VAD`, `Keyboard`.
 4. Упростить тестирование use case через mock-реализации trait-интерфейсов.
 
-## Предлагаемая структура Rust workspace
+## Структура Rust workspace (корень репозитория)
 
 ```text
-mech-comm-rs/
-├── Cargo.toml                # [workspace]
+./
+├── Cargo.toml                # [workspace] + корневой пакет интеграционных тестов
 ├── crates/
 │   ├── domain/
 │   │   ├── Cargo.toml
@@ -82,7 +82,9 @@ mech-comm-rs/
 │   └── bootstrap/
 │       ├── Cargo.toml
 │       └── src/main.rs                 # composition root + DI wiring
-└── docs/
+├── presets/                            # JSON-пресеты (в т.ч. *.default.json в репозитории)
+├── tests/                              # интеграционные и parity-тесты workspace
+└── docs/                               # markdown-документация проекта
 ```
 
 ## Слои и зависимости
@@ -99,7 +101,7 @@ domain
 
 ## Ключевые доменные типы
 
-Рекомендуется сохранить близкую модель к текущему Python-проекту:
+Рекомендуется сохранять близкую модель к исходному дизайну продукта:
 
 - `CommandSchema`, `CommandAction` (`KeyPress`, `KeyHold`, `SystemAction`);
 - `RecognizedCommand` (что распознано + confidence/score + источник);
@@ -161,15 +163,15 @@ pub trait ConfigRepository: Send + Sync {
 Минимальный набор use case:
 
 1. `StartListeningUseCase`
-   - запускает `AudioCapture`;
-   - прогоняет аудио через `VAD`;
-   - передает speech-сегменты в `SttEngine`;
-   - на `SPEECH_END` вызывает `finalize_utterance()`.
+  - запускает `AudioCapture`;
+  - прогоняет аудио через `VAD`;
+  - передает speech-сегменты в `SttEngine`;
+  - на `SPEECH_END` вызывает `finalize_utterance()`.
 2. `StopListeningUseCase`
-   - останавливает захват и STT;
-   - очищает состояние пайплайна.
+  - останавливает захват и STT;
+  - очищает состояние пайплайна.
 3. `ExecuteCommandUseCase`
-   - переводит `RecognizedCommand.action` в вызов `KeyboardController`.
+  - переводит `RecognizedCommand.action` в вызов `KeyboardController`.
 
 Рекомендуемый стиль: use case не держит GUI-ссылки, только callbacks/события.
 
@@ -192,21 +194,26 @@ pub trait ConfigRepository: Send + Sync {
 ## Инфраструктурные реализации
 
 ### Audio
+
 - `cpal_capture.rs`: инициализация входного устройства, chunking PCM, device switching.
 
 ### VAD
+
 - `silero_vad.rs`: адаптер + буфер pre-roll (`pre_buffer_duration_ms`) и конечный автомат состояний.
 
 ### STT
+
 - `vosk_adapter.rs`: обертка над Vosk API (FFI или subprocess adapter).
 - `faster_whisper_adapter.rs`: отдельная реализация с единым интерфейсом `SttEngine`.
 
 ### Keyboard (Windows)
+
 - `windows_send_input.rs`: основной адаптер через WinAPI `SendInput`.
 - режимы: `tap`, `press/release`, `hold`, `combo`.
 - предпочтительно поддержать scan codes как режим по умолчанию для игровых профилей.
 
 ### Config
+
 - `yaml_config_repository.rs`: загрузка/сохранение конфигурации через `serde_yaml`.
 
 ## Presentation слой
@@ -231,17 +238,19 @@ pub trait ConfigRepository: Send + Sync {
 
 ## Маппинг Python -> Rust (ориентир)
 
-| Python | Rust (target) |
-|---|---|
-| `src/domain/entities/*` | `crates/domain/src/entities/*` |
-| `src/application/interfaces/*` | `crates/application/src/ports/*` |
-| `src/application/use_cases/*` | `crates/application/src/use_cases/*` |
-| `src/infrastructure/audio/*` | `crates/infrastructure/src/audio/*` |
-| `src/infrastructure/stt/*` | `crates/infrastructure/src/stt/*` |
-| `src/infrastructure/vad/*` | `crates/infrastructure/src/vad/*` |
+
+| Python                          | Rust (target)                          |
+| ------------------------------- | -------------------------------------- |
+| `src/domain/entities/*`         | `crates/domain/src/entities/*`         |
+| `src/application/interfaces/*`  | `crates/application/src/ports/*`       |
+| `src/application/use_cases/*`   | `crates/application/src/use_cases/*`   |
+| `src/infrastructure/audio/*`    | `crates/infrastructure/src/audio/*`    |
+| `src/infrastructure/stt/*`      | `crates/infrastructure/src/stt/*`      |
+| `src/infrastructure/vad/*`      | `crates/infrastructure/src/vad/*`      |
 | `src/infrastructure/keyboard/*` | `crates/infrastructure/src/keyboard/*` |
-| `src/presentation/*` | `crates/presentation_desktop/src/*` |
-| `main.py` | `crates/bootstrap/src/main.rs` |
+| `src/presentation/*`            | `crates/presentation_desktop/src/*`    |
+| `main.py`                       | `crates/bootstrap/src/main.rs`         |
+
 
 ## Тестирование в Rust
 
@@ -274,3 +283,4 @@ pub trait ConfigRepository: Send + Sync {
 - добавление нового GUI-фреймворка без изменений domain/application;
 - минимум platform-specific кода за пределами `infrastructure::keyboard`;
 - наличие автоматических тестов на ключевые use case и контракты ports.
+
