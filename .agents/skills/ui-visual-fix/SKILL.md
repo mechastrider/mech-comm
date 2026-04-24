@@ -9,6 +9,13 @@ trigger: when UI snapshot tests fail or visual diff artifacts appear
 ## Purpose
 Use this skill to iteratively reduce visual mismatch between egui output and a reference image (usually from an HTML mockup).
 
+## Screenshot Artifacts Directory
+Store all local visual artifacts in:
+
+`docs/ui-mockups/screenshots/`
+
+This directory is for transient comparison assets (app captures, mockup captures, side-by-side files).
+
 ## Expected Inputs
 1. Relevant Rust egui UI code.
 2. Diff JSON:
@@ -24,6 +31,7 @@ Use this skill to iteratively reduce visual mismatch between egui output and a r
 
 3. Diff image (mismatch-highlighted).
 4. Reference screenshot (optional but recommended).
+5. Fresh app screenshot captured from the real window (not from synthetic snapshot test UI).
 
 ## Hard Constraints
 1. Do not redesign the UI.
@@ -38,6 +46,38 @@ Use this skill to iteratively reduce visual mismatch between egui output and a r
 3. Apply one small fix per iteration.
 4. Re-check expected impact on neighboring layout.
 5. Stop when diff meaningfully decreases or root cause is no longer clear.
+
+## Screenshot Capture Workflow (Windows)
+Use the repo script from the repository root before visual comparison:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1
+```
+
+The script builds `mech-comm-bootstrap`, runs `mech-comm-rs/target/debug/mech-comm.exe --fake`,
+captures the real app window using DPI-aware bounds, and saves:
+
+`docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png`
+
+Useful options:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1 -SkipBuild
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1 -OutputPath docs/ui-mockups/screenshots/app-custom.png
+```
+
+If the script fails in sandbox with `CopyFromScreen` / `The handle is invalid`, rerun the same
+script with escalated permissions. Do not replace it with an ad hoc capture implementation unless
+the script itself is broken.
+
+Optional side-by-side helper image:
+
+`docs/ui-mockups/screenshots/compare-mockup-vs-real-app-dpi-fixed.png`
+
+Important:
+- Do not use `mech-comm-rs/tests/ui_snapshot.rs` output as the app screenshot for UI parity.
+- If first-run wizard appears in fake mode, rerun the capture script without `-SkipBuild`.
+- Keep file names stable across iterations so tooling and manual review stay consistent.
 
 ## Allowed Changes
 - `ui.add_space`, `item_spacing`, margins, padding.

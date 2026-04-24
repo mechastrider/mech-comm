@@ -47,7 +47,10 @@ pub fn init(ctx: &egui::Context) {
         s.text_styles = [
             (TextStyle::Small, FontId::new(11.0, FontFamily::Monospace)),
             (TextStyle::Body, FontId::new(13.0, FontFamily::Monospace)),
-            (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+            (
+                TextStyle::Monospace,
+                FontId::new(12.0, FontFamily::Monospace),
+            ),
             (TextStyle::Button, FontId::new(12.0, FontFamily::Monospace)),
             (TextStyle::Heading, FontId::new(16.0, FontFamily::Monospace)),
         ]
@@ -162,9 +165,9 @@ fn physical_button_inner(
             .strong()
             .family(FontFamily::Monospace),
     )
-        .fill(Color32::TRANSPARENT)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::ZERO);
+    .fill(Color32::TRANSPARENT)
+    .stroke(Stroke::NONE)
+    .corner_radius(CornerRadius::ZERO);
     let response = match size {
         Some(size) => ui.add_sized(size, button),
         None => ui.add(button),
@@ -372,8 +375,7 @@ pub fn panel_frame() -> egui::Frame {
         .inner_margin(Margin::ZERO)
 }
 
-/// Same fill as [`panel_frame`], but no stroke — use with [`paint_bezel_open_right`] when this
-/// panel shares an edge with the settings side column (avoids a double gray line).
+/// Same fill as [`panel_frame`], but no stroke; callers paint edges that depend on layout role.
 pub fn panel_frame_no_stroke() -> egui::Frame {
     egui::Frame::new()
         .fill(SURFACE)
@@ -381,17 +383,46 @@ pub fn panel_frame_no_stroke() -> egui::Frame {
         .inner_margin(Margin::ZERO)
 }
 
-/// Bezel on top, left, and bottom only (no line on `rect.right()`).
-pub fn paint_bezel_open_right(painter: &Painter, rect: Rect, stroke: Stroke) {
-    painter.line_segment([rect.left_top(), rect.right_top()], stroke);
-    painter.line_segment([rect.left_top(), rect.left_bottom()], stroke);
-    painter.line_segment([rect.left_bottom(), rect.right_bottom()], stroke);
+pub fn paint_top_panel_edges(painter: &Painter, rect: Rect) {
+    let outer = Stroke::new(2.0, BEZEL_GRAY);
+    let inner = Stroke::new(2.0, AMBER_DIM);
+    painter.line_segment([rect.left_top(), rect.right_top()], outer);
+    painter.line_segment([rect.left_top(), rect.left_bottom()], outer);
+    painter.line_segment([rect.right_top(), rect.right_bottom()], outer);
+    painter.line_segment([rect.left_bottom(), rect.right_bottom()], inner);
+}
+
+pub fn paint_bottom_panel_edges(painter: &Painter, rect: Rect) {
+    let outer = Stroke::new(2.0, BEZEL_GRAY);
+    let inner = Stroke::new(2.0, AMBER_DIM);
+    painter.line_segment([rect.left_top(), rect.right_top()], inner);
+    painter.line_segment([rect.left_top(), rect.left_bottom()], outer);
+    painter.line_segment([rect.left_bottom(), rect.right_bottom()], outer);
+    painter.line_segment([rect.right_top(), rect.right_bottom()], outer);
+}
+
+pub fn paint_main_console_edges(painter: &Painter, rect: Rect) {
+    painter.line_segment(
+        [rect.left_top(), rect.left_bottom()],
+        Stroke::new(2.0, BEZEL_GRAY),
+    );
+    painter.line_segment(
+        [rect.right_top(), rect.right_bottom()],
+        Stroke::new(2.0, AMBER_DIM),
+    );
+}
+
+pub fn paint_right_outer_edge(painter: &Painter, rect: Rect) {
+    painter.line_segment(
+        [rect.right_top(), rect.right_bottom()],
+        Stroke::new(2.0, BEZEL_GRAY),
+    );
 }
 
 pub fn raised_frame() -> egui::Frame {
     egui::Frame::new()
         .fill(SURFACE_RAISED)
-        .stroke(Stroke::new(1.0, AMBER_DIM))
+        .stroke(Stroke::new(1.0, BORDER))
         .inner_margin(Margin::symmetric(8, 6))
 }
 

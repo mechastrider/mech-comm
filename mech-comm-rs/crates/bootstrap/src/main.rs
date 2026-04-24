@@ -50,7 +50,9 @@ fn main() {
     init_telemetry(&cli.log_level);
 
     let repo: Arc<dyn ConfigRepository> = if cli.fake {
-        Arc::new(MemoryConfigRepository::new(AppConfig::default()))
+        let mut fake_config = AppConfig::default();
+        fake_config.ui.first_run_completed = true;
+        Arc::new(MemoryConfigRepository::new(fake_config))
     } else {
         Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
     };
@@ -71,6 +73,7 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 600.0])
+            .with_decorations(false)
             .with_min_inner_size([600.0, 400.0]),
         ..Default::default()
     };
@@ -101,11 +104,7 @@ fn run_with_fake(
         sink.clone(),
         clock,
     ));
-    let stop_uc = Arc::new(StopListeningUseCase::new(
-        audio.clone(),
-        stt,
-        sink.clone(),
-    ));
+    let stop_uc = Arc::new(StopListeningUseCase::new(audio.clone(), stt, sink.clone()));
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let view_state = Arc::new(SharedViewState::default());
@@ -287,6 +286,7 @@ fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 600.0])
+            .with_decorations(false)
             .with_min_inner_size([600.0, 400.0]),
         ..Default::default()
     };

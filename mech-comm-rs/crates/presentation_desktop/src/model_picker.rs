@@ -136,9 +136,7 @@ pub fn path_strings_equal(a: &str, b: &str) -> bool {
 /// Vosk model folder: quick-pick from `candidates` plus manual `path` edit.
 pub fn vosk_folder_row(ui: &mut egui::Ui, path: &mut String, candidates: &[String], id_salt: &str) {
     ui.label("Vosk STT — model folder:");
-    let match_idx = candidates
-        .iter()
-        .position(|c| path_strings_equal(c, path));
+    let match_idx = candidates.iter().position(|c| path_strings_equal(c, path));
     let selected_label = match match_idx {
         Some(i) => candidates[i].clone(),
         None if path.trim().is_empty() => "(not set — pick or type below)".to_string(),

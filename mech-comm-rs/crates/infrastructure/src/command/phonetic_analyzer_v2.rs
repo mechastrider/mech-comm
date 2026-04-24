@@ -40,7 +40,9 @@ fn levenshtein_distance(s1: &str, s2: &str) -> usize {
         curr.push(prev[0] + 1);
         for ch2 in c2.iter() {
             let cost = if ch1 == ch2 { 0 } else { 1 };
-            let val = (prev[curr.len()] + 1).min(curr[curr.len() - 1] + 1).min(prev[curr.len() - 1] + cost);
+            let val = (prev[curr.len()] + 1)
+                .min(curr[curr.len() - 1] + 1)
+                .min(prev[curr.len() - 1] + cost);
             curr.push(val);
         }
         prev = curr;
@@ -82,18 +84,18 @@ impl BkTree {
             if dist == 0 {
                 return;
             }
-            if node_ref.children.contains_key(&dist) {
-                node_ref = node_ref.children.get_mut(&dist).unwrap();
-            } else {
-                node_ref.children.insert(
-                    dist,
-                    BkTreeNode {
+            match node_ref.children.entry(dist) {
+                std::collections::hash_map::Entry::Occupied(entry) => {
+                    node_ref = entry.into_mut();
+                }
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(BkTreeNode {
                         word: word.to_string(),
                         children: HashMap::new(),
-                    },
-                );
-                self.size += 1;
-                return;
+                    });
+                    self.size += 1;
+                    return;
+                }
             }
         }
     }
@@ -223,9 +225,7 @@ fn fingerprint_nodes(nodes: &[CommandNode]) -> u64 {
 
 fn node_id_and_priority(node: &CommandNode) -> (String, u32) {
     match node {
-        CommandNode::Leaf {
-            id, priority, ..
-        } => (id.clone(), *priority),
+        CommandNode::Leaf { id, priority, .. } => (id.clone(), *priority),
         CommandNode::Sequence { id, children } | CommandNode::OneOf { id, children } => {
             let max_prio = children
                 .iter()
@@ -460,11 +460,15 @@ impl PhoneticCommandAnalyzerV2 {
         ngrams: &[Ngram],
     ) -> Vec<MatchCandidate> {
         let phoneme_threshold = |ngram_len: usize| -> f32 {
-            let idx = ngram_len.saturating_sub(1).min(phoneme_thresholds.len() - 1);
+            let idx = ngram_len
+                .saturating_sub(1)
+                .min(phoneme_thresholds.len() - 1);
             phoneme_thresholds[idx]
         };
         let lev_threshold = |ngram_len: usize| -> f32 {
-            let idx = ngram_len.saturating_sub(1).min(levenshtein_thresholds.len() - 1);
+            let idx = ngram_len
+                .saturating_sub(1)
+                .min(levenshtein_thresholds.len() - 1);
             levenshtein_thresholds[idx]
         };
 
@@ -708,7 +712,11 @@ impl PhoneticCommandAnalyzerV2 {
                 })
                 .collect();
 
-            let matched_words: Vec<String> = expanded.phrase.split_whitespace().map(String::from).collect();
+            let matched_words: Vec<String> = expanded
+                .phrase
+                .split_whitespace()
+                .map(String::from)
+                .collect();
 
             if let Ok(cmd) = CompoundRecognizedCommand::new(
                 &expanded.root_id,
@@ -906,11 +914,7 @@ mod tests {
         )
         .unwrap();
         let analyzer = make_analyzer(vec![seq]);
-        let result = analyzer.analyze_compound(&[
-            "команда".into(),
-            "всем".into(),
-            "атакуй".into(),
-        ]);
+        let result = analyzer.analyze_compound(&["команда".into(), "всем".into(), "атакуй".into()]);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].root_id, "order");
         assert_eq!(result[0].matched_leaves.len(), 2);
@@ -941,11 +945,8 @@ mod tests {
         )
         .unwrap();
         let analyzer = make_analyzer(vec![seq]);
-        let result = analyzer.analyze_compound(&[
-            "команда".into(),
-            "всем".into(),
-            "защищайся".into(),
-        ]);
+        let result =
+            analyzer.analyze_compound(&["команда".into(), "всем".into(), "защищайся".into()]);
         assert!(result.is_empty());
     }
 
