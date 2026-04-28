@@ -133,13 +133,17 @@ impl StartListeningUseCase {
                                     if let Err(e) = s.on_utterance_start(pre_chunks.len()) {
                                         tracing::error!(error = %e, "STT on_utterance_start error");
                                     }
+                                    let frame_already_in_prebuffer =
+                                        pre_chunks.last().is_some_and(|last| *last == frame);
                                     for pre in pre_chunks {
                                         if let Err(e) = s.process_audio(pre) {
                                             tracing::error!(error = %e, "STT pre-buffer error");
                                         }
                                     }
-                                    if let Err(e) = s.process_audio(frame.clone()) {
-                                        tracing::error!(error = %e, "STT process audio error");
+                                    if !frame_already_in_prebuffer {
+                                        if let Err(e) = s.process_audio(frame.clone()) {
+                                            tracing::error!(error = %e, "STT process audio error");
+                                        }
                                     }
                                 }
                                 sink.emit(PipelineEvent::SpeechStart {
@@ -615,5 +619,36 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, PipelineEvent::SpeechStart { .. })));
+    }
+
+    #[test]
+    fn speech_start_does_not_double_send_current_frame_if_already_in_prebuffer() {
+        let fake_audio = FakeAudioCapture::new();
+        let audio_handle = fake_audio.handle();
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
+
+        let fake_vad = FakeVad::new(vec![VadResult::SpeechStart]);
+        let same_as_current = make_chunk(32);
+        fake_vad.set_pre_buffer(vec![same_as_current]);
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(fake_vad)));
+
+        let fake_stt = FakeSttEngine::new();
+        let process_count = fake_stt.process_count.clone();
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
+
+        let sink = Arc::new(FakeSink::new());
+        let clock = Arc::new(FakeClock::new(1000));
+
+        let uc = StartListeningUseCase::new(audio, vad, stt, sink, clock);
+        uc.execute().unwrap();
+
+        send_chunk(&audio_handle, make_chunk(32));
+
+        assert_eq!(
+            process_count.load(Ordering::SeqCst),
+            1,
+            "current frame must not be re-sent when it is already in pre-buffer"
+        );
     }
 }
