@@ -18,6 +18,8 @@ pub struct AppConfig {
     pub ui: UiPreferences,
     #[serde(default)]
     pub command_analyzer: CommandAnalyzerConfig,
+    #[serde(default)]
+    pub dev: DevConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -120,6 +122,23 @@ pub struct CommandAnalyzerConfig {
     pub max_ngram_length: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct DevConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub diagnostics: DevDiagnosticsConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DevDiagnosticsConfig {
+    pub dir: String,
+    pub max_sessions: usize,
+    pub log_jsonl: bool,
+    pub write_audio_segments: bool,
+    pub include_prebuffer_in_audio: bool,
+}
+
 impl Default for CommandAnalyzerConfig {
     fn default() -> Self {
         Self {
@@ -145,6 +164,7 @@ impl Default for AppConfig {
             active_preset_id: None,
             ui: UiPreferences::default(),
             command_analyzer: CommandAnalyzerConfig::default(),
+            dev: DevConfig::default(),
         }
     }
 }
@@ -178,6 +198,18 @@ impl Default for KeyboardConfig {
             mode: KeyInputMode::ScanCodeWithExtended,
             default_delay_ms: 50,
             profile: None,
+        }
+    }
+}
+
+impl Default for DevDiagnosticsConfig {
+    fn default() -> Self {
+        Self {
+            dir: "./var/diag".into(),
+            max_sessions: 20,
+            log_jsonl: true,
+            write_audio_segments: false,
+            include_prebuffer_in_audio: true,
         }
     }
 }
@@ -220,6 +252,7 @@ mod tests {
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
                 max_ngram_length: 4,
             },
+            dev: DevConfig::default(),
         };
 
         let json = serde_json::to_string(&config).unwrap();
@@ -235,5 +268,7 @@ mod tests {
         assert!(config.active_preset_id.is_none());
         assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
         assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert!(!config.dev.enabled);
+        assert!(!config.dev.diagnostics.write_audio_segments);
     }
 }

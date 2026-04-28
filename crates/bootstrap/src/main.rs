@@ -1,3 +1,4 @@
+mod dev_diagnostics;
 mod risky_executor;
 
 use std::panic;
@@ -91,10 +92,13 @@ fn run_with_fake(
     initial: AppConfig,
 ) {
     let (rx, sink) = ChannelEventSink::create();
+    let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudio::default()));
     let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(FakeVad)));
-    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(FakeStt)));
+    let raw_stt: Box<dyn SttEngine> = Box::new(FakeStt);
+    let (sink, stt_wrapped) = dev_diagnostics::setup(&initial, sink, raw_stt);
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(stt_wrapped));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     let start_uc = Arc::new(StartListeningUseCase::new(
@@ -161,6 +165,7 @@ fn run_with_real(
     initial: AppConfig,
 ) {
     let (rx, sink) = ChannelEventSink::create();
+    let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(
         mech_comm_infrastructure::audio::CpalAudioCapture::new(),
@@ -176,7 +181,9 @@ fn run_with_real(
         }
     };
 
-    let stt: Arc<Mutex<Box<dyn SttEngine>>> = create_stt_engine(&initial.stt);
+    let raw_stt = create_stt_engine(&initial.stt);
+    let (sink, stt_wrapped) = dev_diagnostics::setup(&initial, sink, raw_stt);
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(stt_wrapped));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     #[cfg(target_os = "windows")]
@@ -264,24 +271,20 @@ fn run_with_real(
 }
 
 #[cfg(feature = "vosk")]
-fn create_stt_engine(
-    config: &mech_comm_application::dto::SttConfig,
-) -> Arc<Mutex<Box<dyn SttEngine>>> {
+fn create_stt_engine(config: &mech_comm_application::dto::SttConfig) -> Box<dyn SttEngine> {
     match mech_comm_infrastructure::stt::VoskSttEngine::new(config) {
-        Ok(engine) => Arc::new(Mutex::new(Box::new(engine))),
+        Ok(engine) => Box::new(engine),
         Err(e) => {
             tracing::warn!(error = %e, "Vosk STT init failed, falling back to fake");
-            Arc::new(Mutex::new(Box::new(FakeStt)))
+            Box::new(FakeStt)
         }
     }
 }
 
 #[cfg(not(feature = "vosk"))]
-fn create_stt_engine(
-    _config: &mech_comm_application::dto::SttConfig,
-) -> Arc<Mutex<Box<dyn SttEngine>>> {
+fn create_stt_engine(_config: &mech_comm_application::dto::SttConfig) -> Box<dyn SttEngine> {
     tracing::warn!("Vosk feature not enabled, using fake STT");
-    Arc::new(Mutex::new(Box::new(FakeStt)))
+    Box::new(FakeStt)
 }
 
 fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {

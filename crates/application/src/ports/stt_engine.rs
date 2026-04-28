@@ -6,6 +6,9 @@ pub trait SttEngine: Send {
         on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
     ) -> AppResult<()>;
     fn process_audio(&mut self, chunk: AudioChunk) -> AppResult<()>;
+    fn on_utterance_start(&mut self, _prebuffer_chunks: usize) -> AppResult<()> {
+        Ok(())
+    }
     fn finalize_utterance(&mut self) -> AppResult<()>;
     fn stop_streaming(&mut self) -> AppResult<()>;
     fn is_streaming(&self) -> bool;

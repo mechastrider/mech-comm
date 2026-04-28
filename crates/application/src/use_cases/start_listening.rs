@@ -130,6 +130,9 @@ impl StartListeningUseCase {
                                     v.take_pre_buffer()
                                 };
                                 if let Ok(mut s) = stt_shared.lock() {
+                                    if let Err(e) = s.on_utterance_start(pre_chunks.len()) {
+                                        tracing::error!(error = %e, "STT on_utterance_start error");
+                                    }
                                     for pre in pre_chunks {
                                         if let Err(e) = s.process_audio(pre) {
                                             tracing::error!(error = %e, "STT pre-buffer error");
