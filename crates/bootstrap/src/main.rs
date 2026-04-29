@@ -18,7 +18,8 @@ use mech_comm_application::ports::{
     SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
+    ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
+    StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
@@ -127,7 +128,7 @@ fn run_with_fake(
         Arc::new(FakeAnalyzer),
         sink.clone(),
         schemas.clone(),
-        0.5,
+        ExecuteCommandOptions::new(0.5, initial.command_analyzer.execution_gate),
         voice_input_enabled.clone(),
         system_effects,
     ));
@@ -238,7 +239,7 @@ fn run_with_real(
         analyzer,
         sink.clone(),
         schemas.clone(),
-        0.5,
+        ExecuteCommandOptions::new(0.5, initial.command_analyzer.execution_gate),
         voice_input_enabled.clone(),
         system_effects,
     ));

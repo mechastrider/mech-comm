@@ -20,7 +20,9 @@ use mech_comm_application::ports::{
     AudioCapture, Clock, EventSink, KeyboardController, NoopSystemCommandEffects, SttEngine,
     VoiceActivityDetector,
 };
-use mech_comm_application::use_cases::{ExecuteCommandUseCase, StartListeningUseCase};
+use mech_comm_application::use_cases::{
+    ExecuteCommandOptions, ExecuteCommandUseCase, StartListeningUseCase,
+};
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandAction, CommandNode,
     CommandSchema,
@@ -390,7 +392,7 @@ impl PipelineRunner {
             analyzer,
             sink.clone(),
             schemas,
-            0.5,
+            ExecuteCommandOptions::default(),
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         ));

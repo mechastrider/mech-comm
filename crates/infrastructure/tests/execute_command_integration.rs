@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::PipelineEvent;
 use mech_comm_application::ports::{EventSink, NoopSystemCommandEffects};
-use mech_comm_application::use_cases::ExecuteCommandUseCase;
+use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
 use mech_comm_domain::{CommandAction, CommandSchema};
 
 use mech_comm_infrastructure::command::{PhoneticCommandAnalyzer, RussianPhoneticEncoder};
@@ -67,7 +67,7 @@ fn execute_with_real_analyzer_and_noop_keyboard() {
         Arc::new(analyzer),
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
-        0.5,
+        ExecuteCommandOptions::default(),
         Arc::new(AtomicBool::new(true)),
         Arc::new(NoopSystemCommandEffects),
     );
@@ -101,7 +101,7 @@ fn execute_multiple_commands_with_real_analyzer() {
         Arc::new(analyzer),
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
-        0.5,
+        ExecuteCommandOptions::default(),
         Arc::new(AtomicBool::new(true)),
         Arc::new(NoopSystemCommandEffects),
     );
@@ -133,7 +133,7 @@ fn execute_no_match_with_real_analyzer() {
         Arc::new(analyzer),
         sink.clone(),
         Arc::new(RwLock::new(schemas)),
-        0.5,
+        ExecuteCommandOptions::default(),
         Arc::new(AtomicBool::new(true)),
         Arc::new(NoopSystemCommandEffects),
     );

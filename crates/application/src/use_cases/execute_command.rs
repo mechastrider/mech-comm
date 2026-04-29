@@ -7,7 +7,7 @@ use std::time::Duration;
 use mech_comm_domain::{AppResult, CommandAction, CommandSchema, RecognizedCommand};
 use tracing::{info, warn};
 
-use crate::dto::{CommandExecution, PipelineEvent};
+use crate::dto::{CommandExecution, CommandExecutionGateConfig, PipelineEvent};
 use crate::ports::{CommandAnalyzer, EventSink, KeyboardController, SystemCommandEffects};
 
 pub struct ExecuteCommandUseCase {
@@ -16,8 +16,33 @@ pub struct ExecuteCommandUseCase {
     event_sink: Arc<dyn EventSink>,
     schemas: Arc<RwLock<Vec<CommandSchema>>>,
     min_confidence: f32,
+    execution_gate: CommandExecutionGateConfig,
     voice_input_enabled: Arc<AtomicBool>,
     system_effects: Arc<dyn SystemCommandEffects>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ExecuteCommandOptions {
+    pub min_confidence: f32,
+    pub execution_gate: CommandExecutionGateConfig,
+}
+
+impl ExecuteCommandOptions {
+    pub fn new(min_confidence: f32, execution_gate: CommandExecutionGateConfig) -> Self {
+        Self {
+            min_confidence,
+            execution_gate,
+        }
+    }
+}
+
+impl Default for ExecuteCommandOptions {
+    fn default() -> Self {
+        Self {
+            min_confidence: 0.5,
+            execution_gate: CommandExecutionGateConfig::default(),
+        }
+    }
 }
 
 impl ExecuteCommandUseCase {
@@ -26,7 +51,7 @@ impl ExecuteCommandUseCase {
         analyzer: Arc<dyn CommandAnalyzer>,
         event_sink: Arc<dyn EventSink>,
         schemas: Arc<RwLock<Vec<CommandSchema>>>,
-        min_confidence: f32,
+        options: ExecuteCommandOptions,
         voice_input_enabled: Arc<AtomicBool>,
         system_effects: Arc<dyn SystemCommandEffects>,
     ) -> Self {
@@ -35,7 +60,8 @@ impl ExecuteCommandUseCase {
             analyzer,
             event_sink,
             schemas,
-            min_confidence,
+            min_confidence: options.min_confidence,
+            execution_gate: options.execution_gate,
             voice_input_enabled,
             system_effects,
         }
@@ -57,7 +83,10 @@ impl ExecuteCommandUseCase {
 
         #[derive(Clone)]
         enum RunKind {
-            Compound(Vec<RecognizedCommand>),
+            Compound {
+                leaves: Vec<RecognizedCommand>,
+                span: (usize, usize),
+            },
             Simple(RecognizedCommand),
         }
 
@@ -66,7 +95,10 @@ impl ExecuteCommandUseCase {
             work.push((
                 c.word_span.0,
                 0,
-                RunKind::Compound(c.matched_leaves.clone()),
+                RunKind::Compound {
+                    leaves: c.matched_leaves.clone(),
+                    span: c.word_span,
+                },
             ));
         }
         for r in flat_filtered {
@@ -81,7 +113,12 @@ impl ExecuteCommandUseCase {
 
         for (_, _, kind) in work {
             match kind {
-                RunKind::Compound(leaves) => {
+                RunKind::Compound { leaves, span } => {
+                    let schema_ids: Vec<&str> =
+                        leaves.iter().map(|c| c.schema_id.as_str()).collect();
+                    if !self.execution_gate_allows_span(words.len(), Some(span), &schema_ids) {
+                        continue;
+                    }
                     let compound_has_system = leaves.iter().any(|c| {
                         schema_map
                             .get(&c.schema_id)
@@ -102,6 +139,10 @@ impl ExecuteCommandUseCase {
                     }
                 }
                 RunKind::Simple(cmd) => {
+                    let schema_ids = [cmd.schema_id.as_str()];
+                    if !self.execution_gate_allows_span(words.len(), cmd.word_span, &schema_ids) {
+                        continue;
+                    }
                     if need_delay {
                         thread::sleep(Duration::from_millis(50));
                     }
@@ -112,6 +153,61 @@ impl ExecuteCommandUseCase {
         }
 
         Ok(results)
+    }
+
+    fn execution_gate_allows_span(
+        &self,
+        utterance_words: usize,
+        span: Option<(usize, usize)>,
+        schema_ids: &[&str],
+    ) -> bool {
+        if !self.execution_gate.enabled
+            || utterance_words < self.execution_gate.long_utterance_min_words
+        {
+            return true;
+        }
+
+        let Some((start, end)) = span else {
+            info!(
+                utterance_words,
+                schema_ids = ?schema_ids,
+                "command rejected by execution gate: missing word span in long utterance"
+            );
+            return false;
+        };
+
+        let end = end.min(utterance_words);
+        if start >= end {
+            info!(
+                utterance_words,
+                start,
+                end,
+                schema_ids = ?schema_ids,
+                "command rejected by execution gate: invalid word span"
+            );
+            return false;
+        }
+
+        let matched_words = end - start;
+        let extra_words = utterance_words.saturating_sub(matched_words);
+        let coverage_ratio = matched_words as f32 / utterance_words as f32;
+        let allowed = coverage_ratio >= self.execution_gate.min_coverage_ratio
+            && extra_words <= self.execution_gate.max_extra_words;
+
+        if !allowed {
+            info!(
+                utterance_words,
+                matched_words,
+                extra_words,
+                coverage_ratio,
+                min_coverage_ratio = self.execution_gate.min_coverage_ratio,
+                max_extra_words = self.execution_gate.max_extra_words,
+                schema_ids = ?schema_ids,
+                "command rejected by execution gate: long utterance low coverage"
+            );
+        }
+
+        allowed
     }
 
     fn execute_one_recognized(
@@ -398,7 +494,7 @@ mod tests {
             analyzer,
             make_sink(),
             make_schemas(schemas),
-            0.5,
+            ExecuteCommandOptions::default(),
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         )
@@ -415,7 +511,7 @@ mod tests {
             analyzer,
             sink,
             make_schemas(schemas),
-            0.5,
+            ExecuteCommandOptions::default(),
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         )
@@ -433,9 +529,26 @@ mod tests {
             analyzer,
             make_sink(),
             make_schemas(schemas),
-            0.5,
+            ExecuteCommandOptions::default(),
             voice,
             effects,
+        )
+    }
+
+    fn make_uc_with_gate(
+        keyboard: Arc<FakeKeyboardController>,
+        analyzer: Arc<dyn CommandAnalyzer>,
+        schemas: Vec<CommandSchema>,
+        execution_gate: CommandExecutionGateConfig,
+    ) -> ExecuteCommandUseCase {
+        ExecuteCommandUseCase::new(
+            keyboard,
+            analyzer,
+            make_sink(),
+            make_schemas(schemas),
+            ExecuteCommandOptions::new(0.5, execution_gate),
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(NoopSystemCommandEffects),
         )
     }
 
@@ -640,6 +753,114 @@ mod tests {
 
         assert!(results.is_empty());
         assert!(keyboard.taps().is_empty());
+    }
+
+    #[test]
+    fn long_utterance_low_coverage_rejects_compound() {
+        let subject =
+            RecognizedCommand::new_with_word_span("to_all_lance", 0.95, "отряду", Some((8, 9)))
+                .unwrap();
+        let attack =
+            RecognizedCommand::new_with_word_span("attack", 0.95, "атакуем цель", Some((10, 12)))
+                .unwrap();
+        let compound =
+            CompoundRecognizedCommand::new("order", vec![subject, attack], 0.95, vec![], (8, 12))
+                .unwrap();
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound],
+            flat: vec![],
+        });
+        let keyboard = make_keyboard();
+        let schemas = vec![
+            CommandSchema::new(
+                "to_all_lance",
+                vec!["отряд".into()],
+                CommandAction::key_press("f1"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "attack",
+                vec!["атакуй".into()],
+                CommandAction::key_press("f1"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+
+        let uc = make_uc(keyboard.clone(), analyzer, schemas);
+        let results = uc
+            .execute("так я вот смотрю ведь мы все тяговый отряду амок атакуем цель")
+            .unwrap();
+
+        assert!(results.is_empty());
+        assert!(keyboard.taps().is_empty());
+    }
+
+    #[test]
+    fn compact_compound_is_not_rejected_by_execution_gate() {
+        let subject =
+            RecognizedCommand::new_with_word_span("to_all_lance", 0.95, "отряд", Some((0, 1)))
+                .unwrap();
+        let attack =
+            RecognizedCommand::new_with_word_span("attack", 0.95, "такой цель", Some((1, 3)))
+                .unwrap();
+        let compound =
+            CompoundRecognizedCommand::new("order", vec![subject, attack], 0.95, vec![], (0, 3))
+                .unwrap();
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound],
+            flat: vec![],
+        });
+        let keyboard = make_keyboard();
+        let schemas = vec![
+            CommandSchema::new(
+                "to_all_lance",
+                vec!["отряд".into()],
+                CommandAction::key_press("f1"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "attack",
+                vec!["атакуй".into()],
+                CommandAction::key_press("f1"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+
+        let uc = make_uc(keyboard.clone(), analyzer, schemas);
+        let results = uc.execute("отряд такой цель").unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(keyboard.taps(), vec!["f1", "f1"]);
+    }
+
+    #[test]
+    fn execution_gate_uses_configured_thresholds() {
+        let fire =
+            RecognizedCommand::new_with_word_span("fire", 0.95, "огонь", Some((6, 7))).unwrap();
+        let analyzer = make_analyzer(vec![fire]);
+        let keyboard = make_keyboard();
+        let gate = CommandExecutionGateConfig {
+            enabled: true,
+            long_utterance_min_words: 4,
+            min_coverage_ratio: 0.1,
+            max_extra_words: 10,
+        };
+
+        let uc = make_uc_with_gate(keyboard.clone(), analyzer, test_schemas(), gate);
+        let results = uc
+            .execute("это просто длинная фраза где случайно огонь")
+            .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(keyboard.taps(), vec!["f"]);
     }
 
     #[test]

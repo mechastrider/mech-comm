@@ -9,7 +9,8 @@ use mech_comm_application::ports::{
     SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
+    ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
+    StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
@@ -166,7 +167,7 @@ fn main() -> eframe::Result<()> {
         Arc::new(NoopAnalyzer),
         sink.clone(),
         Arc::new(RwLock::new(vec![])),
-        0.5,
+        ExecuteCommandOptions::new(0.5, AppConfig::default().command_analyzer.execution_gate),
         voice_input_enabled.clone(),
         system_effects,
     ));

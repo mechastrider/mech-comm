@@ -97,6 +97,9 @@ pub enum CommandAnalyzerVersion {
 const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
 const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
 const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
+const DEFAULT_LONG_UTTERANCE_MIN_WORDS: usize = 8;
+const DEFAULT_MIN_COVERAGE_RATIO: f32 = 0.65;
+const DEFAULT_MAX_EXTRA_WORDS: usize = 3;
 
 fn default_phoneme_thresholds() -> Vec<f32> {
     DEFAULT_PHONEME_THRESHOLDS.to_vec()
@@ -110,6 +113,22 @@ fn default_max_ngram_length() -> usize {
     DEFAULT_MAX_NGRAM_LENGTH
 }
 
+fn default_long_utterance_min_words() -> usize {
+    DEFAULT_LONG_UTTERANCE_MIN_WORDS
+}
+
+fn default_min_coverage_ratio() -> f32 {
+    DEFAULT_MIN_COVERAGE_RATIO
+}
+
+fn default_max_extra_words() -> usize {
+    DEFAULT_MAX_EXTRA_WORDS
+}
+
+fn default_execution_gate_enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CommandAnalyzerConfig {
     #[serde(default)]
@@ -120,6 +139,20 @@ pub struct CommandAnalyzerConfig {
     pub levenshtein_thresholds: Vec<f32>,
     #[serde(default = "default_max_ngram_length")]
     pub max_ngram_length: usize,
+    #[serde(default)]
+    pub execution_gate: CommandExecutionGateConfig,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct CommandExecutionGateConfig {
+    #[serde(default = "default_execution_gate_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_long_utterance_min_words")]
+    pub long_utterance_min_words: usize,
+    #[serde(default = "default_min_coverage_ratio")]
+    pub min_coverage_ratio: f32,
+    #[serde(default = "default_max_extra_words")]
+    pub max_extra_words: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -146,6 +179,18 @@ impl Default for CommandAnalyzerConfig {
             phoneme_thresholds: default_phoneme_thresholds(),
             levenshtein_thresholds: default_levenshtein_thresholds(),
             max_ngram_length: default_max_ngram_length(),
+            execution_gate: CommandExecutionGateConfig::default(),
+        }
+    }
+}
+
+impl Default for CommandExecutionGateConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_execution_gate_enabled(),
+            long_utterance_min_words: default_long_utterance_min_words(),
+            min_coverage_ratio: default_min_coverage_ratio(),
+            max_extra_words: default_max_extra_words(),
         }
     }
 }
@@ -251,6 +296,7 @@ mod tests {
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
                 max_ngram_length: 4,
+                execution_gate: CommandExecutionGateConfig::default(),
             },
             dev: DevConfig::default(),
         };
@@ -268,6 +314,15 @@ mod tests {
         assert!(config.active_preset_id.is_none());
         assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
         assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert!(config.command_analyzer.execution_gate.enabled);
+        assert_eq!(
+            config
+                .command_analyzer
+                .execution_gate
+                .long_utterance_min_words,
+            8
+        );
+        assert_eq!(config.command_analyzer.execution_gate.max_extra_words, 3);
         assert!(!config.dev.enabled);
         assert!(!config.dev.diagnostics.write_audio_segments);
     }
