@@ -52,3 +52,6 @@ var/
 
 # Release build output (scripts/build_release.ps1)
 /dist/
+
+# Local run helpers
+run.local.ps1
