@@ -1,12 +1,18 @@
 #[cfg(feature = "vosk-grammar")]
 use std::collections::HashSet;
 use std::fmt;
+#[cfg(feature = "vosk-grammar")]
+use std::fs::File;
+#[cfg(feature = "vosk-grammar")]
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::sync::Arc;
 
 use mech_comm_application::dto::SttConfig;
 use mech_comm_application::ports::SttEngine;
 use mech_comm_domain::{AppError, AppResult, AudioChunk, RecognitionResult};
+#[cfg(feature = "vosk-grammar")]
+use vosk::LogLevel;
 use vosk::{CompleteResult, DecodingState, Model, Recognizer};
 
 const TARGET_SAMPLE_RATE: u32 = 16000;
@@ -36,6 +42,8 @@ pub struct VoskSttEngine {
     recognizer: Option<Recognizer>,
     #[cfg(feature = "vosk-grammar")]
     command_grammar: Vec<String>,
+    #[cfg(feature = "vosk-grammar")]
+    grammar_vocabulary: Option<HashSet<String>>,
     on_result: Option<Box<dyn FnMut(RecognitionResult) + Send>>,
     streaming: bool,
     utterance_start_ms: u64,
@@ -88,6 +96,8 @@ impl VoskSttEngine {
             recognizer: None,
             #[cfg(feature = "vosk-grammar")]
             command_grammar: Vec::new(),
+            #[cfg(feature = "vosk-grammar")]
+            grammar_vocabulary: Self::load_model_vocabulary(model_path),
             on_result: None,
             streaming: false,
             utterance_start_ms: 0,
@@ -101,10 +111,12 @@ impl VoskSttEngine {
             if !grammar.iter().any(|phrase| phrase == "[unk]") {
                 grammar.push("[unk]".into());
             }
-            let mut rec = Recognizer::new_with_grammar(&self.model, self.sample_rate, &grammar)
-                .ok_or_else(|| AppError::Stt {
-                    msg: "failed to create Vosk grammar recognizer".into(),
-                })?;
+            vosk::set_log_level(LogLevel::Error);
+            let recognizer = Recognizer::new_with_grammar(&self.model, self.sample_rate, &grammar);
+            vosk::set_log_level(LogLevel::Info);
+            let mut rec = recognizer.ok_or_else(|| AppError::Stt {
+                msg: "failed to create Vosk grammar recognizer".into(),
+            })?;
             rec.set_words(true);
             rec.set_max_alternatives(3);
             return Ok(rec);
@@ -137,6 +149,66 @@ impl VoskSttEngine {
         }
         normalized.sort();
         normalized
+    }
+
+    #[cfg(feature = "vosk-grammar")]
+    fn load_model_vocabulary(model_path: &Path) -> Option<HashSet<String>> {
+        let words_path = model_path.join("graph").join("words.txt");
+        let file = match File::open(&words_path) {
+            Ok(file) => file,
+            Err(_) => {
+                tracing::debug!(
+                    path = %words_path.display(),
+                    "Vosk words.txt not found; grammar vocabulary prefilter disabled"
+                );
+                return None;
+            }
+        };
+
+        let mut words = HashSet::new();
+        for line in BufReader::new(file).lines().map_while(Result::ok) {
+            if let Some((word, _)) = line.split_once(' ') {
+                words.insert(word.to_string());
+            }
+        }
+
+        tracing::info!(
+            path = %words_path.display(),
+            word_count = words.len(),
+            "Vosk grammar vocabulary loaded"
+        );
+        Some(words)
+    }
+
+    #[cfg(feature = "vosk-grammar")]
+    fn filter_grammar_by_vocabulary(
+        &self,
+        phrases: Vec<String>,
+    ) -> (Vec<String>, usize, Vec<String>) {
+        let Some(vocabulary) = &self.grammar_vocabulary else {
+            return (phrases, 0, Vec::new());
+        };
+
+        let mut missing_words = HashSet::new();
+        let mut filtered = Vec::with_capacity(phrases.len());
+        let mut skipped = 0usize;
+
+        for phrase in phrases {
+            let phrase_missing: Vec<&str> = phrase
+                .split_whitespace()
+                .filter(|word| !vocabulary.contains(*word))
+                .collect();
+            if phrase_missing.is_empty() {
+                filtered.push(phrase);
+            } else {
+                skipped = skipped.saturating_add(1);
+                missing_words.extend(phrase_missing.into_iter().map(String::from));
+            }
+        }
+
+        let mut missing_words: Vec<String> = missing_words.into_iter().collect();
+        missing_words.sort();
+        (filtered, skipped, missing_words)
     }
 
     fn emit(&mut self, text: String, is_final: bool, timestamp_ms: u64) {
@@ -182,7 +254,10 @@ impl SttEngine for VoskSttEngine {
     fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
         #[cfg(feature = "vosk-grammar")]
         {
-            let grammar = Self::normalize_grammar_phrases(phrases);
+            let normalized = Self::normalize_grammar_phrases(phrases);
+            let raw_count = normalized.len();
+            let (grammar, skipped_count, missing_words) =
+                self.filter_grammar_by_vocabulary(normalized);
             let count = grammar.len();
             self.command_grammar = grammar;
             if self.streaming {
@@ -191,6 +266,9 @@ impl SttEngine for VoskSttEngine {
             }
             tracing::info!(
                 phrase_count = count,
+                raw_phrase_count = raw_count,
+                skipped_oov_phrase_count = skipped_count,
+                missing_words = ?missing_words.iter().take(20).collect::<Vec<_>>(),
                 streaming = self.streaming,
                 "Vosk whole-command grammar updated"
             );
