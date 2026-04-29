@@ -6,6 +6,7 @@ publish = false
 
 [features]
 vosk = ["mech-comm-infrastructure/vosk"]
+vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
 
 [dependencies]
 mech-comm-domain = { path = "crates/domain" }

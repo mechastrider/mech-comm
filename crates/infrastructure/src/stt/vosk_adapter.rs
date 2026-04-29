@@ -1,3 +1,5 @@
+#[cfg(feature = "vosk-grammar")]
+use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -32,6 +34,8 @@ pub struct VoskSttEngine {
     model: Arc<Model>,
     sample_rate: f32,
     recognizer: Option<Recognizer>,
+    #[cfg(feature = "vosk-grammar")]
+    command_grammar: Vec<String>,
     on_result: Option<Box<dyn FnMut(RecognitionResult) + Send>>,
     streaming: bool,
     utterance_start_ms: u64,
@@ -82,6 +86,8 @@ impl VoskSttEngine {
             model: Arc::new(model),
             sample_rate: TARGET_SAMPLE_RATE as f32,
             recognizer: None,
+            #[cfg(feature = "vosk-grammar")]
+            command_grammar: Vec::new(),
             on_result: None,
             streaming: false,
             utterance_start_ms: 0,
@@ -89,12 +95,48 @@ impl VoskSttEngine {
     }
 
     fn create_recognizer(&self) -> AppResult<Recognizer> {
+        #[cfg(feature = "vosk-grammar")]
+        if !self.command_grammar.is_empty() {
+            let mut grammar = self.command_grammar.clone();
+            if !grammar.iter().any(|phrase| phrase == "[unk]") {
+                grammar.push("[unk]".into());
+            }
+            let mut rec = Recognizer::new_with_grammar(&self.model, self.sample_rate, &grammar)
+                .ok_or_else(|| AppError::Stt {
+                    msg: "failed to create Vosk grammar recognizer".into(),
+                })?;
+            rec.set_words(true);
+            rec.set_max_alternatives(3);
+            return Ok(rec);
+        }
+
         let mut rec =
             Recognizer::new(&self.model, self.sample_rate).ok_or_else(|| AppError::Stt {
                 msg: "failed to create Vosk recognizer".into(),
             })?;
         rec.set_words(true);
         Ok(rec)
+    }
+
+    #[cfg(feature = "vosk-grammar")]
+    fn normalize_grammar_phrases(phrases: Vec<String>) -> Vec<String> {
+        let mut seen = HashSet::new();
+        let mut normalized = Vec::new();
+        for phrase in phrases {
+            let phrase = phrase
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+                .collect::<String>()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !phrase.is_empty() && seen.insert(phrase.clone()) {
+                normalized.push(phrase);
+            }
+        }
+        normalized.sort();
+        normalized
     }
 
     fn emit(&mut self, text: String, is_final: bool, timestamp_ms: u64) {
@@ -134,6 +176,32 @@ impl SttEngine for VoskSttEngine {
         self.utterance_start_ms = 0;
 
         tracing::info!("Vosk STT streaming started");
+        Ok(())
+    }
+
+    fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
+        #[cfg(feature = "vosk-grammar")]
+        {
+            let grammar = Self::normalize_grammar_phrases(phrases);
+            let count = grammar.len();
+            self.command_grammar = grammar;
+            if self.streaming {
+                self.recognizer = Some(self.create_recognizer()?);
+                self.utterance_start_ms = 0;
+            }
+            tracing::info!(
+                phrase_count = count,
+                streaming = self.streaming,
+                "Vosk whole-command grammar updated"
+            );
+        }
+
+        #[cfg(not(feature = "vosk-grammar"))]
+        {
+            let _ = phrases;
+            tracing::debug!("Vosk grammar update ignored; build without vosk-grammar feature");
+        }
+
         Ok(())
     }
 

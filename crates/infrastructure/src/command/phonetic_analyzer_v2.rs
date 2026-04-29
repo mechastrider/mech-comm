@@ -132,10 +132,18 @@ struct ExpandedPhrase {
     root_id: String,
     root_priority: u32,
     leaf_ids: Vec<String>,
+    leaf_phrases: Vec<Vec<String>>,
     phonemes: String,
     word_count: usize,
     #[allow(dead_code)]
     first_word_phonemes: String,
+}
+
+#[derive(Clone)]
+struct NodeExpansion {
+    phrase_parts: Vec<String>,
+    leaf_ids: Vec<String>,
+    leaf_phrases: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,7 +245,7 @@ fn node_id_and_priority(node: &CommandNode) -> (String, u32) {
     }
 }
 
-fn expand_node(node: &CommandNode) -> Vec<(Vec<String>, Vec<String>)> {
+fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
     match node {
         CommandNode::Leaf {
             id,
@@ -249,7 +257,11 @@ fn expand_node(node: &CommandNode) -> Vec<(Vec<String>, Vec<String>)> {
                 .iter()
                 .map(|phrase| {
                     let words: Vec<String> = phrase.split_whitespace().map(String::from).collect();
-                    (words, vec![id.clone()])
+                    NodeExpansion {
+                        phrase_parts: words.clone(),
+                        leaf_ids: vec![id.clone()],
+                        leaf_phrases: vec![words],
+                    }
                 })
                 .collect()
         }
@@ -261,7 +273,7 @@ fn expand_node(node: &CommandNode) -> Vec<(Vec<String>, Vec<String>)> {
             result
         }
         CommandNode::Sequence { children, .. } => {
-            let children_expansions: Vec<Vec<(Vec<String>, Vec<String>)>> =
+            let children_expansions: Vec<Vec<NodeExpansion>> =
                 children.iter().map(expand_node).collect();
 
             let mut result = Vec::new();
@@ -281,12 +293,18 @@ fn expand_node(node: &CommandNode) -> Vec<(Vec<String>, Vec<String>)> {
             for indices in stacks {
                 let mut phrases = Vec::new();
                 let mut leaves = Vec::new();
+                let mut leaf_phrases = Vec::new();
                 for (child_idx, expansion_idx) in indices.iter().enumerate() {
-                    let (ref parts, ref leaf_ids) = children_expansions[child_idx][*expansion_idx];
-                    phrases.extend(parts.clone());
-                    leaves.extend(leaf_ids.clone());
+                    let expansion = &children_expansions[child_idx][*expansion_idx];
+                    phrases.extend(expansion.phrase_parts.clone());
+                    leaves.extend(expansion.leaf_ids.clone());
+                    leaf_phrases.extend(expansion.leaf_phrases.clone());
                 }
-                result.push((phrases, leaves));
+                result.push(NodeExpansion {
+                    phrase_parts: phrases,
+                    leaf_ids: leaves,
+                    leaf_phrases,
+                });
             }
 
             result
@@ -305,7 +323,10 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
 
     for node in nodes {
         let expansions = expand_node(node);
-        for (phrase_parts, leaf_ids) in expansions {
+        for expansion in expansions {
+            let phrase_parts = expansion.phrase_parts;
+            let leaf_ids = expansion.leaf_ids;
+            let leaf_phrases = expansion.leaf_phrases;
             let phrase = phrase_parts.join(" ");
             let phonemes = encoder.encode(&phrase);
             let word_count = phrase_parts.len();
@@ -321,6 +342,7 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
                 root_id,
                 root_priority,
                 leaf_ids,
+                leaf_phrases,
                 phonemes,
                 word_count,
                 first_word_phonemes: first_word_phonemes.clone(),
@@ -345,6 +367,41 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
     }
 
     idx
+}
+
+fn fuzzy_compound_has_anchor(ngram_phrase: &str, expanded: &ExpandedPhrase) -> bool {
+    if expanded.leaf_ids.len() <= 1 {
+        return true;
+    }
+
+    let input_tokens: HashSet<&str> = ngram_phrase.split_whitespace().collect();
+    if input_tokens.is_empty() {
+        return false;
+    }
+
+    let mut subject_exact = 0usize;
+    let mut has_single_word_directive = false;
+    let mut non_subject_has_anchor = false;
+    for (idx, leaf_phrase) in expanded.leaf_phrases.iter().enumerate() {
+        let exact_positions: Vec<usize> = leaf_phrase
+            .iter()
+            .enumerate()
+            .filter_map(|(pos, token)| input_tokens.contains(token.as_str()).then_some(pos))
+            .collect();
+        let exact = exact_positions.len();
+        if idx == 0 {
+            subject_exact = exact;
+        }
+        let has_specific_leaf_anchor = exact >= 2 || exact_positions.iter().any(|pos| *pos > 0);
+        if idx > 0 && has_specific_leaf_anchor {
+            non_subject_has_anchor = true;
+        }
+        if idx > 0 && leaf_phrase.len() == 1 {
+            has_single_word_directive = true;
+        }
+    }
+
+    non_subject_has_anchor || subject_exact >= 2 || (subject_exact > 0 && has_single_word_directive)
 }
 
 // ---------------------------------------------------------------------------
@@ -488,6 +545,9 @@ impl PhoneticCommandAnalyzerV2 {
                 for &idx in indices {
                     let expanded = &index.expanded_phrases[idx];
                     if (ngram_len as isize - expanded.word_count as isize).unsigned_abs() <= 2 {
+                        if !fuzzy_compound_has_anchor(&ngram.phrase, expanded) {
+                            continue;
+                        }
                         candidates.push(MatchCandidate {
                             expanded_idx: idx,
                             start_idx: ngram.start,
@@ -574,6 +634,9 @@ impl PhoneticCommandAnalyzerV2 {
 
                 let phoneme_sim = levenshtein_similarity(&ngram_phonemes, &expanded.phonemes);
                 if phoneme_sim >= ph_threshold {
+                    if !fuzzy_compound_has_anchor(&ngram.phrase, expanded) {
+                        continue;
+                    }
                     candidates.push(MatchCandidate {
                         expanded_idx: idx,
                         start_idx: ngram.start,
@@ -586,6 +649,9 @@ impl PhoneticCommandAnalyzerV2 {
 
                 let char_sim = levenshtein_similarity(&ngram.phrase, &expanded.phrase);
                 if char_sim >= lv_threshold {
+                    if !fuzzy_compound_has_anchor(&ngram.phrase, expanded) {
+                        continue;
+                    }
                     candidates.push(MatchCandidate {
                         expanded_idx: idx,
                         start_idx: ngram.start,
@@ -825,18 +891,7 @@ impl CommandAnalyzer for PhoneticCommandAnalyzerV2 {
         if !output.compound.is_empty() {
             return output.compound;
         }
-
-        output
-            .flat
-            .into_iter()
-            .filter(|c| c.confidence >= self.min_confidence)
-            .filter_map(|r| {
-                let span = r.word_span.unwrap_or((0, 1));
-                let matched_words = r.source_text.split_whitespace().map(String::from).collect();
-                let schema_id = r.schema_id.clone();
-                CompoundRecognizedCommand::new(schema_id, vec![r], 1.0, matched_words, span).ok()
-            })
-            .collect()
+        Vec::new()
     }
 }
 

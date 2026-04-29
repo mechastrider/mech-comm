@@ -1,3 +1,4 @@
+mod grammar;
 mod phonetic_analyzer;
 mod phonetic_analyzer_v2;
 mod phonetic_encoder;
@@ -10,6 +11,7 @@ use mech_comm_application::dto::{CommandAnalyzerConfig, CommandAnalyzerVersion};
 use mech_comm_application::ports::CommandAnalyzer;
 use mech_comm_domain::{CommandNode, CommandSchema};
 
+pub use grammar::whole_command_phrases;
 pub use phonetic_analyzer::{top_level_leaf_schemas, PhoneticCommandAnalyzer};
 pub use phonetic_analyzer_v2::PhoneticCommandAnalyzerV2;
 pub use phonetic_encoder::{levenshtein_similarity, PhoneticEncoder, RussianPhoneticEncoder};

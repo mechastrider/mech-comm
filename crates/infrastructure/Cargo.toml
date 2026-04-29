@@ -6,6 +6,7 @@ edition = "2021"
 [features]
 default = []
 vosk = ["dep:vosk"]
+vosk-grammar = ["vosk"]
 
 [dependencies]
 mech-comm-domain = { path = "../domain" }

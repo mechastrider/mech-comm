@@ -246,6 +246,10 @@ impl SttEngine for DevDiagnosticsSttEngine {
         self.inner.start_streaming(on_result)
     }
 
+    fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
+        self.inner.set_command_grammar_phrases(phrases)
+    }
+
     fn process_audio(&mut self, chunk: AudioChunk) -> AppResult<()> {
         if let Some(utt) = self.active.as_mut() {
             utt.seen_chunks = utt.seen_chunks.saturating_add(1);

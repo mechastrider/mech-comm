@@ -196,6 +196,7 @@ fn main() -> eframe::Result<()> {
         execute_uc,
         sink,
         audio,
+        stt.clone(),
         Arc::new(NoopPresetRepo),
         preset_buffers,
         view_state,

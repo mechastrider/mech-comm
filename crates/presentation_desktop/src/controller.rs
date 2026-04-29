@@ -3,12 +3,14 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 
 use mech_comm_application::dto::PipelineEvent;
-use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository};
+use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository, SttEngine};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{CommandNode, CommandSchema};
-use mech_comm_infrastructure::command::{merge_nodes_with_system, merge_schemas_with_system};
+use mech_comm_infrastructure::command::{
+    merge_nodes_with_system, merge_schemas_with_system, whole_command_phrases,
+};
 
 use crate::app_view_state::{
     AppViewState, ApplyJobState, EventFilter, PipelineStatus, SharedViewState, StageStatus,
@@ -49,6 +51,7 @@ pub struct UiController {
     execute_uc: Arc<ExecuteCommandUseCase>,
     event_sink: Arc<dyn EventSink>,
     audio: Arc<Mutex<dyn AudioCapture>>,
+    stt: Arc<Mutex<Box<dyn SttEngine>>>,
     preset_repo: Arc<dyn PresetRepository>,
     preset_buffers: PresetBuffers,
     view_state: Arc<SharedViewState>,
@@ -66,6 +69,7 @@ impl UiController {
         execute_uc: Arc<ExecuteCommandUseCase>,
         event_sink: Arc<dyn EventSink>,
         audio: Arc<Mutex<dyn AudioCapture>>,
+        stt: Arc<Mutex<Box<dyn SttEngine>>>,
         preset_repo: Arc<dyn PresetRepository>,
         preset_buffers: PresetBuffers,
         view_state: Arc<SharedViewState>,
@@ -79,6 +83,7 @@ impl UiController {
             execute_uc,
             event_sink,
             audio,
+            stt,
             preset_repo,
             preset_buffers,
             view_state,
@@ -327,6 +332,12 @@ impl UiController {
         match self.preset_repo.load_preset_nodes(name) {
             Ok(nodes) => {
                 let merged = merge_nodes_with_system(nodes);
+                let grammar_phrases = whole_command_phrases(&merged);
+                if let Ok(mut stt) = self.stt.lock() {
+                    if let Err(e) = stt.set_command_grammar_phrases(grammar_phrases) {
+                        tracing::warn!(error = %e, "failed to update STT command grammar");
+                    }
+                }
                 if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
                     *guard = merged;
                 }

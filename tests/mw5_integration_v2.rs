@@ -528,6 +528,22 @@ fn analyze_exact_phrases_from_preset() {
         ("весь отряд", vec![]),
         ("первый", vec![]),
         ("атакуй", vec![]),
+        (
+            "отряд такой цель",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "чарли такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        ("а то это такой цель", vec![]),
+        ("браво займись", vec![]),
         // False positives
         ("тебя скопировать то", vec![]),
         ("так как у", vec![]),

@@ -5,6 +5,9 @@ pub trait SttEngine: Send {
         &mut self,
         on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
     ) -> AppResult<()>;
+    fn set_command_grammar_phrases(&mut self, _phrases: Vec<String>) -> AppResult<()> {
+        Ok(())
+    }
     fn process_audio(&mut self, chunk: AudioChunk) -> AppResult<()>;
     fn on_utterance_start(&mut self, _prebuffer_chunks: usize) -> AppResult<()> {
         Ok(())
