@@ -8,11 +8,13 @@ use egui::{
     Margin, Modal, Modifiers, ResizeDirection, RichText, ScrollArea, Sense, Stroke, Ui,
     ViewportCommand,
 };
-use mech_comm_application::dto::{ConfigSaveState, KeyInputMode, PipelineEvent, SttEngineKind};
+use mech_comm_application::dto::{
+    ConfigSaveState, KeyInputMode, PipelineEvent, SherpaMode, SttEngineKind,
+};
 
 use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
 use crate::controller::UiController;
-use crate::model_picker::{silero_onnx_row, vosk_folder_row, ModelScanCache};
+use crate::model_picker::{sherpa_folder_row, silero_onnx_row, vosk_folder_row, ModelScanCache};
 use crate::retro_theme::{self, IndicatorLight};
 
 pub struct MechCommApp {
@@ -665,18 +667,54 @@ fn side_panel_settings(
                     collapsing_section(ui, "STT", panel_state.sections.stt, "section_stt", |ui| {
                         let engine = match active.stt.engine {
                             SttEngineKind::Vosk => "vosk",
+                            SttEngineKind::Sherpa => "sherpa",
                         };
                         settings_value_row(ui, "Engine", engine);
-                        settings_value_row(ui, "Language", active.stt.language.as_str());
-                        if active.stt.model_path.is_empty() {
-                            settings_value_row_colored(
-                                ui,
-                                "Vosk folder",
-                                "(not set)",
-                                retro_theme::YELLOW_BRIGHT,
-                            );
-                        } else {
-                            settings_value_row(ui, "Vosk folder", active.stt.model_path.as_str());
+                        match active.stt.engine {
+                            SttEngineKind::Vosk => {
+                                settings_value_row(ui, "Language", active.stt.language.as_str());
+                                if active.stt.model_path.is_empty() {
+                                    settings_value_row_colored(
+                                        ui,
+                                        "Vosk folder",
+                                        "(not set)",
+                                        retro_theme::YELLOW_BRIGHT,
+                                    );
+                                } else {
+                                    settings_value_row(
+                                        ui,
+                                        "Vosk folder",
+                                        active.stt.model_path.as_str(),
+                                    );
+                                }
+                            }
+                            SttEngineKind::Sherpa => {
+                                let mode = match active.stt.sherpa.mode {
+                                    SherpaMode::StreamingTransducer => "streaming_transducer",
+                                    SherpaMode::OfflineTransducer => "offline_transducer",
+                                    SherpaMode::OfflineSenseVoice => "offline_sense_voice",
+                                };
+                                settings_value_row(ui, "Mode", mode);
+                                settings_value_row(
+                                    ui,
+                                    "Language",
+                                    active.stt.sherpa.language.as_str(),
+                                );
+                                if active.stt.sherpa.model_dir.is_empty() {
+                                    settings_value_row_colored(
+                                        ui,
+                                        "Sherpa dir",
+                                        "(not set)",
+                                        retro_theme::YELLOW_BRIGHT,
+                                    );
+                                } else {
+                                    settings_value_row(
+                                        ui,
+                                        "Sherpa dir",
+                                        active.stt.sherpa.model_dir.as_str(),
+                                    );
+                                }
+                            }
                         }
                     });
                 panel_state.sections.stt = open;
@@ -759,20 +797,76 @@ fn advanced_settings_window(
 
                         ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
                             section_box(ui, |ui| {
-                                modal_section_heading(ui, "STT (VOSK)");
-                                vosk_folder_row(
-                                    ui,
-                                    &mut draft.stt.model_path,
-                                    &models.vosk_folders,
-                                    "adv_stt",
-                                );
+                                modal_section_heading(ui, "STT");
+                                stt_engine_row(ui, &mut draft.stt.engine, "adv_stt_engine");
+                                match draft.stt.engine {
+                                    SttEngineKind::Vosk => {
+                                        vosk_folder_row(
+                                            ui,
+                                            &mut draft.stt.model_path,
+                                            &models.vosk_folders,
+                                            "adv_stt",
+                                        );
+                                    }
+                                    SttEngineKind::Sherpa => {
+                                        sherpa_mode_row(
+                                            ui,
+                                            &mut draft.stt.sherpa.mode,
+                                            "adv_sherpa_mode",
+                                        );
+                                        sherpa_folder_row(
+                                            ui,
+                                            &mut draft.stt.sherpa.model_dir,
+                                            &models.sherpa_folders,
+                                            "adv_sherpa",
+                                        );
+                                    }
+                                }
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new("Language").color(retro_theme::TEXT_DIM));
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut draft.stt.language)
-                                            .desired_width(140.0),
-                                    );
+                                    match draft.stt.engine {
+                                        SttEngineKind::Vosk => {
+                                            ui.add(
+                                                egui::TextEdit::singleline(&mut draft.stt.language)
+                                                    .desired_width(140.0),
+                                            );
+                                        }
+                                        SttEngineKind::Sherpa => {
+                                            ui.add(
+                                                egui::TextEdit::singleline(
+                                                    &mut draft.stt.sherpa.language,
+                                                )
+                                                .desired_width(140.0),
+                                            );
+                                        }
+                                    }
                                 });
+                                if draft.stt.engine == SttEngineKind::Sherpa {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Threads")
+                                                .color(retro_theme::TEXT_DIM),
+                                        );
+                                        ui.add(
+                                            egui::DragValue::new(
+                                                &mut draft.stt.sherpa.num_threads,
+                                            )
+                                            .range(1..=16),
+                                        );
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Decoding")
+                                                .color(retro_theme::TEXT_DIM),
+                                        );
+                                        ui.add(
+                                            egui::TextEdit::singleline(
+                                                &mut draft.stt.sherpa.decoding_method,
+                                            )
+                                            .desired_width(180.0),
+                                        );
+                                    });
+                                }
                             });
 
                             ui.add_space(8.0);
@@ -921,10 +1015,8 @@ fn first_run_wizard_window(
                         controller.dismiss_first_run(now_secs);
                     });
                     ui.label(
-                        RichText::new(
-                            "Quick setup: microphone, Vosk STT folder, and Silero VAD ONNX.",
-                        )
-                        .color(retro_theme::TEXT_DIM),
+                        RichText::new("Quick setup: microphone, STT folder, and Silero VAD ONNX.")
+                            .color(retro_theme::TEXT_DIM),
                     );
                 });
 
@@ -962,12 +1054,30 @@ fn first_run_wizard_window(
                     ui.add_space(8.0);
                     section_box(ui, |ui| {
                         modal_section_heading(ui, "MODEL PATHS");
-                        vosk_folder_row(
-                            ui,
-                            &mut draft.stt.model_path,
-                            &models.vosk_folders,
-                            "first_stt",
-                        );
+                        stt_engine_row(ui, &mut draft.stt.engine, "first_stt_engine");
+                        match draft.stt.engine {
+                            SttEngineKind::Vosk => {
+                                vosk_folder_row(
+                                    ui,
+                                    &mut draft.stt.model_path,
+                                    &models.vosk_folders,
+                                    "first_stt",
+                                );
+                            }
+                            SttEngineKind::Sherpa => {
+                                sherpa_mode_row(
+                                    ui,
+                                    &mut draft.stt.sherpa.mode,
+                                    "first_sherpa_mode",
+                                );
+                                sherpa_folder_row(
+                                    ui,
+                                    &mut draft.stt.sherpa.model_dir,
+                                    &models.sherpa_folders,
+                                    "first_sherpa",
+                                );
+                            }
+                        }
                         let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
                         silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
                         draft.vad.model_path = if vad_path.trim().is_empty() {
@@ -1393,6 +1503,42 @@ fn fixed_width_ui(ui: &mut Ui, width: f32, add_contents: impl FnOnce(&mut Ui)) {
         ui.set_max_width(width);
         ui.spacing_mut().combo_width = width;
         add_contents(ui);
+    });
+}
+
+fn stt_engine_row(ui: &mut Ui, engine: &mut SttEngineKind, id_salt: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Engine").color(retro_theme::TEXT_DIM));
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(match engine {
+                SttEngineKind::Vosk => "vosk",
+                SttEngineKind::Sherpa => "sherpa",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(engine, SttEngineKind::Vosk, "vosk");
+                ui.selectable_value(engine, SttEngineKind::Sherpa, "sherpa");
+            });
+    });
+}
+
+fn sherpa_mode_row(ui: &mut Ui, mode: &mut SherpaMode, id_salt: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Mode").color(retro_theme::TEXT_DIM));
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(match mode {
+                SherpaMode::StreamingTransducer => "streaming_transducer",
+                SherpaMode::OfflineTransducer => "offline_transducer",
+                SherpaMode::OfflineSenseVoice => "offline_sense_voice",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(
+                    mode,
+                    SherpaMode::StreamingTransducer,
+                    "streaming_transducer",
+                );
+                ui.selectable_value(mode, SherpaMode::OfflineTransducer, "offline_transducer");
+                ui.selectable_value(mode, SherpaMode::OfflineSenseVoice, "offline_sense_voice");
+            });
     });
 }
 

@@ -4,7 +4,7 @@ pub mod audio;
 pub mod command;
 pub mod config;
 pub mod keyboard;
-#[cfg(feature = "vosk")]
+#[cfg(any(feature = "sherpa", feature = "vosk"))]
 pub mod stt;
 pub mod vad;
 

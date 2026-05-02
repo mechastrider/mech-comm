@@ -8,12 +8,12 @@
 
 1. **AudioCapture** — захват аудио с микрофона
 2. **VAD (Voice Activity Detector)** — детектор голосовой активности (Silero VAD)
-3. **STT Engine** — движок распознавания речи: **Vosk** (по умолчанию) или **faster-whisper** (`stt.engine` в конфиге)
+3. **STT Engine** — движок распознавания речи: **Vosk** (по умолчанию) или **Sherpa-ONNX** (`stt.engine` в конфиге)
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌──────────────┐
 │  Микрофон   │ ──► │ AudioCapture│ ──► │     VAD     │ ──► │  STT Engine  │
-│             │     │             │     │ (Silero)    │     │ Vosk / faster│
+│             │     │             │     │ (Silero)    │     │ Vosk / Sherpa│
 └─────────────┘     └─────────────┘     └─────────────┘     └──────────────┘
                                                │                    │
                                                ▼                    ▼
@@ -112,7 +112,7 @@ VAD хранит **pre-buffer** — последние N миллисекунд 
 
 **Vosk:** использует собственную логику конца фразы; к моменту `SPEECH_END` финальный результат может быть ещё не готов.
 
-**faster-whisper:** потоковых «partial» как у Vosk нет; аудио сегмента накапливается в буфере между событиями VAD, а распознавание запускается при `finalize_utterance()` в **отдельном потоке**, чтобы не блокировать callback микрофона.
+**Sherpa offline SenseVoice:** потоковых «partial» как у Vosk нет; аудио сегмента накапливается в буфере между событиями VAD, а распознавание запускается при `finalize_utterance()` в **отдельном потоке**, чтобы не блокировать callback микрофона.
 
 ### Решение
 
@@ -132,7 +132,7 @@ VAD: SPEECH_END
 └───────────────────────────────┘
 ```
 
-**faster-whisper**
+**Sherpa offline SenseVoice**
 
 ```
 VAD: SPEECH_END
@@ -142,7 +142,7 @@ VAD: SPEECH_END
 │   finalize_utterance()        │
 │   1. Снять PCM из буфера      │ ──► Сегмент речи (уже отфильтрован VAD)
 │   2. Поставить задачу в очередь│ ──► Фоновый worker
-│   3. Worker: transcribe()      │ ──► Один финальный текст
+│   3. Worker: recognize()       │ ──► Один финальный текст
 │   4. callback(result)         │ ──► is_final=true
 └───────────────────────────────┘
 ```
@@ -176,8 +176,12 @@ VAD: SPEECH_END
 │  5. STT движок:                                                         │
 │     Vosk: очередь чанков, фоновый цикл, partial/final,                 │
 │            finalize → FinalResult() + новый recognizer                 │
-│     faster-whisper: буфер сегмента по чанкам речи, finalize →         │
-│            фоновый transcribe сегмента, без partial в UI               │
+│     Sherpa streaming transducer: streaming partial/final, finalize →   │
+│            input_finished() + новый stream                             │
+│     Sherpa offline transducer: буфер сегмента по чанкам речи,          │
+│            finalize → фоновое распознавание сегмента без partial в UI   │
+│     Sherpa offline SenseVoice: буфер сегмента по чанкам речи,          │
+│            finalize → фоновое распознавание сегмента без partial в UI   │
 │                           │                                            │
 │                           ▼                                            │
 │  6. Результат отправляется через callback в GUI                       │
@@ -235,18 +239,13 @@ audio:
 stt:
   engine: vosk
   language: ru
-  vosk:
-    model_path: ./models/vosk-model-small-ru-0.22
-    processing_delay: 0.01
-    partial_words: true
-    max_queue_size: 10
-  faster_whisper:
-    model: small
-    device: cpu
-    compute_type: int8
-    beam_size: 5
-    vad_filter: false
-    word_timestamps: false
+  model_path: ./models/vosk-model-small-ru-0.22
+  sherpa:
+    mode: streaming_transducer      # streaming_transducer | offline_transducer | offline_sense_voice
+    model_dir: ./models/sherpa-onnx-streaming-model
+    language: ru
+    num_threads: 2
+    decoding_method: greedy_search
 ```
 
 ## Индикаторы в GUI
@@ -271,4 +270,3 @@ stt:
 1. Реализовать интерфейс `STTEngine` в `src/application/interfaces/`
 2. Создать реализацию в `src/infrastructure/stt/`
 3. VAD уже готов к работе — отправляет данные только при детекции речи
-

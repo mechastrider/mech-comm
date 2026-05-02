@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 
-use mech_comm_application::dto::PipelineEvent;
+use mech_comm_application::dto::{PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository, SttEngine};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
@@ -243,9 +243,14 @@ impl UiController {
     }
 
     pub fn refresh_stt_model_status(&self) {
-        let path = {
+        let (engine, path) = {
             let s = self.view_state.read().unwrap();
-            s.settings_draft.stt.model_path.clone()
+            let stt = &s.settings_draft.stt;
+            let path = match stt.engine {
+                SttEngineKind::Vosk => stt.model_path.clone(),
+                SttEngineKind::Sherpa => stt.sherpa.model_dir.clone(),
+            };
+            (stt.engine, path)
         };
         let status = if path.trim().is_empty() {
             mech_comm_application::dto::SttModelStatus::NotInstalled
@@ -254,6 +259,7 @@ impl UiController {
         } else {
             mech_comm_application::dto::SttModelStatus::Broken
         };
+        tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
         let mut s = self.view_state.write().unwrap();
         s.stt_model_status = status;
     }

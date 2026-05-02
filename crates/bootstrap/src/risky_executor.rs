@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use mech_comm_application::dto::{SttConfig, VadConfig};
+use mech_comm_application::dto::{SttConfig, SttEngineKind, VadConfig};
 use mech_comm_application::ports::{RiskySettingsExecutor, SttEngine, VoiceActivityDetector};
 use mech_comm_domain::{AppError, AppResult};
 
@@ -14,25 +14,9 @@ pub struct BootstrapRiskyExecutor {
 
 impl RiskySettingsExecutor for BootstrapRiskyExecutor {
     fn preflight_stt(&self, config: &SttConfig) -> AppResult<()> {
-        #[cfg(not(feature = "vosk"))]
-        {
-            let _ = config;
-            Ok(())
-        }
-        #[cfg(feature = "vosk")]
-        {
-            if config.model_path.trim().is_empty() {
-                return Err(AppError::Stt {
-                    msg: "STT model path is empty".into(),
-                });
-            }
-            let p = Path::new(&config.model_path);
-            if !p.exists() {
-                return Err(AppError::Stt {
-                    msg: format!("STT model path not found: {}", p.display()),
-                });
-            }
-            Ok(())
+        match config.engine {
+            SttEngineKind::Vosk => preflight_vosk(config),
+            SttEngineKind::Sherpa => preflight_sherpa(config),
         }
     }
 
@@ -40,26 +24,16 @@ impl RiskySettingsExecutor for BootstrapRiskyExecutor {
         let mut guard = self.stt.lock().map_err(|e| AppError::Other {
             message: format!("stt lock poisoned: {e}"),
         })?;
-        #[cfg(feature = "vosk")]
-        {
-            match mech_comm_infrastructure::stt::VoskSttEngine::new(config) {
-                Ok(engine) => {
-                    *guard = Box::new(engine);
-                    Ok(())
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "Vosk STT reload failed, using fake STT");
-                    *guard = Box::new(FakeStt);
-                    Ok(())
-                }
+        match create_stt_engine(config) {
+            Ok(engine) => {
+                *guard = engine;
+                Ok(())
             }
-        }
-        #[cfg(not(feature = "vosk"))]
-        {
-            let _ = config;
-            tracing::warn!("Vosk feature not enabled, STT remains fake");
-            *guard = Box::new(FakeStt);
-            Ok(())
+            Err(e) => {
+                tracing::error!(error = %e, engine = ?config.engine, "STT reload failed");
+                *guard = Box::new(FakeStt);
+                Err(e)
+            }
         }
     }
 
@@ -85,5 +59,77 @@ impl RiskySettingsExecutor for BootstrapRiskyExecutor {
         })?;
         *guard = Box::new(new_vad);
         Ok(())
+    }
+}
+
+fn preflight_vosk(config: &SttConfig) -> AppResult<()> {
+    #[cfg(not(feature = "vosk"))]
+    {
+        let _ = config;
+        Ok(())
+    }
+    #[cfg(feature = "vosk")]
+    {
+        if config.model_path.trim().is_empty() {
+            return Err(AppError::Stt {
+                msg: "STT model path is empty".into(),
+            });
+        }
+        let p = Path::new(&config.model_path);
+        if !p.exists() {
+            return Err(AppError::Stt {
+                msg: format!("STT model path not found: {}", p.display()),
+            });
+        }
+        Ok(())
+    }
+}
+
+fn preflight_sherpa(config: &SttConfig) -> AppResult<()> {
+    #[cfg(not(feature = "sherpa"))]
+    {
+        let _ = config;
+        Ok(())
+    }
+    #[cfg(feature = "sherpa")]
+    {
+        mech_comm_infrastructure::stt::validate_sherpa_model_dir(&config.sherpa)
+    }
+}
+
+fn create_stt_engine(config: &SttConfig) -> AppResult<Box<dyn SttEngine>> {
+    match config.engine {
+        SttEngineKind::Vosk => create_vosk_engine(config),
+        SttEngineKind::Sherpa => create_sherpa_engine(config),
+    }
+}
+
+fn create_vosk_engine(config: &SttConfig) -> AppResult<Box<dyn SttEngine>> {
+    #[cfg(not(feature = "vosk"))]
+    {
+        let _ = config;
+        tracing::warn!("Vosk feature not enabled, STT remains fake");
+        Ok(Box::new(FakeStt))
+    }
+    #[cfg(feature = "vosk")]
+    {
+        Ok(Box::new(mech_comm_infrastructure::stt::VoskSttEngine::new(
+            config,
+        )?))
+    }
+}
+
+fn create_sherpa_engine(config: &SttConfig) -> AppResult<Box<dyn SttEngine>> {
+    #[cfg(not(feature = "sherpa"))]
+    {
+        let _ = config;
+        tracing::warn!("Sherpa feature not enabled, STT remains fake");
+        Ok(Box::new(FakeStt))
+    }
+    #[cfg(feature = "sherpa")]
+    {
+        Ok(Box::new(
+            mech_comm_infrastructure::stt::SherpaSttEngine::new(config)?,
+        ))
     }
 }

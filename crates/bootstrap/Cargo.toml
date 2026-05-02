@@ -11,6 +11,7 @@ path = "src/main.rs"
 default = []
 vosk = ["mech-comm-infrastructure/vosk"]
 vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
+sherpa = ["mech-comm-infrastructure/sherpa"]
 
 [dependencies]
 mech-comm-domain = { path = "../domain" }

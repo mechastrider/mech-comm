@@ -7,6 +7,12 @@ stt:
   engine: vosk
   model_path: ./models/vosk-model-small-ru-0.22
   language: ru
+  sherpa:
+    mode: streaming_transducer
+    model_dir: ./models/sherpa-onnx-streaming-model
+    language: ru
+    num_threads: 2
+    decoding_method: greedy_search
 
 vad:
   model_path: ./models/silero_vad.onnx

@@ -11,7 +11,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
-use mech_comm_application::dto::AppConfig;
+use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, KeyboardController, PresetRepository,
@@ -68,7 +68,9 @@ fn main() {
         version = env!("CARGO_PKG_VERSION"),
         config_path = %cli.config,
         fake = cli.fake,
+        stt_engine = ?initial.stt.engine,
         stt_model = %initial.stt.model_path,
+        sherpa_model_dir = %initial.stt.sherpa.model_dir,
         "mech-comm bootstrap starting"
     );
 
@@ -187,7 +189,7 @@ fn run_with_real(
         }
     };
 
-    let raw_stt = create_stt_engine(&initial.stt);
+    let raw_stt = create_stt_engine_or_fake(&initial.stt, sink.as_ref());
     let (sink, stt_wrapped) = dev_diagnostics::setup(&initial, sink, raw_stt);
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(stt_wrapped));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
@@ -277,21 +279,67 @@ fn run_with_real(
     launch_gui(options, controller);
 }
 
-#[cfg(feature = "vosk")]
-fn create_stt_engine(config: &mech_comm_application::dto::SttConfig) -> Box<dyn SttEngine> {
-    match mech_comm_infrastructure::stt::VoskSttEngine::new(config) {
-        Ok(engine) => Box::new(engine),
+fn create_stt_engine_or_fake(
+    config: &mech_comm_application::dto::SttConfig,
+    sink: &dyn mech_comm_application::ports::EventSink,
+) -> Box<dyn SttEngine> {
+    match create_stt_engine(config) {
+        Ok(engine) => engine,
         Err(e) => {
-            tracing::warn!(error = %e, "Vosk STT init failed, falling back to fake");
+            let context = format!("{:?} STT init failed; using fake STT: {e}", config.engine);
+            tracing::error!(error = %e, engine = ?config.engine, "STT init failed, using fake STT");
+            sink.emit(PipelineEvent::Error {
+                source: "stt".into(),
+                context,
+            });
             Box::new(FakeStt)
         }
     }
 }
 
+fn create_stt_engine(
+    config: &mech_comm_application::dto::SttConfig,
+) -> AppResult<Box<dyn SttEngine>> {
+    match config.engine {
+        SttEngineKind::Vosk => create_vosk_stt_engine(config),
+        SttEngineKind::Sherpa => create_sherpa_stt_engine(config),
+    }
+}
+
+#[cfg(feature = "vosk")]
+fn create_vosk_stt_engine(
+    config: &mech_comm_application::dto::SttConfig,
+) -> AppResult<Box<dyn SttEngine>> {
+    Ok(Box::new(mech_comm_infrastructure::stt::VoskSttEngine::new(
+        config,
+    )?))
+}
+
 #[cfg(not(feature = "vosk"))]
-fn create_stt_engine(_config: &mech_comm_application::dto::SttConfig) -> Box<dyn SttEngine> {
-    tracing::warn!("Vosk feature not enabled, using fake STT");
-    Box::new(FakeStt)
+fn create_vosk_stt_engine(
+    _config: &mech_comm_application::dto::SttConfig,
+) -> AppResult<Box<dyn SttEngine>> {
+    Err(mech_comm_domain::AppError::Stt {
+        msg: "Vosk feature not enabled".into(),
+    })
+}
+
+#[cfg(feature = "sherpa")]
+fn create_sherpa_stt_engine(
+    config: &mech_comm_application::dto::SttConfig,
+) -> AppResult<Box<dyn SttEngine>> {
+    Ok(Box::new(
+        mech_comm_infrastructure::stt::SherpaSttEngine::new(config)?,
+    ))
+}
+
+#[cfg(not(feature = "sherpa"))]
+fn create_sherpa_stt_engine(
+    _config: &mech_comm_application::dto::SttConfig,
+) -> AppResult<Box<dyn SttEngine>> {
+    Err(mech_comm_domain::AppError::Stt {
+        msg: "Sherpa feature not enabled".into(),
+    })
 }
 
 fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {

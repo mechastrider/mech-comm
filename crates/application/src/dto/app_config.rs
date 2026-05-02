@@ -47,6 +47,8 @@ pub struct SttConfig {
     pub model_path: String,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default)]
+    pub sherpa: SherpaConfig,
 }
 
 fn default_language() -> String {
@@ -59,6 +61,7 @@ impl Default for SttConfig {
             engine: SttEngineKind::Vosk,
             model_path: String::new(),
             language: default_language(),
+            sherpa: SherpaConfig::default(),
         }
     }
 }
@@ -68,6 +71,50 @@ impl Default for SttConfig {
 pub enum SttEngineKind {
     #[default]
     Vosk,
+    Sherpa,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SherpaConfig {
+    #[serde(default)]
+    pub mode: SherpaMode,
+    #[serde(default)]
+    pub model_dir: String,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default = "default_sherpa_num_threads")]
+    pub num_threads: i32,
+    #[serde(default = "default_sherpa_decoding_method")]
+    pub decoding_method: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SherpaMode {
+    #[default]
+    StreamingTransducer,
+    OfflineTransducer,
+    OfflineSenseVoice,
+}
+
+fn default_sherpa_num_threads() -> i32 {
+    2
+}
+
+fn default_sherpa_decoding_method() -> String {
+    "greedy_search".into()
+}
+
+impl Default for SherpaConfig {
+    fn default() -> Self {
+        Self {
+            mode: SherpaMode::StreamingTransducer,
+            model_dir: String::new(),
+            language: default_language(),
+            num_threads: default_sherpa_num_threads(),
+            decoding_method: default_sherpa_decoding_method(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -204,6 +251,7 @@ impl Default for AppConfig {
                 engine: SttEngineKind::Vosk,
                 model_path: String::new(),
                 language: "ru".into(),
+                sherpa: SherpaConfig::default(),
             },
             keyboard: KeyboardConfig::default(),
             active_preset_id: None,
@@ -283,6 +331,7 @@ mod tests {
                 engine: SttEngineKind::Vosk,
                 model_path: "models/vosk-ru".into(),
                 language: "ru".into(),
+                sherpa: SherpaConfig::default(),
             },
             keyboard: KeyboardConfig {
                 mode: KeyInputMode::ScanCode,
@@ -325,5 +374,27 @@ mod tests {
         assert_eq!(config.command_analyzer.execution_gate.max_extra_words, 3);
         assert!(!config.dev.enabled);
         assert!(!config.dev.diagnostics.write_audio_segments);
+        assert_eq!(config.stt.sherpa.mode, SherpaMode::StreamingTransducer);
+        assert_eq!(config.stt.sherpa.num_threads, 2);
+        assert_eq!(config.stt.sherpa.decoding_method, "greedy_search");
+    }
+
+    #[test]
+    fn sherpa_config_roundtrip_json() {
+        let config = SttConfig {
+            engine: SttEngineKind::Sherpa,
+            sherpa: SherpaConfig {
+                mode: SherpaMode::OfflineTransducer,
+                model_dir: "models/sherpa-sense-voice".into(),
+                language: "ru".into(),
+                num_threads: 4,
+                decoding_method: "modified_beam_search".into(),
+            },
+            ..SttConfig::default()
+        };
+
+        let json = serde_json::to_string(&config).unwrap();
+        let deserialized: SttConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(config, deserialized);
     }
 }

@@ -468,6 +468,7 @@ mod tests {
             engine: mech_comm_application::dto::SttEngineKind::Vosk,
             model_path: "/nonexistent/path".into(),
             language: "ru".into(),
+            sherpa: mech_comm_application::dto::SherpaConfig::default(),
         };
         let err = VoskSttEngine::new(&config).unwrap_err();
         assert!(matches!(err, AppError::Stt { .. }));
@@ -504,6 +505,7 @@ mod tests {
             engine: mech_comm_application::dto::SttEngineKind::Vosk,
             model_path: "/nonexistent".into(),
             language: "ru".into(),
+            sherpa: mech_comm_application::dto::SherpaConfig::default(),
         };
         let result = VoskSttEngine::new(&config);
         assert!(result.is_err());
@@ -516,6 +518,7 @@ mod tests {
             engine: mech_comm_application::dto::SttEngineKind::Vosk,
             model_path: "/nonexistent".into(),
             language: "ru".into(),
+            sherpa: mech_comm_application::dto::SherpaConfig::default(),
         };
         assert!(VoskSttEngine::new(&config).is_err());
     }
@@ -527,6 +530,7 @@ mod tests {
             engine: mech_comm_application::dto::SttEngineKind::Vosk,
             model_path: "models/vosk-model-ru-0.42".into(),
             language: "ru".into(),
+            sherpa: mech_comm_application::dto::SherpaConfig::default(),
         };
         let mut engine = VoskSttEngine::new(&config).expect("model load");
         assert!(!engine.is_streaming());
@@ -557,6 +561,7 @@ mod tests {
             engine: mech_comm_application::dto::SttEngineKind::Vosk,
             model_path: "models/vosk-model-ru-0.42".into(),
             language: "ru".into(),
+            sherpa: mech_comm_application::dto::SherpaConfig::default(),
         };
         let mut engine = VoskSttEngine::new(&config).expect("model load");
 

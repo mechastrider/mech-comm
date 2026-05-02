@@ -8,6 +8,7 @@
 ## Поведение и домен
 
 - [STT_FLOW.md](STT_FLOW.md) — поток распознавания речи
+- [SHERPA_ONNX.md](SHERPA_ONNX.md) — настройка и тонкости Sherpa-ONNX backend
 - [PHONETIC_ANALYZER_V2.md](PHONETIC_ANALYZER_V2.md) — фонетический анализатор команд
 - [COMPOUND_COMMANDS.md](COMPOUND_COMMANDS.md) — составные команды (sequence / oneOf)
 - [TESTING.md](TESTING.md) — тестирование и регрессии
