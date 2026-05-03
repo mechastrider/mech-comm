@@ -86,6 +86,8 @@ pub struct SherpaConfig {
     pub num_threads: i32,
     #[serde(default = "default_sherpa_decoding_method")]
     pub decoding_method: String,
+    #[serde(default = "default_sherpa_hotwords_score")]
+    pub hotwords_score: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -105,6 +107,10 @@ fn default_sherpa_decoding_method() -> String {
     "greedy_search".into()
 }
 
+fn default_sherpa_hotwords_score() -> f32 {
+    1.5
+}
+
 impl Default for SherpaConfig {
     fn default() -> Self {
         Self {
@@ -113,6 +119,7 @@ impl Default for SherpaConfig {
             language: default_language(),
             num_threads: default_sherpa_num_threads(),
             decoding_method: default_sherpa_decoding_method(),
+            hotwords_score: default_sherpa_hotwords_score(),
         }
     }
 }
@@ -377,6 +384,7 @@ mod tests {
         assert_eq!(config.stt.sherpa.mode, SherpaMode::StreamingTransducer);
         assert_eq!(config.stt.sherpa.num_threads, 2);
         assert_eq!(config.stt.sherpa.decoding_method, "greedy_search");
+        assert_eq!(config.stt.sherpa.hotwords_score, 1.5);
     }
 
     #[test]
@@ -389,6 +397,7 @@ mod tests {
                 language: "ru".into(),
                 num_threads: 4,
                 decoding_method: "modified_beam_search".into(),
+                hotwords_score: 2.2,
             },
             ..SttConfig::default()
         };

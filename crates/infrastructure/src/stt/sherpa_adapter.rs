@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -60,6 +61,7 @@ pub struct SherpaSttEngine {
     files: SherpaModelFiles,
     backend: Option<SherpaBackend>,
     on_result: Option<ResultCallback>,
+    hotwords: Option<String>,
     streaming: bool,
     utterance_start_ms: u64,
     last_audio_timestamp_ms: u64,
@@ -83,6 +85,7 @@ impl SherpaSttEngine {
             files,
             backend: None,
             on_result: None,
+            hotwords: None,
             streaming: false,
             utterance_start_ms: 0,
             last_audio_timestamp_ms: 0,
@@ -93,7 +96,10 @@ impl SherpaSttEngine {
         match &self.files {
             SherpaModelFiles::StreamingTransducer(files) => {
                 let recognizer = create_online_recognizer(&self.config, files)?;
-                let stream = recognizer.create_stream();
+                let stream = match &self.hotwords {
+                    Some(hotwords) => recognizer.create_stream_with_hotwords(hotwords),
+                    None => recognizer.create_stream(),
+                };
                 Ok(SherpaBackend::Streaming {
                     recognizer,
                     stream,
@@ -204,10 +210,13 @@ impl SttEngine for SherpaSttEngine {
     }
 
     fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
-        tracing::debug!(
-            phrase_count = phrases.len(),
-            "Sherpa STT grammar update ignored; command analyzer handles matching"
-        );
+        self.hotwords = build_hotwords(phrases);
+        if self.streaming {
+            self.backend = Some(self.create_backend()?);
+            self.utterance_start_ms = 0;
+            self.last_audio_timestamp_ms = 0;
+            tracing::info!("Sherpa STT backend reloaded after hotwords update");
+        }
         Ok(())
     }
 
@@ -287,6 +296,7 @@ impl SttEngine for SherpaSttEngine {
                 }
                 let samples = std::mem::take(&mut buffer);
                 let recognizer_for_thread = recognizer.clone();
+                let hotwords = self.hotwords.clone();
                 let started_at_ms = self.utterance_start_ms;
                 let ended_at_ms = self.last_audio_timestamp_ms;
                 let Some(callback) = self.on_result.clone() else {
@@ -295,8 +305,12 @@ impl SttEngine for SherpaSttEngine {
                 };
                 thread::Builder::new()
                     .name("sherpa-offline-stt".into())
-                    .spawn(
-                        move || match recognize_offline(&recognizer_for_thread, &samples) {
+                    .spawn(move || {
+                        match recognize_offline(
+                            &recognizer_for_thread,
+                            &samples,
+                            hotwords.as_deref(),
+                        ) {
                             Ok(text) if !text.trim().is_empty() => {
                                 let result = RecognitionResult {
                                     text,
@@ -313,8 +327,8 @@ impl SttEngine for SherpaSttEngine {
                             Err(e) => {
                                 tracing::warn!(error = %e, "Sherpa offline recognition failed")
                             }
-                        },
-                    )
+                        }
+                    })
                     .map_err(|e| AppError::Stt {
                         msg: format!("failed to spawn Sherpa offline worker: {e}"),
                     })?;
@@ -359,6 +373,7 @@ fn create_online_recognizer(
     recognizer_config.model_config.tokens = Some(files.tokens.clone());
     recognizer_config.model_config.num_threads = config.num_threads;
     recognizer_config.decoding_method = Some(config.decoding_method.clone());
+    recognizer_config.hotwords_score = config.hotwords_score;
     recognizer_config.enable_endpoint = true;
     OnlineRecognizer::create(&recognizer_config).ok_or_else(|| AppError::Stt {
         msg: format!(
@@ -393,6 +408,7 @@ fn create_offline_recognizer(
     }
     recognizer_config.model_config.num_threads = config.num_threads;
     recognizer_config.decoding_method = Some(config.decoding_method.clone());
+    recognizer_config.hotwords_score = config.hotwords_score;
 
     OfflineRecognizer::create(&recognizer_config).ok_or_else(|| AppError::Stt {
         msg: format!(
@@ -402,14 +418,36 @@ fn create_offline_recognizer(
     })
 }
 
-fn recognize_offline(recognizer: &OfflineRecognizer, samples: &[f32]) -> AppResult<String> {
-    let stream = recognizer.create_stream();
+fn recognize_offline(
+    recognizer: &OfflineRecognizer,
+    samples: &[f32],
+    hotwords: Option<&str>,
+) -> AppResult<String> {
+    let stream = match hotwords {
+        Some(value) => recognizer.create_stream_with_hotwords(value),
+        None => recognizer.create_stream(),
+    };
     stream.accept_waveform(TARGET_SAMPLE_RATE as i32, samples);
     recognizer.decode(&stream);
     let result = stream.get_result().ok_or_else(|| AppError::Stt {
         msg: "Sherpa offline recognizer returned no result".into(),
     })?;
     Ok(result.text)
+}
+
+fn build_hotwords(phrases: Vec<String>) -> Option<String> {
+    let mut unique = BTreeSet::new();
+    for phrase in phrases {
+        let trimmed = phrase.trim();
+        if !trimmed.is_empty() {
+            unique.insert(trimmed.to_string());
+        }
+    }
+    if unique.is_empty() {
+        None
+    } else {
+        Some(unique.into_iter().collect::<Vec<_>>().join("\n"))
+    }
 }
 
 fn detect_model_files(config: &SherpaConfig) -> AppResult<SherpaModelFiles> {
@@ -615,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn grammar_update_is_noop() {
+    fn grammar_update_builds_hotwords() {
         let temp = tempfile::tempdir().unwrap();
         touch(&temp.path().join("model.onnx"));
         touch(&temp.path().join("tokens.txt"));
@@ -626,8 +664,9 @@ mod tests {
         };
         let mut engine = SherpaSttEngine::new(&stt).unwrap();
         assert!(engine
-            .set_command_grammar_phrases(vec!["отряд".into()])
+            .set_command_grammar_phrases(vec![" отряд ".into(), "атакуй".into(), "отряд".into()])
             .is_ok());
+        assert_eq!(engine.hotwords.as_deref(), Some("атакуй\nотряд"));
         assert!(!engine.is_streaming());
     }
 

@@ -714,6 +714,11 @@ fn side_panel_settings(
                                         active.stt.sherpa.model_dir.as_str(),
                                     );
                                 }
+                                settings_value_row(
+                                    ui,
+                                    "Hotwords score",
+                                    format!("{:.2}", active.stt.sherpa.hotwords_score),
+                                );
                             }
                         }
                     });
@@ -864,6 +869,19 @@ fn advanced_settings_window(
                                                 &mut draft.stt.sherpa.decoding_method,
                                             )
                                             .desired_width(180.0),
+                                        );
+                                    });
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Hotwords score")
+                                                .color(retro_theme::TEXT_DIM),
+                                        );
+                                        ui.add(
+                                            egui::DragValue::new(
+                                                &mut draft.stt.sherpa.hotwords_score,
+                                            )
+                                            .speed(0.05)
+                                            .range(0.0..=20.0),
                                         );
                                     });
                                 }
