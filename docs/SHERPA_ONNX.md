@@ -21,6 +21,7 @@ stt:
     language: en
     num_threads: 2
     decoding_method: greedy_search
+    hotwords_score: 1.5
 ```
 
 Sherpa backend ожидает аудио `16 kHz`, `mono`, `i16`; это совпадает с текущим `audio` default.
@@ -60,6 +61,7 @@ stt:
     language: en
     num_threads: 2
     decoding_method: greedy_search
+    hotwords_score: 1.5
 ```
 
 Русская offline transducer модель:
@@ -73,6 +75,7 @@ stt:
     language: ru
     num_threads: 4
     decoding_method: greedy_search
+    hotwords_score: 1.5
 ```
 
 SenseVoice:
@@ -86,6 +89,7 @@ stt:
     language: auto
     num_threads: 4
     decoding_method: greedy_search
+    hotwords_score: 1.5
 ```
 
 ## Модели и файлы
@@ -132,6 +136,28 @@ stt:
 Если final появляется слишком поздно после того, как речь уже закончилась, уменьшить `vad.min_silence_ms` до `180-250`. Слишком маленькое значение может резать длинные фразы на части.
 
 Если CPU слабый или игра начинает проседать, вернуть `num_threads: 2`.
+
+## Hotwords
+
+В текущем Mech-Comm hotwords для Sherpa собираются из активного preset:
+
+- источник — фразы команд (whole-command phrases);
+- при смене preset hotwords обновляются автоматически;
+- при активном STT backend Sherpa перезапускается, чтобы применить новый набор.
+
+Параметр веса:
+
+```yaml
+stt:
+  sherpa:
+    hotwords_score: 1.5
+```
+
+Практические рекомендации:
+
+- Базово использовать hotwords из фраз, а не из отдельных слов: меньше ложных срабатываний.
+- Отдельные слова использовать точечно (редкие доменные термины), если нужно поднять recall.
+- `hotwords_score` повышать постепенно; слишком высокий вес приводит к «натягиванию» распознавания на hotword.
 
 ## Диагностика
 
