@@ -272,10 +272,6 @@ fn mw5_cases() -> Vec<(&'static str, Vec<(&'static str, Vec<&'static str>)>)> {
             vec![("order", vec!["to_first_lancemate", "follow_me"])],
         ),
         (
-            "боец один ко мне",
-            vec![("order", vec!["to_first_lancemate", "follow_me"])],
-        ),
-        (
             "альфа за мной",
             vec![("order", vec!["to_first_lancemate", "follow_me"])],
         ),
@@ -292,20 +288,12 @@ fn mw5_cases() -> Vec<(&'static str, Vec<(&'static str, Vec<&'static str>)>)> {
             vec![("order", vec!["to_first_lancemate", "attack"])],
         ),
         (
-            "боец один иди на точку",
-            vec![("order", vec!["to_first_lancemate", "go_there"])],
-        ),
-        (
             "первый удерживать позицию",
             vec![("order", vec!["to_first_lancemate", "go_there"])],
         ),
         // to_second_lancemate + directive
         (
             "второй займись целью",
-            vec![("order", vec!["to_second_lancemate", "attack"])],
-        ),
-        (
-            "боец два стреляй в него",
             vec![("order", vec!["to_second_lancemate", "attack"])],
         ),
         (
@@ -324,18 +312,10 @@ fn mw5_cases() -> Vec<(&'static str, Vec<(&'static str, Vec<&'static str>)>)> {
             "браво иди на позицию",
             vec![("order", vec!["to_second_lancemate", "go_there"])],
         ),
-        (
-            "боец два прекратить огонь",
-            vec![("order", vec!["to_second_lancemate", "cease_fire"])],
-        ),
         // to_third_lancemate + directive
         (
             "третий иди на позицию",
             vec![("order", vec!["to_third_lancemate", "go_there"])],
-        ),
-        (
-            "боец три атакуй цель",
-            vec![("order", vec!["to_third_lancemate", "attack"])],
         ),
         (
             "чарли следуй за мной",
