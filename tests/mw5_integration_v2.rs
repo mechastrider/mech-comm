@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use mech_comm_application::ports::{CommandAnalyzer, PresetRepository};
+use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig};
+use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, PresetRepository};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
     merge_nodes_with_system, JsonPresetRepository, PhoneticCommandAnalyzerV2,
@@ -40,7 +41,7 @@ fn presets_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("presets")
 }
 
-fn mw5_analyzer_v2() -> PhoneticCommandAnalyzerV2 {
+fn mw5_analyzer_v2_raw() -> PhoneticCommandAnalyzerV2 {
     let repo = JsonPresetRepository::new(presets_dir());
     let preset_nodes = repo
         .load_preset_nodes("mw5mercs.default")
@@ -59,9 +60,15 @@ fn mw5_analyzer_v2() -> PhoneticCommandAnalyzerV2 {
     )
 }
 
+fn mw5_analyzer_v2() -> Arc<dyn CommandAnalyzer> {
+    let raw: Arc<dyn CommandAnalyzer> = Arc::new(mw5_analyzer_v2_raw());
+    let gate: CommandExecutionGateConfig = AppConfig::default().command_analyzer.execution_gate;
+    Arc::new(GatedCommandAnalyzer::new(raw, gate))
+}
+
 /// V2 `analyze` returns flat results for single-leaf matches and unwrapped compound leaves.
 /// For compound matching, we use `analyze_compound` which returns structured results.
-fn analyze_text(analyzer: &PhoneticCommandAnalyzerV2, text: &str) -> Vec<AnalyzedCommand> {
+fn analyze_text(analyzer: &dyn CommandAnalyzer, text: &str) -> Vec<AnalyzedCommand> {
     let text = text.trim();
     if text.is_empty() {
         return Vec::new();
@@ -552,7 +559,7 @@ fn analyze_exact_phrases_from_preset() {
     ];
 
     for (text, expected) in cases {
-        let result = analyze_text(&analyzer, text);
+        let result = analyze_text(analyzer.as_ref(), text);
         let actual = to_expected(&result);
 
         if expected.is_empty() {
@@ -576,7 +583,7 @@ fn analyze_exact_phrases_from_preset() {
 #[test]
 fn phonetic_correction() {
     let analyzer = mw5_analyzer_v2();
-    let result = analyze_text(&analyzer, "весь отряд а такую");
+    let result = analyze_text(analyzer.as_ref(), "весь отряд а такую");
     let actual = to_expected(&result);
     assert_eq!(
         actual,
@@ -590,7 +597,7 @@ fn phonetic_correction() {
 #[test]
 fn no_false_positive_for_unrelated_phrase() {
     let analyzer = mw5_analyzer_v2();
-    let result = analyze_text(&analyzer, "привет мир сегодня отличный день");
+    let result = analyze_text(analyzer.as_ref(), "привет мир сегодня отличный день");
     assert!(result.is_empty(), "got {:?}", to_expected(&result));
 }
 
@@ -614,7 +621,7 @@ fn analyzer_is_fast() {
     ];
     let start = std::time::Instant::now();
     for phrase in exact_phrases {
-        let _ = analyze_text(&analyzer, phrase);
+        let _ = analyze_text(analyzer.as_ref(), phrase);
     }
     let exact_elapsed = start.elapsed();
     assert!(
@@ -625,11 +632,61 @@ fn analyzer_is_fast() {
     let fuzzy_phrases = ["весь отряд а такую", "первой следуй за мной"];
     let start = std::time::Instant::now();
     for phrase in fuzzy_phrases {
-        let _ = analyze_text(&analyzer, phrase);
+        let _ = analyze_text(analyzer.as_ref(), phrase);
     }
     let fuzzy_elapsed = start.elapsed();
     assert!(
         fuzzy_elapsed.as_secs_f64() < 2.0,
         "fuzzy analysis took {fuzzy_elapsed:?}, expected < 2.0s"
+    );
+}
+
+#[test]
+fn execution_gate_rejects_long_utterance_low_coverage_for_compound() {
+    let analyzer = mw5_analyzer_v2_raw();
+    let gated = GatedCommandAnalyzer::new(
+        Arc::new(analyzer),
+        CommandExecutionGateConfig {
+            enabled: true,
+            long_utterance_min_words: 8,
+            min_coverage_ratio: 0.65,
+            max_extra_words: 3,
+        },
+    );
+
+    let result = analyze_text(
+        &gated,
+        "так я вот смотрю ведь мы все тяговый отряду амок атакуем цель",
+    );
+
+    assert!(
+        result.is_empty(),
+        "expected gate to reject long low-coverage utterance, got {:?}",
+        to_expected(&result)
+    );
+}
+
+#[test]
+fn execution_gate_allows_compact_compound_match() {
+    let analyzer = mw5_analyzer_v2_raw();
+    let gated = GatedCommandAnalyzer::new(
+        Arc::new(analyzer),
+        CommandExecutionGateConfig {
+            enabled: true,
+            long_utterance_min_words: 8,
+            min_coverage_ratio: 0.65,
+            max_extra_words: 3,
+        },
+    );
+
+    let result = analyze_text(&gated, "отряд такой цель");
+    let actual = to_expected(&result);
+
+    assert_eq!(
+        actual,
+        vec![ExpectedCommand::compound(
+            "order",
+            &["to_all_lance", "attack"]
+        )]
     );
 }

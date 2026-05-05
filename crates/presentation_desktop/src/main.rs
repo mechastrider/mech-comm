@@ -5,8 +5,9 @@ use eframe::NativeOptions;
 use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
-    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, KeyboardController, PresetRepository,
-    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
+    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
+    KeyboardController, PresetRepository, SttEngine, SystemClock, SystemCommandEffects,
+    VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
@@ -162,12 +163,16 @@ fn main() -> eframe::Result<()> {
         stop_listening: stop_uc.clone(),
         view_state: view_state.clone(),
     });
+    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
+        Arc::new(NoopAnalyzer),
+        AppConfig::default().command_analyzer.execution_gate,
+    ));
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(NoopKeyboard),
-        Arc::new(NoopAnalyzer),
+        analyzer,
         sink.clone(),
         Arc::new(RwLock::new(vec![])),
-        ExecuteCommandOptions::new(0.5, AppConfig::default().command_analyzer.execution_gate),
+        ExecuteCommandOptions::new(0.5),
         voice_input_enabled.clone(),
         system_effects,
     ));

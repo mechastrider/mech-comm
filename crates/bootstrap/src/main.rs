@@ -14,8 +14,9 @@ use tracing_subscriber::EnvFilter;
 use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
-    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, KeyboardController, PresetRepository,
-    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
+    AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
+    KeyboardController, PresetRepository, SttEngine, SystemClock, SystemCommandEffects,
+    VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
@@ -125,12 +126,16 @@ fn run_with_fake(
         stop_listening: stop_uc.clone(),
         view_state: view_state.clone(),
     });
+    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
+        Arc::new(FakeAnalyzer),
+        initial.command_analyzer.execution_gate,
+    ));
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
-        Arc::new(FakeAnalyzer),
+        analyzer,
         sink.clone(),
         schemas.clone(),
-        ExecuteCommandOptions::new(0.5, initial.command_analyzer.execution_gate),
+        ExecuteCommandOptions::new(0.5),
         voice_input_enabled.clone(),
         system_effects,
     ));
@@ -209,13 +214,15 @@ fn run_with_real(
         Arc::new(mech_comm_infrastructure::command::JsonPresetRepository::with_default_dir());
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
-    let analyzer: Arc<dyn CommandAnalyzer> =
+    let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
         mech_comm_infrastructure::command::create_command_analyzer(
             Arc::clone(&schemas),
             Arc::clone(&command_nodes),
             &initial.command_analyzer,
             0.5,
-        );
+        ),
+        initial.command_analyzer.execution_gate,
+    ));
 
     let start_uc = Arc::new(StartListeningUseCase::new(
         audio.clone(),
@@ -241,7 +248,7 @@ fn run_with_real(
         analyzer,
         sink.clone(),
         schemas.clone(),
-        ExecuteCommandOptions::new(0.5, initial.command_analyzer.execution_gate),
+        ExecuteCommandOptions::new(0.5),
         voice_input_enabled.clone(),
         system_effects,
     ));

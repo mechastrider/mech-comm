@@ -12,6 +12,7 @@
 - [PHONETIC_ANALYZER_V2.md](PHONETIC_ANALYZER_V2.md) — фонетический анализатор команд
 - [COMPOUND_COMMANDS.md](COMPOUND_COMMANDS.md) — составные команды (sequence / oneOf)
 - [TESTING.md](TESTING.md) — тестирование и регрессии
+- [COMMAND_PIPELINE_TESTING_PRINCIPLE.md](COMMAND_PIPELINE_TESTING_PRINCIPLE.md) — принцип интеграционного тестирования слоя между STT и исполнителем
 
 ## Исследования и заметки
 
