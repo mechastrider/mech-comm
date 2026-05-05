@@ -10,6 +10,9 @@
 
 ## TODO
 
+- удалить устаревший код
+  - vosk
+  - command analyzer v1
 - CI
   - fmt
   - tests
