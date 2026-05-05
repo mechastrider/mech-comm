@@ -564,9 +564,21 @@ fn analyze_exact_phrases_from_preset() {
             "переключить ночновидение",
             vec![ExpectedCommand::simple("night_vision")],
         ),
-        ("а ты это такой", vec![]),
+        (
+            "а ты это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
         ("и от атакуй", vec![]),
-        ("а даёт за мной", vec![]),
+        (
+            "а даёт за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
         (
             "а то я за мной",
             vec![ExpectedCommand::compound(
@@ -593,7 +605,7 @@ fn analyze_exact_phrases_from_preset() {
             "а то я надо за мной",
             vec![ExpectedCommand::compound(
                 "order",
-                &["to_second_lancemate", "follow_me"],
+                &["to_all_lance", "follow_me"],
             )],
         ),
         // Incomplete phrases — should not match

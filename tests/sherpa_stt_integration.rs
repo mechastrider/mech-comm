@@ -143,8 +143,7 @@ mod sherpa_tests {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("config.yaml"));
         let repo = YamlConfigRepository::new(Some(config_path.clone()));
-        repo
-            .load()
+        repo.load()
             .unwrap_or_else(|e| panic!("failed to load config {}: {e}", config_path.display()))
     }
 
@@ -206,9 +205,9 @@ mod sherpa_tests {
         match hotwords_mode().as_str() {
             "phrases" => phrases,
             "words" => build_hotwords_words(&phrases),
-            other => panic!(
-                "unsupported MECH_COMM_HOTWORDS_MODE={other}; use 'words' or 'phrases'"
-            ),
+            other => {
+                panic!("unsupported MECH_COMM_HOTWORDS_MODE={other}; use 'words' or 'phrases'")
+            }
         }
     }
 
@@ -236,7 +235,9 @@ mod sherpa_tests {
         loop {
             let has_final = {
                 let results = out.lock().unwrap();
-                results.iter().any(|r| r.is_final && !r.text.trim().is_empty())
+                results
+                    .iter()
+                    .any(|r| r.is_final && !r.text.trim().is_empty())
             };
             if has_final || started.elapsed() > std::time::Duration::from_secs(5) {
                 break;

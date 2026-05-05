@@ -167,7 +167,10 @@ struct MatchCandidate {
     expanded_idx: usize,
     start_idx: usize,
     end_idx: usize,
+    original_start_idx: usize,
+    original_end_idx: usize,
     similarity: f32,
+    leaf_consistency: f32,
     method: MatchMethod,
 }
 
@@ -175,6 +178,18 @@ struct Ngram {
     phrase: String,
     start: usize,
     end: usize,
+    original_start: usize,
+    original_end: usize,
+}
+
+struct TokenAlias {
+    from: &'static [&'static str],
+    to: &'static [&'static str],
+}
+
+struct NormalizedTokens {
+    tokens: Vec<String>,
+    original_spans: Vec<(usize, usize)>,
 }
 
 struct CommandIndex {
@@ -189,6 +204,25 @@ struct IndexCache {
     fingerprint: u64,
     index: CommandIndex,
 }
+
+const PHONETIC_TOKEN_ALIASES: &[TokenAlias] = &[
+    TokenAlias {
+        from: &["а", "ты", "это"],
+        to: &["отряд"],
+    },
+    TokenAlias {
+        from: &["а", "даёт"],
+        to: &["отряд"],
+    },
+    TokenAlias {
+        from: &["а", "дает"],
+        to: &["отряд"],
+    },
+    TokenAlias {
+        from: &["а", "то", "я"],
+        to: &["отряд"],
+    },
+];
 
 fn hash_command_tree(nodes: &[CommandNode], hasher: &mut DefaultHasher) {
     for node in nodes {
@@ -404,6 +438,118 @@ fn fuzzy_compound_has_anchor(ngram_phrase: &str, expanded: &ExpandedPhrase) -> b
     non_subject_has_anchor || subject_exact >= 2 || (subject_exact > 0 && has_single_word_directive)
 }
 
+fn leaf_segment_similarity(
+    input_tokens: &[&str],
+    leaf_phrase: &[String],
+    encoder: &dyn PhoneticEncoder,
+) -> f32 {
+    if input_tokens.is_empty() || leaf_phrase.is_empty() {
+        return 0.0;
+    }
+
+    let input_phrase = input_tokens.join(" ");
+    let leaf_phrase = leaf_phrase.join(" ");
+    let char_sim = levenshtein_similarity(&input_phrase, &leaf_phrase);
+    let phoneme_sim = levenshtein_similarity(
+        &encoder.encode(&input_phrase),
+        &encoder.encode(&leaf_phrase),
+    );
+    char_sim.max(phoneme_sim)
+}
+
+fn leaf_partition_score(
+    leaf_idx: usize,
+    token_idx: usize,
+    input_tokens: &[&str],
+    leaf_phrases: &[Vec<String>],
+    encoder: &dyn PhoneticEncoder,
+    memo: &mut HashMap<(usize, usize), f32>,
+) -> f32 {
+    if leaf_idx == leaf_phrases.len() {
+        return if token_idx == input_tokens.len() {
+            0.0
+        } else {
+            f32::NEG_INFINITY
+        };
+    }
+
+    if let Some(score) = memo.get(&(leaf_idx, token_idx)) {
+        return *score;
+    }
+
+    let leaves_after = leaf_phrases.len() - leaf_idx - 1;
+    if input_tokens.len().saturating_sub(token_idx) < leaves_after + 1 {
+        return f32::NEG_INFINITY;
+    }
+
+    let leaf_len = leaf_phrases[leaf_idx].len().max(1);
+    let remaining_limit = input_tokens.len() - token_idx - leaves_after;
+    let max_segment_len = remaining_limit.min(leaf_len + 2);
+    let mut best = f32::NEG_INFINITY;
+
+    for segment_len in 1..=max_segment_len {
+        let segment_end = token_idx + segment_len;
+        let segment_score = leaf_segment_similarity(
+            &input_tokens[token_idx..segment_end],
+            &leaf_phrases[leaf_idx],
+            encoder,
+        );
+        let rest_score = leaf_partition_score(
+            leaf_idx + 1,
+            segment_end,
+            input_tokens,
+            leaf_phrases,
+            encoder,
+            memo,
+        );
+        if rest_score.is_finite() {
+            best = best.max(segment_score + rest_score);
+        }
+    }
+
+    memo.insert((leaf_idx, token_idx), best);
+    best
+}
+
+fn compound_leaf_consistency(
+    ngram_phrase: &str,
+    expanded: &ExpandedPhrase,
+    encoder: &dyn PhoneticEncoder,
+) -> f32 {
+    if expanded.leaf_ids.len() <= 1 {
+        return 1.0;
+    }
+
+    let input_tokens: Vec<&str> = ngram_phrase.split_whitespace().collect();
+    if input_tokens.is_empty() || expanded.leaf_phrases.is_empty() {
+        return 0.0;
+    }
+
+    let mut memo = HashMap::new();
+    let score = leaf_partition_score(
+        0,
+        0,
+        &input_tokens,
+        &expanded.leaf_phrases,
+        encoder,
+        &mut memo,
+    );
+
+    if score.is_finite() {
+        (score / expanded.leaf_phrases.len() as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+fn candidate_rank_score(candidate: &MatchCandidate, expanded: &ExpandedPhrase) -> f32 {
+    if expanded.leaf_ids.len() <= 1 {
+        return candidate.similarity;
+    }
+
+    candidate.similarity * (0.75 + candidate.leaf_consistency * 0.25)
+}
+
 // ---------------------------------------------------------------------------
 // Analyzer
 // ---------------------------------------------------------------------------
@@ -493,7 +639,43 @@ impl PhoneticCommandAnalyzerV2 {
             .collect()
     }
 
-    fn generate_ngrams(words: &[String], max_n: usize) -> Vec<Ngram> {
+    fn normalize_tokens(tokens: &[String]) -> NormalizedTokens {
+        let mut normalized = Vec::with_capacity(tokens.len());
+        let mut original_spans = Vec::with_capacity(tokens.len());
+        let mut idx = 0usize;
+
+        while idx < tokens.len() {
+            if let Some(alias) = PHONETIC_TOKEN_ALIASES.iter().find(|alias| {
+                idx + alias.from.len() <= tokens.len()
+                    && tokens[idx..idx + alias.from.len()]
+                        .iter()
+                        .map(String::as_str)
+                        .eq(alias.from.iter().copied())
+            }) {
+                normalized.extend(alias.to.iter().map(|token| (*token).to_string()));
+                original_spans.extend(std::iter::repeat_n(
+                    (idx, idx + alias.from.len()),
+                    alias.to.len(),
+                ));
+                idx += alias.from.len();
+            } else {
+                normalized.push(tokens[idx].clone());
+                original_spans.push((idx, idx + 1));
+                idx += 1;
+            }
+        }
+
+        NormalizedTokens {
+            tokens: normalized,
+            original_spans,
+        }
+    }
+
+    fn generate_ngrams(
+        words: &[String],
+        original_spans: &[(usize, usize)],
+        max_n: usize,
+    ) -> Vec<Ngram> {
         let num_words = words.len();
         let mut ngrams = Vec::new();
         for n in (1..=max_n.min(num_words)).rev() {
@@ -503,6 +685,8 @@ impl PhoneticCommandAnalyzerV2 {
                     phrase,
                     start: i,
                     end: i + n,
+                    original_start: original_spans[i].0,
+                    original_end: original_spans[i + n - 1].1,
                 });
             }
         }
@@ -552,7 +736,10 @@ impl PhoneticCommandAnalyzerV2 {
                             expanded_idx: idx,
                             start_idx: ngram.start,
                             end_idx: ngram.end,
+                            original_start_idx: ngram.original_start,
+                            original_end_idx: ngram.original_end,
                             similarity: 1.0,
+                            leaf_consistency: 1.0,
                             method: MatchMethod::Exact,
                         });
                         covered_positions.extend(ngram_positions.iter());
@@ -572,7 +759,14 @@ impl PhoneticCommandAnalyzerV2 {
                             expanded_idx: idx,
                             start_idx: ngram.start,
                             end_idx: ngram.end,
+                            original_start_idx: ngram.original_start,
+                            original_end_idx: ngram.original_end,
                             similarity: 1.0,
+                            leaf_consistency: compound_leaf_consistency(
+                                &ngram.phrase,
+                                expanded,
+                                encoder,
+                            ),
                             method: MatchMethod::Phoneme,
                         });
                         covered_positions.extend(ngram_positions.iter());
@@ -641,7 +835,14 @@ impl PhoneticCommandAnalyzerV2 {
                         expanded_idx: idx,
                         start_idx: ngram.start,
                         end_idx: ngram.end,
+                        original_start_idx: ngram.original_start,
+                        original_end_idx: ngram.original_end,
                         similarity: phoneme_sim,
+                        leaf_consistency: compound_leaf_consistency(
+                            &ngram.phrase,
+                            expanded,
+                            encoder,
+                        ),
                         method: MatchMethod::Phoneme,
                     });
                     continue;
@@ -656,7 +857,14 @@ impl PhoneticCommandAnalyzerV2 {
                         expanded_idx: idx,
                         start_idx: ngram.start,
                         end_idx: ngram.end,
+                        original_start_idx: ngram.original_start,
+                        original_end_idx: ngram.original_end,
                         similarity: char_sim,
+                        leaf_consistency: compound_leaf_consistency(
+                            &ngram.phrase,
+                            expanded,
+                            encoder,
+                        ),
                         method: MatchMethod::Levenshtein,
                     });
                 }
@@ -681,6 +889,8 @@ impl PhoneticCommandAnalyzerV2 {
 
             let a_len = a.end_idx - a.start_idx;
             let b_len = b.end_idx - b.start_idx;
+            let a_rank_score = candidate_rank_score(a, a_expanded);
+            let b_rank_score = candidate_rank_score(b, b_expanded);
 
             b.method
                 .priority()
@@ -691,8 +901,8 @@ impl PhoneticCommandAnalyzerV2 {
                     b_exact.cmp(&a_exact)
                 })
                 .then_with(|| {
-                    b.similarity
-                        .partial_cmp(&a.similarity)
+                    b_rank_score
+                        .partial_cmp(&a_rank_score)
                         .unwrap_or(Ordering::Equal)
                 })
                 .then_with(|| b_len.cmp(&a_len))
@@ -729,7 +939,7 @@ impl PhoneticCommandAnalyzerV2 {
                     &expanded.leaf_ids[0],
                     confidence,
                     &expanded.phrase,
-                    Some((candidate.start_idx, candidate.end_idx)),
+                    Some((candidate.original_start_idx, candidate.original_end_idx)),
                 ) {
                     result.push(cmd);
                 }
@@ -739,7 +949,7 @@ impl PhoneticCommandAnalyzerV2 {
                         leaf_id,
                         confidence,
                         &expanded.phrase,
-                        Some((candidate.start_idx, candidate.end_idx)),
+                        Some((candidate.original_start_idx, candidate.original_end_idx)),
                     ) {
                         result.push(cmd);
                     }
@@ -772,7 +982,7 @@ impl PhoneticCommandAnalyzerV2 {
                         leaf_id,
                         confidence,
                         &expanded.phrase,
-                        Some((candidate.start_idx, candidate.end_idx)),
+                        Some((candidate.original_start_idx, candidate.original_end_idx)),
                     )
                     .ok()
                 })
@@ -789,7 +999,7 @@ impl PhoneticCommandAnalyzerV2 {
                 leaves,
                 confidence,
                 matched_words,
-                (candidate.start_idx, candidate.end_idx),
+                (candidate.original_start_idx, candidate.original_end_idx),
             ) {
                 result.push(cmd);
             }
@@ -819,7 +1029,19 @@ impl PhoneticCommandAnalyzerV2 {
             };
         }
 
-        let ngrams = Self::generate_ngrams(&tokens, self.max_ngram_length);
+        let normalized = Self::normalize_tokens(&tokens);
+        if normalized.tokens.is_empty() {
+            return AnalyzeOutput {
+                flat: Vec::new(),
+                compound: Vec::new(),
+            };
+        }
+
+        let ngrams = Self::generate_ngrams(
+            &normalized.tokens,
+            &normalized.original_spans,
+            self.max_ngram_length,
+        );
         if ngrams.is_empty() {
             return AnalyzeOutput {
                 flat: Vec::new(),
@@ -844,7 +1066,7 @@ impl PhoneticCommandAnalyzerV2 {
             });
             for c in dbg.into_iter().take(10) {
                 let ex = &index.expanded_phrases[c.expanded_idx];
-                let ngram_phrase = tokens[c.start_idx..c.end_idx].join(" ");
+                let ngram_phrase = normalized.tokens[c.start_idx..c.end_idx].join(" ");
                 let anchor_quality = if ex.leaf_ids.len() <= 1 {
                     255
                 } else if fuzzy_compound_has_anchor(&ngram_phrase, ex) {
@@ -859,9 +1081,13 @@ impl PhoneticCommandAnalyzerV2 {
                     ngram = %ngram_phrase,
                     method = ?c.method,
                     similarity = c.similarity,
+                    leaf_consistency = c.leaf_consistency,
+                    rank_score = candidate_rank_score(c, ex),
                     anchor_quality,
                     span_start = c.start_idx,
                     span_end = c.end_idx,
+                    original_span_start = c.original_start_idx,
+                    original_span_end = c.original_end_idx,
                     "analyzer candidate"
                 );
             }
@@ -942,6 +1168,75 @@ mod tests {
             4,
             0.70,
         )
+    }
+
+    fn expanded_compound(leaf_phrases: &[&[&str]]) -> ExpandedPhrase {
+        let leaf_phrases: Vec<Vec<String>> = leaf_phrases
+            .iter()
+            .map(|leaf| leaf.iter().map(|token| (*token).to_string()).collect())
+            .collect();
+        let phrase_parts: Vec<String> = leaf_phrases
+            .iter()
+            .flat_map(|leaf| leaf.iter().cloned())
+            .collect();
+
+        ExpandedPhrase {
+            phrase: phrase_parts.join(" "),
+            root_id: "order".to_string(),
+            root_priority: 1,
+            leaf_ids: (0..leaf_phrases.len())
+                .map(|idx| format!("leaf_{idx}"))
+                .collect(),
+            leaf_phrases,
+            phonemes: String::new(),
+            word_count: phrase_parts.len(),
+            first_word_phonemes: String::new(),
+        }
+    }
+
+    #[test]
+    fn normalize_tokens_maps_stt_aliases_to_otrjad() {
+        let tokens =
+            PhoneticCommandAnalyzerV2::tokenize("а ты это такой а даёт за мной а то я надо");
+        let normalized = PhoneticCommandAnalyzerV2::normalize_tokens(&tokens);
+
+        assert_eq!(
+            normalized.tokens,
+            vec!["отряд", "такой", "отряд", "за", "мной", "отряд", "надо"]
+        );
+        assert_eq!(
+            normalized.original_spans,
+            vec![(0, 3), (3, 4), (4, 6), (6, 7), (7, 8), (8, 11), (11, 12)]
+        );
+    }
+
+    #[test]
+    fn compound_leaf_consistency_rewards_ordered_leaf_match() {
+        let encoder = RussianPhoneticEncoder;
+        let expanded = expanded_compound(&[&["отряд"], &["за", "мной"]]);
+
+        let split_subject = compound_leaf_consistency("то яд за мной", &expanded, &encoder);
+        let noisy_subject = compound_leaf_consistency("а даёт за мной", &expanded, &encoder);
+
+        assert!(
+            split_subject > noisy_subject,
+            "split_subject={split_subject}, noisy_subject={noisy_subject}"
+        );
+        assert!(split_subject > 0.75, "split_subject={split_subject}");
+    }
+
+    #[test]
+    fn compound_leaf_consistency_penalizes_unrelated_compound_noise() {
+        let encoder = RussianPhoneticEncoder;
+        let expanded = expanded_compound(&[&["отряд"], &["атакуй", "цель"]]);
+
+        let fuzzy_command = compound_leaf_consistency("отряд такой цель", &expanded, &encoder);
+        let unrelated = compound_leaf_consistency("а ты это такой", &expanded, &encoder);
+
+        assert!(
+            fuzzy_command > unrelated,
+            "fuzzy_command={fuzzy_command}, unrelated={unrelated}"
+        );
     }
 
     #[test]
