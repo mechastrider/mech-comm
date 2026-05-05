@@ -834,6 +834,38 @@ impl PhoneticCommandAnalyzerV2 {
             &self.levenshtein_thresholds,
             &ngrams,
         );
+        if std::env::var("MECH_COMM_ANALYZER_DIAG").as_deref() == Ok("1") {
+            let mut dbg: Vec<&MatchCandidate> = candidates.iter().collect();
+            dbg.sort_by(|a, b| {
+                b.similarity
+                    .partial_cmp(&a.similarity)
+                    .unwrap_or(Ordering::Equal)
+                    .then_with(|| b.method.priority().cmp(&a.method.priority()))
+            });
+            for c in dbg.into_iter().take(10) {
+                let ex = &index.expanded_phrases[c.expanded_idx];
+                let ngram_phrase = tokens[c.start_idx..c.end_idx].join(" ");
+                let anchor_quality = if ex.leaf_ids.len() <= 1 {
+                    255
+                } else if fuzzy_compound_has_anchor(&ngram_phrase, ex) {
+                    1
+                } else {
+                    0
+                };
+                tracing::info!(
+                    root = %ex.root_id,
+                    leaves = ?ex.leaf_ids,
+                    phrase = %ex.phrase,
+                    ngram = %ngram_phrase,
+                    method = ?c.method,
+                    similarity = c.similarity,
+                    anchor_quality,
+                    span_start = c.start_idx,
+                    span_end = c.end_idx,
+                    "analyzer candidate"
+                );
+            }
+        }
         if candidates.is_empty() {
             return AnalyzeOutput {
                 flat: Vec::new(),
