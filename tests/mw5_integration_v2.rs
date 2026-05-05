@@ -531,6 +531,71 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "attack"],
             )],
         ),
+        // Sherpa-derived phrases (from stt fixtures / diagnostics)
+        (
+            "а то яд за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "альфа занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "go_there"],
+            )],
+        ),
+        (
+            "браво за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "follow_me"],
+            )],
+        ),
+        (
+            "чайль открой огонь",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "переключить ночновидение",
+            vec![ExpectedCommand::simple("night_vision")],
+        ),
+        ("а ты это такой", vec![]),
+        ("и от атакуй", vec![]),
+        ("а даёт за мной", vec![]),
+        (
+            "а то я за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        // Additional requested phrases
+        (
+            "а то ряд за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "чарль открой огонь",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "а то я надо за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "follow_me"],
+            )],
+        ),
         // Incomplete phrases — should not match
         ("весь отряд", vec![]),
         ("первый", vec![]),

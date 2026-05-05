@@ -8,9 +8,13 @@ mod sherpa_tests {
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
-    use mech_comm_application::dto::{SherpaConfig, SherpaMode, SttConfig, SttEngineKind};
-    use mech_comm_application::ports::SttEngine;
+    use mech_comm_application::dto::{AppConfig, SttConfig, SttEngineKind};
+    use mech_comm_application::ports::{ConfigRepository, PresetRepository, SttEngine};
     use mech_comm_domain::{AudioChunk, RecognitionResult};
+    use mech_comm_infrastructure::command::{
+        merge_nodes_with_system, whole_command_phrases, JsonPresetRepository,
+    };
+    use mech_comm_infrastructure::config::YamlConfigRepository;
     use mech_comm_infrastructure::stt::SherpaSttEngine;
 
     #[derive(Debug, Clone)]
@@ -133,23 +137,78 @@ mod sherpa_tests {
         Ok((mono_samples, sample_rate))
     }
 
-    fn make_sherpa_config() -> SttConfig {
-        let model_dir = std::env::var("SHERPA_ONNX_MODEL_DIR")
-            .expect("set SHERPA_ONNX_MODEL_DIR to a local Sherpa model directory");
-        let mode = match std::env::var("SHERPA_ONNX_MODE").as_deref() {
-            Ok("offline_transducer") => SherpaMode::OfflineTransducer,
-            Ok("offline_sense_voice") => SherpaMode::OfflineSenseVoice,
-            _ => SherpaMode::StreamingTransducer,
-        };
+    fn load_app_config() -> AppConfig {
+        let config_path = std::env::var("MECH_COMM_CONFIG")
+            .ok()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("config.yaml"));
+        let repo = YamlConfigRepository::new(Some(config_path.clone()));
+        repo
+            .load()
+            .unwrap_or_else(|e| panic!("failed to load config {}: {e}", config_path.display()))
+    }
 
-        SttConfig {
-            engine: SttEngineKind::Sherpa,
-            sherpa: SherpaConfig {
-                mode,
-                model_dir,
-                ..SherpaConfig::default()
-            },
-            ..SttConfig::default()
+    fn make_sherpa_config() -> SttConfig {
+        let app = load_app_config();
+        assert_eq!(
+            app.stt.engine,
+            SttEngineKind::Sherpa,
+            "config must use stt.engine: sherpa"
+        );
+        assert!(
+            !app.stt.sherpa.model_dir.trim().is_empty(),
+            "config must provide stt.sherpa.model_dir"
+        );
+        app.stt
+    }
+
+    fn normalize_token(token: &str) -> String {
+        token
+            .to_lowercase()
+            .chars()
+            .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn hotwords_mode() -> String {
+        std::env::var("MECH_COMM_HOTWORDS_MODE")
+            .unwrap_or_else(|_| "words".to_string())
+            .to_lowercase()
+    }
+
+    fn build_hotwords_words(phrases: &[String]) -> Vec<String> {
+        let mut seen = std::collections::BTreeSet::new();
+        for phrase in phrases {
+            for token in phrase.split_whitespace() {
+                let norm = normalize_token(token);
+                if !norm.is_empty() {
+                    seen.insert(norm);
+                }
+            }
+        }
+        seen.into_iter().collect()
+    }
+
+    fn load_hotwords_from_active_preset() -> Vec<String> {
+        let app = load_app_config();
+        let preset_id = app
+            .active_preset_id
+            .unwrap_or_else(|| "mw5mercs.default".to_string());
+        let repo = JsonPresetRepository::with_default_dir();
+        let nodes = repo
+            .load_preset_nodes(&preset_id)
+            .unwrap_or_else(|e| panic!("failed to load preset nodes {preset_id}: {e}"));
+        let merged = merge_nodes_with_system(nodes);
+        let phrases = whole_command_phrases(&merged);
+        match hotwords_mode().as_str() {
+            "phrases" => phrases,
+            "words" => build_hotwords_words(&phrases),
+            other => panic!(
+                "unsupported MECH_COMM_HOTWORDS_MODE={other}; use 'words' or 'phrases'"
+            ),
         }
     }
 
@@ -198,15 +257,34 @@ mod sherpa_tests {
     }
 
     #[test]
-    #[ignore = "requires SHERPA_ONNX_MODEL_DIR and local Sherpa model files"]
+    #[ignore = "requires local sherpa model configured in config.yaml (or MECH_COMM_CONFIG)"]
     fn sherpa_recognizes_fixed_audio_fixtures() {
         let mut engine = SherpaSttEngine::new(&make_sherpa_config()).expect("create Sherpa engine");
+        let hotwords = load_hotwords_from_active_preset();
+        engine
+            .set_command_grammar_phrases(hotwords)
+            .expect("set hotwords from active preset");
         let base = fixtures_dir();
+        let mut mismatches = Vec::new();
         for case in test_fixtures() {
             let wav_path = base.join(case.audio_rel_path);
             let (samples, sr) = read_wav_pcm(&wav_path).expect("read WAV fixture");
             let actual = recognize_once(&mut engine, samples, sr);
-            assert_eq!(actual, case.expected_text, "fixture {}", wav_path.display());
+            if actual != case.expected_text {
+                mismatches.push(format!(
+                    "{} => expected: {:?}, actual: {:?}",
+                    wav_path.display(),
+                    case.expected_text,
+                    actual
+                ));
+            }
+        }
+        if !mismatches.is_empty() {
+            panic!(
+                "Sherpa STT mismatches ({}):\n{}",
+                mismatches.len(),
+                mismatches.join("\n")
+            );
         }
     }
 }

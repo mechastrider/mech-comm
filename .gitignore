@@ -56,3 +56,4 @@ var/
 # Local run helpers
 run.local.ps1
 run.sherpa-stt-test.local.ps1
+run.sherpa-model-matrix.local.ps1
