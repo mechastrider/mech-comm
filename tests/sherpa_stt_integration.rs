@@ -31,6 +31,7 @@ mod sherpa_tests {
         vec![
             // Expected texts are fixed from current engine behavior captured in diagnostics logs:
             // - var/diag/session-1777793569631-43284/events.jsonl (utt-1, utt-2, utt-4)
+            // - var/diag/session-1778087055652-5080/events.jsonl (utt-1..utt-13)
             // - var/problem_cases/cases.txt (utt-1148, utt-1149)
             SttFixture {
                 audio_rel_path: "good_01_attack.wav",
@@ -71,6 +72,58 @@ mod sherpa_tests {
             SttFixture {
                 audio_rel_path: "problem_04_extra_utt5.wav",
                 expected_text: "а то я за мной",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_1.wav",
+                expected_text: "копье а такое",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_2.wav",
+                expected_text: "ленс атакой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_3.wav",
+                expected_text: "все за мной",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_4.wav",
+                expected_text: "все в атаку",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_5.wav",
+                expected_text: "альфа за мной",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_6.wav",
+                expected_text: "браво атакуй",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_7.wav",
+                expected_text: "чайли занять позицию",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_8.wav",
+                expected_text: "альфа такой цель",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_9.wav",
+                expected_text: "браво займись им",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_10.wav",
+                expected_text: "чали ко мне",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_11.wav",
+                expected_text: "брав иди на точку",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_12.wav",
+                expected_text: "чали на позицию",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778087055652_utt_13.wav",
+                expected_text: "всем прекратить огонь",
             },
         ]
     }
