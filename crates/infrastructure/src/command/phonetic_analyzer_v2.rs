@@ -207,6 +207,34 @@ struct IndexCache {
 
 const PHONETIC_TOKEN_ALIASES: &[TokenAlias] = &[
     TokenAlias {
+        from: &["что", "я", "такой"],
+        to: &["чарли", "атакуй"],
+    },
+    TokenAlias {
+        from: &["что", "это", "такой"],
+        to: &["чарли", "атакуй"],
+    },
+    TokenAlias {
+        from: &["чарль"],
+        to: &["чарли"],
+    },
+    TokenAlias {
+        from: &["чайли"],
+        to: &["чарли"],
+    },
+    TokenAlias {
+        from: &["чайля"],
+        to: &["чарли"],
+    },
+    TokenAlias {
+        from: &["брава"],
+        to: &["браво"],
+    },
+    TokenAlias {
+        from: &["копьё"],
+        to: &["копье"],
+    },
+    TokenAlias {
         from: &["а", "ты", "это"],
         to: &["отряд"],
     },
@@ -1207,6 +1235,34 @@ mod tests {
         assert_eq!(
             normalized.original_spans,
             vec![(0, 3), (3, 4), (4, 6), (6, 7), (7, 8), (8, 11), (11, 12)]
+        );
+    }
+
+    #[test]
+    fn normalize_tokens_maps_stt_aliases_for_lancemates() {
+        let tokens = PhoneticCommandAnalyzerV2::tokenize(
+            "брава такой чарль атакуй чайли атакуй чайля такой что это такой что я такой копьё такой",
+        );
+        let normalized = PhoneticCommandAnalyzerV2::normalize_tokens(&tokens);
+
+        assert_eq!(
+            normalized.tokens,
+            vec![
+                "браво",
+                "такой",
+                "чарли",
+                "атакуй",
+                "чарли",
+                "атакуй",
+                "чарли",
+                "такой",
+                "чарли",
+                "атакуй",
+                "чарли",
+                "атакуй",
+                "копье",
+                "такой",
+            ]
         );
     }
 

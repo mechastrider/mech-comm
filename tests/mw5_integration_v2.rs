@@ -602,6 +602,55 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "брава такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "attack"],
+            )],
+        ),
+        (
+            "что это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "что я такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чарль атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чайли атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чайля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "копьё такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
             "а то я надо за мной",
             vec![ExpectedCommand::compound(
                 "order",
@@ -635,26 +684,34 @@ fn analyze_exact_phrases_from_preset() {
         ("как дела погода отличная", vec![]),
     ];
 
+    let mut failures = Vec::new();
+
     for (text, expected) in cases {
         let result = analyze_text(analyzer.as_ref(), text);
         let actual = to_expected(&result);
 
         if expected.is_empty() {
-            assert!(
-                result.is_empty(),
-                "expected no commands for {text:?}, got {actual:?}"
-            );
+            if !result.is_empty() {
+                failures.push(format!(
+                    "expected no commands for {text:?}, got {actual:?}"
+                ));
+            }
         } else {
-            assert!(
-                !result.is_empty(),
-                "expected at least one command for {text:?}"
-            );
-            assert_eq!(
-                actual, *expected,
-                "for {text:?}: expected {expected:?}, got {actual:?}"
-            );
+            if result.is_empty() {
+                failures.push(format!("expected at least one command for {text:?}"));
+            } else if actual != *expected {
+                failures.push(format!(
+                    "for {text:?}: expected {expected:?}, got {actual:?}"
+                ));
+            }
         }
     }
+
+    assert!(
+        failures.is_empty(),
+        "analyze_exact_phrases_from_preset failed cases:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
