@@ -692,9 +692,7 @@ fn analyze_exact_phrases_from_preset() {
 
         if expected.is_empty() {
             if !result.is_empty() {
-                failures.push(format!(
-                    "expected no commands for {text:?}, got {actual:?}"
-                ));
+                failures.push(format!("expected no commands for {text:?}, got {actual:?}"));
             }
         } else {
             if result.is_empty() {

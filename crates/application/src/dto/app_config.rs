@@ -146,11 +146,15 @@ pub enum CommandAnalyzerVersion {
     #[default]
     V1,
     V2,
+    V3,
 }
 
 const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
 const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
 const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
+const DEFAULT_V3_EARLY_GATE_MAX_WORDS: usize = 8;
+const DEFAULT_V3_TOP_N: usize = 5;
+const DEFAULT_V3_SHORT_WORD_MAX_LEN: usize = 3;
 const DEFAULT_LONG_UTTERANCE_MIN_WORDS: usize = 8;
 const DEFAULT_MIN_COVERAGE_RATIO: f32 = 0.65;
 const DEFAULT_MAX_EXTRA_WORDS: usize = 3;
@@ -165,6 +169,18 @@ fn default_levenshtein_thresholds() -> Vec<f32> {
 
 fn default_max_ngram_length() -> usize {
     DEFAULT_MAX_NGRAM_LENGTH
+}
+
+fn default_v3_early_gate_max_words() -> usize {
+    DEFAULT_V3_EARLY_GATE_MAX_WORDS
+}
+
+fn default_v3_top_n() -> usize {
+    DEFAULT_V3_TOP_N
+}
+
+fn default_v3_short_word_max_len() -> usize {
+    DEFAULT_V3_SHORT_WORD_MAX_LEN
 }
 
 fn default_long_utterance_min_words() -> usize {
@@ -194,7 +210,19 @@ pub struct CommandAnalyzerConfig {
     #[serde(default = "default_max_ngram_length")]
     pub max_ngram_length: usize,
     #[serde(default)]
+    pub v3: CommandAnalyzerV3Config,
+    #[serde(default)]
     pub execution_gate: CommandExecutionGateConfig,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct CommandAnalyzerV3Config {
+    #[serde(default = "default_v3_early_gate_max_words")]
+    pub early_gate_max_words: usize,
+    #[serde(default = "default_v3_top_n")]
+    pub top_n: usize,
+    #[serde(default = "default_v3_short_word_max_len")]
+    pub short_word_max_len: usize,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -233,7 +261,18 @@ impl Default for CommandAnalyzerConfig {
             phoneme_thresholds: default_phoneme_thresholds(),
             levenshtein_thresholds: default_levenshtein_thresholds(),
             max_ngram_length: default_max_ngram_length(),
+            v3: CommandAnalyzerV3Config::default(),
             execution_gate: CommandExecutionGateConfig::default(),
+        }
+    }
+}
+
+impl Default for CommandAnalyzerV3Config {
+    fn default() -> Self {
+        Self {
+            early_gate_max_words: default_v3_early_gate_max_words(),
+            top_n: default_v3_top_n(),
+            short_word_max_len: default_v3_short_word_max_len(),
         }
     }
 }
@@ -352,6 +391,7 @@ mod tests {
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
                 max_ngram_length: 4,
+                v3: CommandAnalyzerV3Config::default(),
                 execution_gate: CommandExecutionGateConfig::default(),
             },
             dev: DevConfig::default(),
@@ -370,6 +410,9 @@ mod tests {
         assert!(config.active_preset_id.is_none());
         assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
         assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert_eq!(config.command_analyzer.v3.early_gate_max_words, 8);
+        assert_eq!(config.command_analyzer.v3.top_n, 5);
+        assert_eq!(config.command_analyzer.v3.short_word_max_len, 3);
         assert!(config.command_analyzer.execution_gate.enabled);
         assert_eq!(
             config

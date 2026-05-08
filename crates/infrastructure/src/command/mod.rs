@@ -1,6 +1,7 @@
 mod grammar;
 mod phonetic_analyzer;
 mod phonetic_analyzer_v2;
+mod phonetic_analyzer_v3;
 mod phonetic_encoder;
 pub mod preset_repository;
 pub mod system_commands;
@@ -14,6 +15,7 @@ use mech_comm_domain::{CommandNode, CommandSchema};
 pub use grammar::whole_command_phrases;
 pub use phonetic_analyzer::{top_level_leaf_schemas, PhoneticCommandAnalyzer};
 pub use phonetic_analyzer_v2::PhoneticCommandAnalyzerV2;
+pub use phonetic_analyzer_v3::PhoneticCommandAnalyzerV3;
 pub use phonetic_encoder::{levenshtein_similarity, PhoneticEncoder, RussianPhoneticEncoder};
 pub use preset_repository::JsonPresetRepository;
 pub use system_commands::{
@@ -52,6 +54,18 @@ pub fn create_command_analyzer(
                 config.levenshtein_thresholds.clone(),
                 config.max_ngram_length,
                 min_confidence,
+            ))
+        }
+        CommandAnalyzerVersion::V3 => {
+            tracing::info!("Using PhoneticCommandAnalyzer V3 (greedy variations)");
+            Arc::new(PhoneticCommandAnalyzerV3::new(
+                Arc::clone(&command_nodes),
+                Box::new(RussianPhoneticEncoder),
+                config.max_ngram_length,
+                min_confidence,
+                config.v3.early_gate_max_words,
+                config.v3.top_n,
+                config.v3.short_word_max_len,
             ))
         }
     }
