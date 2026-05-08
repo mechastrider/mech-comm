@@ -152,6 +152,7 @@ pub enum CommandAnalyzerVersion {
 const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
 const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
 const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
+const DEFAULT_MIN_CONFIDENCE: f32 = 0.70;
 const DEFAULT_V3_EARLY_GATE_MAX_WORDS: usize = 8;
 const DEFAULT_V3_TOP_N: usize = 5;
 const DEFAULT_V3_SHORT_WORD_MAX_LEN: usize = 3;
@@ -169,6 +170,10 @@ fn default_levenshtein_thresholds() -> Vec<f32> {
 
 fn default_max_ngram_length() -> usize {
     DEFAULT_MAX_NGRAM_LENGTH
+}
+
+fn default_min_confidence() -> f32 {
+    DEFAULT_MIN_CONFIDENCE
 }
 
 fn default_v3_early_gate_max_words() -> usize {
@@ -209,6 +214,8 @@ pub struct CommandAnalyzerConfig {
     pub levenshtein_thresholds: Vec<f32>,
     #[serde(default = "default_max_ngram_length")]
     pub max_ngram_length: usize,
+    #[serde(default = "default_min_confidence")]
+    pub min_confidence: f32,
     #[serde(default)]
     pub v3: CommandAnalyzerV3Config,
     #[serde(default)]
@@ -261,6 +268,7 @@ impl Default for CommandAnalyzerConfig {
             phoneme_thresholds: default_phoneme_thresholds(),
             levenshtein_thresholds: default_levenshtein_thresholds(),
             max_ngram_length: default_max_ngram_length(),
+            min_confidence: default_min_confidence(),
             v3: CommandAnalyzerV3Config::default(),
             execution_gate: CommandExecutionGateConfig::default(),
         }
@@ -391,6 +399,7 @@ mod tests {
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
                 max_ngram_length: 4,
+                min_confidence: 0.70,
                 v3: CommandAnalyzerV3Config::default(),
                 execution_gate: CommandExecutionGateConfig::default(),
             },
@@ -410,6 +419,7 @@ mod tests {
         assert!(config.active_preset_id.is_none());
         assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
         assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert_eq!(config.command_analyzer.min_confidence, 0.70);
         assert_eq!(config.command_analyzer.v3.early_gate_max_words, 8);
         assert_eq!(config.command_analyzer.v3.top_n, 5);
         assert_eq!(config.command_analyzer.v3.short_word_max_len, 3);

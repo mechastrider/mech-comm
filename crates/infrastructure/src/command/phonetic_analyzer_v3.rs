@@ -43,6 +43,10 @@ const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["отряд"],
     },
     SttConfusionPattern {
+        from: &["ответ", "а"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
         from: &["что", "это"],
         to: &["чарли"],
     },

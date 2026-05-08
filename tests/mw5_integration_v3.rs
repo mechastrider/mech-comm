@@ -49,12 +49,13 @@ fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
 
     // Merge system commands like the desktop app does
     let all_nodes = merge_nodes_with_system(preset_nodes);
+    let min_confidence = AppConfig::default().command_analyzer.min_confidence;
 
     PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(all_nodes)),
         Box::new(RussianPhoneticEncoder),
         4,
-        0.70,
+        min_confidence,
         8,
         5,
         3,
@@ -212,6 +213,7 @@ fn analyze_exact_phrases_from_preset() {
         ),
         ("переключить фонари", vec![ExpectedCommand::simple("light")]),
         ("отмена", vec![ExpectedCommand::simple("cancel_order")]),
+        ("отбой", vec![ExpectedCommand::simple("cancel_order")]),
         (
             "отмена команды",
             vec![ExpectedCommand::simple("cancel_order")],
@@ -467,6 +469,13 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_second_lancemate", "go_there"],
             )],
         ),
+        (
+            "брала сходи туда",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "go_there"],
+            )],
+        ),
         // to_third_lancemate + directive
         (
             "третий иди на позицию",
@@ -567,6 +576,13 @@ fn analyze_exact_phrases_from_preset() {
         ),
         (
             "а ты это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "ответ а такой",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "attack"],
@@ -691,6 +707,17 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         // False positives
+        ("альфа доложи обстановку", vec![]),
+        ("брала что у нас на радах", vec![]),
+        ("а тебя понял", vec![]),
+        ("доложить я не понял", vec![]),
+        ("противников не вижу", vec![]),
+        ("сбер свои вещи на какой канал", vec![]),
+        ("тут никого не было", vec![]),
+        ("так достигли точки", vec![]),
+        ("альфа посмотри что там", vec![]),
+        ("каких у тебя на сегоднястители", vec![]),
+        ("афина", vec![]),
         ("тебя скопировать то", vec![]),
         ("так как у", vec![]),
         ("краше", vec![]),
@@ -765,6 +792,13 @@ fn selected_stt_confusion_phrases_match_expected() {
                 &["to_all_lance", "attack"],
             )],
         ),
+        (
+            "ответ а такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
         ("и от атакуй", vec![]),
         (
             "что это такой",
@@ -802,6 +836,31 @@ fn selected_stt_confusion_phrases_match_expected() {
             to_expected(&result),
             *expected,
             "unexpected result for {text:?}"
+        );
+    }
+}
+
+#[test]
+fn raw_analyzer_rejects_session_false_positives() {
+    let analyzer = mw5_analyzer_v3_raw();
+    for text in [
+        "альфа доложи обстановку",
+        "брала что у нас на радах",
+        "а тебя понял",
+        "доложить я не понял",
+        "противников не вижу",
+        "сбер свои вещи на какой канал",
+        "тут никого не было",
+        "так достигли точки",
+        "альфа посмотри что там",
+        "каких у тебя на сегоднястители",
+        "афина",
+    ] {
+        let result = analyze_text(&analyzer, text);
+        assert!(
+            result.is_empty(),
+            "expected no commands for {text:?}, got {:?}",
+            to_expected(&result)
         );
     }
 }

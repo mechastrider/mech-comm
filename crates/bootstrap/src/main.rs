@@ -135,7 +135,7 @@ fn run_with_fake(
         analyzer,
         sink.clone(),
         schemas.clone(),
-        ExecuteCommandOptions::new(0.5),
+        ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
         voice_input_enabled.clone(),
         system_effects,
     ));
@@ -219,7 +219,7 @@ fn run_with_real(
             Arc::clone(&schemas),
             Arc::clone(&command_nodes),
             &initial.command_analyzer,
-            0.5,
+            initial.command_analyzer.min_confidence,
         ),
         initial.command_analyzer.execution_gate,
     ));
@@ -248,7 +248,7 @@ fn run_with_real(
         analyzer,
         sink.clone(),
         schemas.clone(),
-        ExecuteCommandOptions::new(0.5),
+        ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
         voice_input_enabled.clone(),
         system_effects,
     ));

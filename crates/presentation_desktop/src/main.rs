@@ -172,7 +172,7 @@ fn main() -> eframe::Result<()> {
         analyzer,
         sink.clone(),
         Arc::new(RwLock::new(vec![])),
-        ExecuteCommandOptions::new(0.5),
+        ExecuteCommandOptions::new(AppConfig::default().command_analyzer.min_confidence),
         voice_input_enabled.clone(),
         system_effects,
     ));

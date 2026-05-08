@@ -49,6 +49,7 @@ fn mw5_analyzer_v2_raw() -> PhoneticCommandAnalyzerV2 {
 
     // Merge system commands like the desktop app does
     let all_nodes = merge_nodes_with_system(preset_nodes);
+    let min_confidence = AppConfig::default().command_analyzer.min_confidence;
 
     PhoneticCommandAnalyzerV2::new(
         Arc::new(RwLock::new(all_nodes)),
@@ -56,7 +57,7 @@ fn mw5_analyzer_v2_raw() -> PhoneticCommandAnalyzerV2 {
         vec![0.90, 0.85, 0.80],
         vec![0.85, 0.75, 0.70],
         4,
-        0.70,
+        min_confidence,
     )
 }
 
@@ -211,6 +212,7 @@ fn analyze_exact_phrases_from_preset() {
         ),
         ("переключить фонари", vec![ExpectedCommand::simple("light")]),
         ("отмена", vec![ExpectedCommand::simple("cancel_order")]),
+        ("отбой", vec![ExpectedCommand::simple("cancel_order")]),
         (
             "отмена команды",
             vec![ExpectedCommand::simple("cancel_order")],
@@ -466,6 +468,13 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_second_lancemate", "go_there"],
             )],
         ),
+        (
+            "брала сходи туда",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "go_there"],
+            )],
+        ),
         // to_third_lancemate + directive
         (
             "третий иди на позицию",
@@ -678,6 +687,17 @@ fn analyze_exact_phrases_from_preset() {
         ("а то это такой цель", vec![]),
         ("браво займись", vec![]),
         // False positives
+        ("альфа доложи обстановку", vec![]),
+        ("брала что у нас на радах", vec![]),
+        ("а тебя понял", vec![]),
+        ("доложить я не понял", vec![]),
+        ("противников не вижу", vec![]),
+        ("сбер свои вещи на какой канал", vec![]),
+        ("тут никого не было", vec![]),
+        ("так достигли точки", vec![]),
+        ("альфа посмотри что там", vec![]),
+        ("каких у тебя на сегоднястители", vec![]),
+        ("афина", vec![]),
         ("тебя скопировать то", vec![]),
         ("так как у", vec![]),
         ("краше", vec![]),
@@ -739,6 +759,31 @@ fn analyze_words_compatibility() {
     let result = analyzer.analyze(&["отмена".into()]);
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].schema_id, "cancel_order");
+}
+
+#[test]
+fn raw_analyzer_rejects_session_false_positives() {
+    let analyzer = mw5_analyzer_v2_raw();
+    for text in [
+        "альфа доложи обстановку",
+        "брала что у нас на радах",
+        "а тебя понял",
+        "доложить я не понял",
+        "противников не вижу",
+        "сбер свои вещи на какой канал",
+        "тут никого не было",
+        "так достигли точки",
+        "альфа посмотри что там",
+        "каких у тебя на сегоднястители",
+        "афина",
+    ] {
+        let result = analyze_text(&analyzer, text);
+        assert!(
+            result.is_empty(),
+            "expected no commands for {text:?}, got {:?}",
+            to_expected(&result)
+        );
+    }
 }
 
 #[test]
