@@ -54,7 +54,7 @@ Use the repo script from the repository root before visual comparison:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/capture_ui_screenshot.ps1
 ```
 
-The script builds `mech-comm-bootstrap`, runs `mech-comm-rs/target/debug/mech-comm.exe --fake`,
+The script builds `mech-comm-bootstrap`, runs `target/debug/mech-comm.exe --fake`,
 captures the real app window using DPI-aware bounds, and saves:
 
 `docs/ui-mockups/screenshots/app-real-window-fake-dpi-fixed.png`
@@ -75,7 +75,7 @@ Optional side-by-side helper image:
 `docs/ui-mockups/screenshots/compare-mockup-vs-real-app-dpi-fixed.png`
 
 Important:
-- Do not use `mech-comm-rs/tests/ui_snapshot.rs` output as the app screenshot for UI parity.
+- Do not use `tests/ui_snapshot.rs` output as the app screenshot for UI parity.
 - If first-run wizard appears in fake mode, rerun the capture script without `-SkipBuild`.
 - Keep file names stable across iterations so tooling and manual review stay consistent.
 

@@ -26,13 +26,12 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            mech-comm-rs/target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('mech-comm-rs/Cargo.lock') }}
+            target
+          key: ${{ runner.os }}-cargo-release-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-release-
 
       - name: Build release
         run: cargo build --release -p mech-comm-bootstrap --target x86_64-pc-windows-msvc
-        working-directory: mech-comm-rs
 
       - name: Prepare dist
         shell: pwsh
@@ -44,16 +43,16 @@ jobs:
 
           New-Item -ItemType Directory -Path $distPath -Force
 
-          Copy-Item "mech-comm-rs/target/x86_64-pc-windows-msvc/release/mech-comm.exe" "$distPath/mech-comm.exe"
-          Copy-Item "mech-comm-rs/config.example.yaml" $distPath
+          Copy-Item "target/x86_64-pc-windows-msvc/release/mech-comm.exe" "$distPath/mech-comm.exe"
+          Copy-Item "config.example.yaml" $distPath
 
-          if (Test-Path "prototype/presets") {
-            Copy-Item "prototype/presets" "$distPath/presets" -Recurse
+          if (Test-Path "presets") {
+            Copy-Item "presets" "$distPath/presets" -Recurse
           } else {
             New-Item -ItemType Directory -Path "$distPath/presets" -Force
           }
 
-          Copy-Item "mech-comm-rs/dist-readme.txt" "$distPath/README.txt"
+          Copy-Item "dist-readme.txt" "$distPath/README.txt"
           Copy-Item "LICENSE" $distPath
 
           Compress-Archive -Path $distPath -DestinationPath "dist/$distName.zip"

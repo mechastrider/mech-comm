@@ -1,0 +1,40 @@
+[package]
+name = "mech-comm-integration-tests"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+vosk = ["mech-comm-infrastructure/vosk"]
+vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
+sherpa = ["mech-comm-infrastructure/sherpa"]
+
+[dependencies]
+mech-comm-domain = { path = "crates/domain" }
+mech-comm-application = { path = "crates/application" }
+mech-comm-infrastructure = { path = "crates/infrastructure" }
+tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+egui = { version = "0.34.1", default-features = false, features = ["default_fonts"] }
+egui_kittest = { version = "0.34.1", features = ["wgpu"] }
+image = { version = "0.25.6", default-features = false, features = ["png"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+opt-level = 3
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/domain",
+    "crates/application",
+    "crates/infrastructure",
+    "crates/presentation_desktop",
+    "crates/bootstrap",
+]

@@ -1,0 +1,25 @@
+pub mod audio_capture;
+pub mod clock;
+pub mod command_analyzer;
+pub mod config_repository;
+pub mod event_sink;
+pub mod gated_command_analyzer;
+pub mod keyboard_controller;
+pub mod preset_repository;
+pub mod risky_settings_executor;
+pub mod stt_engine;
+pub mod system_command_effects;
+pub mod vad;
+
+pub use audio_capture::AudioCapture;
+pub use clock::{Clock, SystemClock};
+pub use command_analyzer::CommandAnalyzer;
+pub use config_repository::ConfigRepository;
+pub use event_sink::EventSink;
+pub use gated_command_analyzer::GatedCommandAnalyzer;
+pub use keyboard_controller::KeyboardController;
+pub use preset_repository::PresetRepository;
+pub use risky_settings_executor::{NoopRiskySettingsExecutor, RiskySettingsExecutor};
+pub use stt_engine::SttEngine;
+pub use system_command_effects::{NoopSystemCommandEffects, SystemCommandEffects};
+pub use vad::VoiceActivityDetector;

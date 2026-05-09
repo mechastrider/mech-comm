@@ -1,0 +1,698 @@
+use std::collections::BTreeSet;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use mech_comm_application::dto::{SherpaConfig, SherpaMode, SttConfig};
+use mech_comm_application::ports::SttEngine;
+use mech_comm_domain::{AppError, AppResult, AudioChunk, RecognitionResult};
+use sherpa_onnx::{
+    OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
+    OfflineTransducerModelConfig, OnlineRecognizer, OnlineRecognizerConfig, OnlineStream,
+};
+
+const TARGET_SAMPLE_RATE: u32 = 16000;
+
+type ResultCallback = Arc<Mutex<Box<dyn FnMut(RecognitionResult) + Send>>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamingTransducerFiles {
+    encoder: String,
+    decoder: String,
+    joiner: String,
+    tokens: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfflineSenseVoiceFiles {
+    model: String,
+    tokens: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SherpaModelFiles {
+    StreamingTransducer(StreamingTransducerFiles),
+    OfflineTransducer(StreamingTransducerFiles),
+    OfflineSenseVoice(OfflineSenseVoiceFiles),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum OfflineModelFiles {
+    Transducer(StreamingTransducerFiles),
+    SenseVoice(OfflineSenseVoiceFiles),
+}
+
+enum SherpaBackend {
+    Streaming {
+        recognizer: OnlineRecognizer,
+        stream: OnlineStream,
+        last_partial: String,
+    },
+    Offline {
+        recognizer: Arc<OfflineRecognizer>,
+        buffer: Vec<f32>,
+    },
+}
+
+pub struct SherpaSttEngine {
+    config: SherpaConfig,
+    files: SherpaModelFiles,
+    backend: Option<SherpaBackend>,
+    on_result: Option<ResultCallback>,
+    hotwords: Option<String>,
+    streaming: bool,
+    utterance_start_ms: u64,
+    last_audio_timestamp_ms: u64,
+}
+
+impl fmt::Debug for SherpaSttEngine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SherpaSttEngine")
+            .field("mode", &self.config.mode)
+            .field("model_dir", &self.config.model_dir)
+            .field("streaming", &self.streaming)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SherpaSttEngine {
+    pub fn new(config: &SttConfig) -> AppResult<Self> {
+        let files = detect_model_files(&config.sherpa)?;
+        Ok(Self {
+            config: config.sherpa.clone(),
+            files,
+            backend: None,
+            on_result: None,
+            hotwords: None,
+            streaming: false,
+            utterance_start_ms: 0,
+            last_audio_timestamp_ms: 0,
+        })
+    }
+
+    fn create_backend(&self) -> AppResult<SherpaBackend> {
+        match &self.files {
+            SherpaModelFiles::StreamingTransducer(files) => {
+                let recognizer = create_online_recognizer(&self.config, files)?;
+                let stream = match &self.hotwords {
+                    Some(hotwords) => recognizer.create_stream_with_hotwords(hotwords),
+                    None => recognizer.create_stream(),
+                };
+                Ok(SherpaBackend::Streaming {
+                    recognizer,
+                    stream,
+                    last_partial: String::new(),
+                })
+            }
+            SherpaModelFiles::OfflineTransducer(files) => Ok(SherpaBackend::Offline {
+                recognizer: Arc::new(create_offline_recognizer(
+                    &self.config,
+                    &OfflineModelFiles::Transducer(files.clone()),
+                )?),
+                buffer: Vec::new(),
+            }),
+            SherpaModelFiles::OfflineSenseVoice(files) => Ok(SherpaBackend::Offline {
+                recognizer: Arc::new(create_offline_recognizer(
+                    &self.config,
+                    &OfflineModelFiles::SenseVoice(files.clone()),
+                )?),
+                buffer: Vec::new(),
+            }),
+        }
+    }
+
+    fn emit_callback(callback: &ResultCallback, result: RecognitionResult) -> AppResult<()> {
+        let mut cb = callback.lock().map_err(|e| AppError::Stt {
+            msg: format!("Sherpa result callback lock poisoned: {e}"),
+        })?;
+        cb(result);
+        Ok(())
+    }
+
+    fn emit_text(&self, text: String, is_final: bool, timestamp_ms: u64) -> AppResult<()> {
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        let Some(callback) = &self.on_result else {
+            return Ok(());
+        };
+        let started_at_ms = self.utterance_start_ms;
+        let result = RecognitionResult {
+            text,
+            is_final,
+            started_at_ms,
+            ended_at_ms: timestamp_ms,
+            latency_from_end_ms: timestamp_ms.saturating_sub(started_at_ms),
+        };
+        Self::emit_callback(callback, result)
+    }
+
+    fn validate_chunk(chunk: &AudioChunk) -> AppResult<()> {
+        if chunk.sample_rate != TARGET_SAMPLE_RATE {
+            return Err(AppError::Stt {
+                msg: format!(
+                    "Sherpa STT expects {TARGET_SAMPLE_RATE} Hz audio, got {} Hz",
+                    chunk.sample_rate
+                ),
+            });
+        }
+        if chunk.channels != 1 {
+            return Err(AppError::Stt {
+                msg: format!(
+                    "Sherpa STT expects mono audio, got {} channels",
+                    chunk.channels
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    fn chunk_to_f32(chunk: &AudioChunk) -> Vec<f32> {
+        chunk
+            .samples
+            .iter()
+            .map(|s| f32::from(*s) / 32768.0)
+            .collect()
+    }
+
+    fn decode_ready(recognizer: &OnlineRecognizer, stream: &OnlineStream) {
+        while recognizer.is_ready(stream) {
+            recognizer.decode(stream);
+        }
+    }
+}
+
+impl SttEngine for SherpaSttEngine {
+    fn start_streaming(
+        &mut self,
+        on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
+    ) -> AppResult<()> {
+        if self.streaming {
+            return Err(AppError::Stt {
+                msg: "already streaming".into(),
+            });
+        }
+
+        self.backend = Some(self.create_backend()?);
+        self.on_result = Some(Arc::new(Mutex::new(on_result)));
+        self.streaming = true;
+        self.utterance_start_ms = 0;
+        self.last_audio_timestamp_ms = 0;
+
+        tracing::info!(
+            mode = ?self.config.mode,
+            model_dir = %self.config.model_dir,
+            "Sherpa STT streaming started"
+        );
+        Ok(())
+    }
+
+    fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
+        self.hotwords = build_hotwords(phrases);
+        if self.streaming {
+            self.backend = Some(self.create_backend()?);
+            self.utterance_start_ms = 0;
+            self.last_audio_timestamp_ms = 0;
+            tracing::info!("Sherpa STT backend reloaded after hotwords update");
+        }
+        Ok(())
+    }
+
+    fn process_audio(&mut self, chunk: AudioChunk) -> AppResult<()> {
+        if !self.streaming {
+            return Err(AppError::Stt {
+                msg: "not streaming".into(),
+            });
+        }
+        Self::validate_chunk(&chunk)?;
+        if self.utterance_start_ms == 0 {
+            self.utterance_start_ms = chunk.timestamp_ms;
+        }
+        self.last_audio_timestamp_ms = chunk.timestamp_ms;
+
+        let samples = Self::chunk_to_f32(&chunk);
+        match self.backend.as_mut().ok_or_else(|| AppError::Stt {
+            msg: "Sherpa backend not initialized".into(),
+        })? {
+            SherpaBackend::Streaming {
+                recognizer,
+                stream,
+                last_partial,
+            } => {
+                stream.accept_waveform(TARGET_SAMPLE_RATE as i32, &samples);
+                Self::decode_ready(recognizer, stream);
+                if let Some(result) = recognizer.get_result(stream) {
+                    if !result.text.is_empty() && result.text != *last_partial {
+                        *last_partial = result.text.clone();
+                        self.emit_text(result.text, false, chunk.timestamp_ms)?;
+                    }
+                }
+            }
+            SherpaBackend::Offline { buffer, .. } => {
+                buffer.extend(samples);
+            }
+        }
+        Ok(())
+    }
+
+    fn on_utterance_start(&mut self, _prebuffer_chunks: usize) -> AppResult<()> {
+        self.utterance_start_ms = 0;
+        if let Some(SherpaBackend::Offline { buffer, .. }) = self.backend.as_mut() {
+            buffer.clear();
+        }
+        Ok(())
+    }
+
+    fn finalize_utterance(&mut self) -> AppResult<()> {
+        if !self.streaming {
+            return Ok(());
+        }
+
+        let backend = self.backend.take().ok_or_else(|| AppError::Stt {
+            msg: "Sherpa backend not initialized".into(),
+        })?;
+        match backend {
+            SherpaBackend::Streaming {
+                recognizer, stream, ..
+            } => {
+                stream.input_finished();
+                Self::decode_ready(&recognizer, &stream);
+                if let Some(result) = recognizer.get_result(&stream) {
+                    self.emit_text(result.text, true, self.last_audio_timestamp_ms)?;
+                }
+                self.backend = Some(self.create_backend()?);
+                self.utterance_start_ms = 0;
+            }
+            SherpaBackend::Offline {
+                recognizer,
+                mut buffer,
+            } => {
+                if buffer.is_empty() {
+                    self.backend = Some(SherpaBackend::Offline { recognizer, buffer });
+                    self.utterance_start_ms = 0;
+                    return Ok(());
+                }
+                let samples = std::mem::take(&mut buffer);
+                let recognizer_for_thread = recognizer.clone();
+                let hotwords = self.hotwords.clone();
+                let started_at_ms = self.utterance_start_ms;
+                let ended_at_ms = self.last_audio_timestamp_ms;
+                let Some(callback) = self.on_result.clone() else {
+                    self.utterance_start_ms = 0;
+                    return Ok(());
+                };
+                thread::Builder::new()
+                    .name("sherpa-offline-stt".into())
+                    .spawn(move || {
+                        match recognize_offline(
+                            &recognizer_for_thread,
+                            &samples,
+                            hotwords.as_deref(),
+                        ) {
+                            Ok(text) if !text.trim().is_empty() => {
+                                let result = RecognitionResult {
+                                    text,
+                                    is_final: true,
+                                    started_at_ms,
+                                    ended_at_ms,
+                                    latency_from_end_ms: ended_at_ms.saturating_sub(started_at_ms),
+                                };
+                                if let Err(e) = Self::emit_callback(&callback, result) {
+                                    tracing::warn!(error = %e, "Sherpa offline callback failed");
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                tracing::warn!(error = %e, "Sherpa offline recognition failed")
+                            }
+                        }
+                    })
+                    .map_err(|e| AppError::Stt {
+                        msg: format!("failed to spawn Sherpa offline worker: {e}"),
+                    })?;
+                self.backend = Some(SherpaBackend::Offline { recognizer, buffer });
+                self.utterance_start_ms = 0;
+            }
+        }
+        Ok(())
+    }
+
+    fn stop_streaming(&mut self) -> AppResult<()> {
+        if !self.streaming {
+            return Ok(());
+        }
+        self.finalize_utterance()?;
+        self.backend = None;
+        self.on_result = None;
+        self.streaming = false;
+        self.utterance_start_ms = 0;
+        self.last_audio_timestamp_ms = 0;
+        tracing::info!("Sherpa STT streaming stopped");
+        Ok(())
+    }
+
+    fn is_streaming(&self) -> bool {
+        self.streaming
+    }
+}
+
+pub fn validate_sherpa_model_dir(config: &SherpaConfig) -> AppResult<()> {
+    detect_model_files(config).map(|_| ())
+}
+
+fn create_online_recognizer(
+    config: &SherpaConfig,
+    files: &StreamingTransducerFiles,
+) -> AppResult<OnlineRecognizer> {
+    let mut recognizer_config = OnlineRecognizerConfig::default();
+    recognizer_config.model_config.transducer.encoder = Some(files.encoder.clone());
+    recognizer_config.model_config.transducer.decoder = Some(files.decoder.clone());
+    recognizer_config.model_config.transducer.joiner = Some(files.joiner.clone());
+    recognizer_config.model_config.tokens = Some(files.tokens.clone());
+    recognizer_config.model_config.num_threads = config.num_threads;
+    recognizer_config.decoding_method = Some(config.decoding_method.clone());
+    recognizer_config.hotwords_score = config.hotwords_score;
+    recognizer_config.enable_endpoint = true;
+    OnlineRecognizer::create(&recognizer_config).ok_or_else(|| AppError::Stt {
+        msg: format!(
+            "failed to create Sherpa online recognizer: {}",
+            config.model_dir
+        ),
+    })
+}
+
+fn create_offline_recognizer(
+    config: &SherpaConfig,
+    files: &OfflineModelFiles,
+) -> AppResult<OfflineRecognizer> {
+    let mut recognizer_config = OfflineRecognizerConfig::default();
+    match files {
+        OfflineModelFiles::Transducer(files) => {
+            recognizer_config.model_config.transducer = OfflineTransducerModelConfig {
+                encoder: Some(files.encoder.clone()),
+                decoder: Some(files.decoder.clone()),
+                joiner: Some(files.joiner.clone()),
+            };
+            recognizer_config.model_config.tokens = Some(files.tokens.clone());
+        }
+        OfflineModelFiles::SenseVoice(files) => {
+            recognizer_config.model_config.sense_voice = OfflineSenseVoiceModelConfig {
+                model: Some(files.model.clone()),
+                language: Some(config.language.clone()),
+                use_itn: true,
+            };
+            recognizer_config.model_config.tokens = Some(files.tokens.clone());
+        }
+    }
+    recognizer_config.model_config.num_threads = config.num_threads;
+    recognizer_config.decoding_method = Some(config.decoding_method.clone());
+    recognizer_config.hotwords_score = config.hotwords_score;
+
+    OfflineRecognizer::create(&recognizer_config).ok_or_else(|| AppError::Stt {
+        msg: format!(
+            "failed to create Sherpa offline recognizer: {}",
+            config.model_dir
+        ),
+    })
+}
+
+fn recognize_offline(
+    recognizer: &OfflineRecognizer,
+    samples: &[f32],
+    hotwords: Option<&str>,
+) -> AppResult<String> {
+    let stream = match hotwords {
+        Some(value) => recognizer.create_stream_with_hotwords(value),
+        None => recognizer.create_stream(),
+    };
+    stream.accept_waveform(TARGET_SAMPLE_RATE as i32, samples);
+    recognizer.decode(&stream);
+    let result = stream.get_result().ok_or_else(|| AppError::Stt {
+        msg: "Sherpa offline recognizer returned no result".into(),
+    })?;
+    Ok(result.text)
+}
+
+fn build_hotwords(phrases: Vec<String>) -> Option<String> {
+    let mut unique = BTreeSet::new();
+    for phrase in phrases {
+        let trimmed = phrase.trim();
+        if !trimmed.is_empty() {
+            unique.insert(trimmed.to_string());
+        }
+    }
+    if unique.is_empty() {
+        None
+    } else {
+        Some(unique.into_iter().collect::<Vec<_>>().join("\n"))
+    }
+}
+
+fn detect_model_files(config: &SherpaConfig) -> AppResult<SherpaModelFiles> {
+    let dir = Path::new(&config.model_dir);
+    if config.model_dir.trim().is_empty() {
+        return Err(AppError::Stt {
+            msg: "Sherpa model dir is empty".into(),
+        });
+    }
+    if !dir.is_dir() {
+        return Err(AppError::Stt {
+            msg: format!("Sherpa model dir not found: {}", dir.display()),
+        });
+    }
+
+    match config.mode {
+        SherpaMode::StreamingTransducer => Ok(SherpaModelFiles::StreamingTransducer(
+            StreamingTransducerFiles {
+                encoder: detect_one(dir, "encoder", "onnx")?,
+                decoder: detect_one(dir, "decoder", "onnx")?,
+                joiner: detect_one(dir, "joiner", "onnx")?,
+                tokens: detect_exact(dir, "tokens.txt")?,
+            },
+        )),
+        SherpaMode::OfflineTransducer => Ok(SherpaModelFiles::OfflineTransducer(
+            StreamingTransducerFiles {
+                encoder: detect_one(dir, "encoder", "onnx")?,
+                decoder: detect_one(dir, "decoder", "onnx")?,
+                joiner: detect_one(dir, "joiner", "onnx")?,
+                tokens: detect_exact(dir, "tokens.txt")?,
+            },
+        )),
+        SherpaMode::OfflineSenseVoice => Ok(SherpaModelFiles::OfflineSenseVoice(
+            OfflineSenseVoiceFiles {
+                model: detect_one(dir, "model", "onnx")?,
+                tokens: detect_exact(dir, "tokens.txt")?,
+            },
+        )),
+    }
+}
+
+fn detect_exact(dir: &Path, file_name: &str) -> AppResult<String> {
+    let path = dir.join(file_name);
+    if path.is_file() {
+        return Ok(path_to_string(&path));
+    }
+    Err(AppError::Stt {
+        msg: format!("Sherpa model file not found: {}", path.display()),
+    })
+}
+
+fn detect_one(dir: &Path, prefix: &str, extension: &str) -> AppResult<String> {
+    let mut matches = Vec::new();
+    let rd = fs::read_dir(dir).map_err(|e| AppError::Stt {
+        msg: format!("failed to read Sherpa model dir {}: {e}", dir.display()),
+    })?;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let has_extension = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case(extension));
+        if name.starts_with(prefix) && has_extension {
+            matches.push(path);
+        }
+    }
+    matches.sort();
+    if matches.is_empty() {
+        return Err(AppError::Stt {
+            msg: format!(
+                "Sherpa model file matching {prefix}*.{extension} not found in {}",
+                dir.display()
+            ),
+        });
+    }
+    if matches.len() == 1 {
+        return Ok(path_to_string(&matches[0]));
+    }
+
+    let int8_matches: Vec<&PathBuf> = matches
+        .iter()
+        .filter(|path| {
+            path.file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|name| name.contains(".int8."))
+        })
+        .collect();
+    if int8_matches.len() == 1 {
+        return Ok(path_to_string(int8_matches[0]));
+    }
+
+    Err(AppError::Stt {
+        msg: format!(
+            "Sherpa model file matching {prefix}*.{extension} is ambiguous in {}: {}",
+            dir.display(),
+            matches
+                .iter()
+                .map(|p| p.file_name().and_then(|s| s.to_str()).unwrap_or_default())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    })
+}
+
+fn path_to_string(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn touch(path: &Path) {
+        fs::write(path, []).unwrap();
+    }
+
+    fn config(dir: &Path, mode: SherpaMode) -> SherpaConfig {
+        SherpaConfig {
+            mode,
+            model_dir: path_to_string(dir),
+            ..SherpaConfig::default()
+        }
+    }
+
+    #[test]
+    fn detects_streaming_transducer_files() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("encoder.onnx"));
+        touch(&temp.path().join("decoder.int8.onnx"));
+        touch(&temp.path().join("joiner.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let files =
+            detect_model_files(&config(temp.path(), SherpaMode::StreamingTransducer)).unwrap();
+        assert!(matches!(files, SherpaModelFiles::StreamingTransducer(_)));
+    }
+
+    #[test]
+    fn detects_offline_sense_voice_files() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.int8.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let files =
+            detect_model_files(&config(temp.path(), SherpaMode::OfflineSenseVoice)).unwrap();
+        assert!(matches!(files, SherpaModelFiles::OfflineSenseVoice(_)));
+    }
+
+    #[test]
+    fn detects_offline_transducer_files() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("encoder.int8.onnx"));
+        touch(&temp.path().join("decoder.int8.onnx"));
+        touch(&temp.path().join("joiner.int8.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let files =
+            detect_model_files(&config(temp.path(), SherpaMode::OfflineTransducer)).unwrap();
+        assert!(matches!(files, SherpaModelFiles::OfflineTransducer(_)));
+    }
+
+    #[test]
+    fn missing_model_file_is_error() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("tokens.txt"));
+
+        let err =
+            detect_model_files(&config(temp.path(), SherpaMode::OfflineSenseVoice)).unwrap_err();
+        assert!(matches!(err, AppError::Stt { .. }));
+    }
+
+    #[test]
+    fn ambiguous_model_file_is_error() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.onnx"));
+        touch(&temp.path().join("model.alt.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let err =
+            detect_model_files(&config(temp.path(), SherpaMode::OfflineSenseVoice)).unwrap_err();
+        assert!(matches!(err, AppError::Stt { .. }));
+    }
+
+    #[test]
+    fn prefers_single_int8_model_when_fp32_is_also_present() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.onnx"));
+        touch(&temp.path().join("model.int8.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let files =
+            detect_model_files(&config(temp.path(), SherpaMode::OfflineSenseVoice)).unwrap();
+        let SherpaModelFiles::OfflineSenseVoice(files) = files else {
+            panic!("expected offline SenseVoice files");
+        };
+        assert!(files.model.ends_with("model.int8.onnx"));
+    }
+
+    #[test]
+    fn grammar_update_builds_hotwords() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+        let stt = SttConfig {
+            engine: mech_comm_application::dto::SttEngineKind::Sherpa,
+            sherpa: config(temp.path(), SherpaMode::OfflineSenseVoice),
+            ..SttConfig::default()
+        };
+        let mut engine = SherpaSttEngine::new(&stt).unwrap();
+        assert!(engine
+            .set_command_grammar_phrases(vec![" отряд ".into(), "атакуй".into(), "отряд".into()])
+            .is_ok());
+        assert_eq!(engine.hotwords.as_deref(), Some("атакуй\nотряд"));
+        assert!(!engine.is_streaming());
+    }
+
+    #[test]
+    #[ignore = "requires SHERPA_ONNX_MODEL_DIR pointing to a local Sherpa model directory"]
+    fn integration_start_stop_lifecycle() {
+        let model_dir = std::env::var("SHERPA_ONNX_MODEL_DIR")
+            .expect("set SHERPA_ONNX_MODEL_DIR to a local Sherpa model directory");
+        let mode = match std::env::var("SHERPA_ONNX_MODE").as_deref() {
+            Ok("offline_transducer") => SherpaMode::OfflineTransducer,
+            Ok("offline_sense_voice") => SherpaMode::OfflineSenseVoice,
+            _ => SherpaMode::StreamingTransducer,
+        };
+        let config = SttConfig {
+            engine: mech_comm_application::dto::SttEngineKind::Sherpa,
+            sherpa: SherpaConfig {
+                mode,
+                model_dir,
+                ..SherpaConfig::default()
+            },
+            ..SttConfig::default()
+        };
+        let mut engine = SherpaSttEngine::new(&config).expect("Sherpa model load");
+        engine.start_streaming(Box::new(|_| {})).expect("start");
+        assert!(engine.is_streaming());
+        engine.stop_streaming().expect("stop");
+        assert!(!engine.is_streaming());
+    }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "mech-comm-bootstrap"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "mech-comm"
+path = "src/main.rs"
+
+[features]
+default = []
+vosk = ["mech-comm-infrastructure/vosk"]
+vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
+sherpa = ["mech-comm-infrastructure/sherpa"]
+
+[dependencies]
+mech-comm-domain = { path = "../domain" }
+mech-comm-application = { path = "../application" }
+mech-comm-infrastructure = { path = "../infrastructure" }
+mech-comm-presentation-desktop = { path = "../presentation_desktop" }
+eframe = "0.31"
+egui = "0.31"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+tracing-appender = "0.2"
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
