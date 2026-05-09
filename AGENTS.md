@@ -1,28 +1,29 @@
 # AGENTS.md
 
-Руководство для AI-агентов (Cursor, Claude Code и др.), работающих в этом репозитории.
-Держи файл кратким и конкретным.
+Guidelines for AI agents (Cursor, Claude Code, and others) working in this repository.
+Keep this file short and practical.
 
-## Контекст проекта
+## Project Context
 
-**Mech-Comm** — голосовое управление играми: STT в реальном времени, анализ команд,
-эмуляция клавиш (Windows). **Активный код — Rust**, desktop GUI на **egui (`eframe`)**.
-Rust workspace находится в **корне репозитория** (`Cargo.toml`, `crates/`, `tests/`).
+**Mech-Comm** is voice control for games: real-time STT, command analysis,
+and keyboard emulation (Windows). The **active codebase is Rust**, with desktop GUI on
+**egui (`eframe`)**. The Rust workspace is in the **repository root**
+(`Cargo.toml`, `crates/`, `tests/`).
 
-Архитектура и стек:
+Architecture and stack:
 
-- [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md) — слои и зависимости.
-- [`docs/RUST_RECOMMENDATIONS.md`](docs/RUST_RECOMMENDATIONS.md) — выбор технологий.
-- [`docs/README.md`](docs/README.md) — оглавление документации (STT, тесты, research).
+- [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md) - layers and dependencies.
+- [`docs/RUST_RECOMMENDATIONS.md`](docs/RUST_RECOMMENDATIONS.md) - technology choices.
+- [`docs/README.md`](docs/README.md) - documentation index (STT, tests, research).
 
-## Структура репозитория
+## Repository Structure
 
-```
+```text
 mech-comm/
-├── Cargo.toml, Cargo.lock   # workspace + интеграционные тесты
-├── crates/                    # domain, application, infrastructure, presentation_desktop, bootstrap
+├── Cargo.toml, Cargo.lock   # workspace + integration tests
+├── crates/                  # domain, application, infrastructure, presentation_desktop, bootstrap
 ├── tests/
-├── presets/                   # JSON-пресеты (*.default.json в git)
+├── presets/                 # JSON presets (*.default.json tracked in git)
 ├── docs/
 ├── scripts/
 ├── .agents/
@@ -30,34 +31,38 @@ mech-comm/
 └── AGENTS.md
 ```
 
-## Общие правила
+## Language Policy
 
-- Отвечай пользователю **по-русски**, если он пишет по-русски. Технические термины,
-  имена crate-ов и API — на английском.
-- Не меняй `git config`, не делай `--amend` уже запушенных коммитов, не делай force-push.
-- Не добавляй зависимости без явной необходимости; при добавлении — stable с crates.io.
-- Не оставляй комментариев-нарратива в коде. Комментарии только про нетривиальное «почему».
-- Секреты, `.env`, ключи — никогда не коммить.
-- PR и ветки — только по явной просьбе пользователя (если не оговорено иное).
+- Keep **agent instructions and skills in English** (`AGENTS.md`, `.agents/skills/**/SKILL.md`, related instruction files).
+- Keep **project documentation in Russian** (`docs/**`), unless a file is explicitly intended for another language.
+- Reply to users in the language they use; keep crate names, API names, and core technical terms in English when needed.
 
-## Работа с Rust
+## General Rules
 
-### Где писать код
+- Do not change `git config`, do not amend already pushed commits, and do not force-push.
+- Avoid adding dependencies unless clearly necessary; if added, use stable crates from crates.io.
+- Avoid narrative comments in code. Comments should explain only non-trivial "why".
+- Never commit secrets, `.env`, or keys.
+- Create PRs/branches only when explicitly requested by the user (unless stated otherwise).
 
-- Весь прикладной Rust-код — в `crates/*` и корневом `tests/`.
-- Слоёность: см. `docs/RUST_ARCHITECTURE_DRAFT.md` —
-  `domain ← application ← infrastructure, presentation_desktop`.
-- **Запрещено:** тянуть `cpal`, `vosk`, `windows`, `eframe` в `domain` или `application`;
-  не импортировать `application::use_cases` из `presentation_desktop` напрямую — только через порты/DI.
+## Rust Work
 
-### Конфигурация (`config.yaml`)
+### Where To Write Code
 
-- В git только **`config.example.yaml`**; пользовательский **`config.yaml`** в корне не коммитится (см. `.gitignore`).
-- Дефолты в коде (`AppConfig::default()`); YAML — override; файл создаётся при первом сохранении из UI.
+- All application Rust code goes into `crates/*` and top-level `tests/`.
+- Layering: see `docs/RUST_ARCHITECTURE_DRAFT.md` -
+  `domain <- application <- infrastructure, presentation_desktop`.
+- **Forbidden:** importing `cpal`, `vosk`, `windows`, or `eframe` into `domain` or `application`;
+  importing `application::use_cases` directly from `presentation_desktop` (use ports/DI only).
 
-### Стиль и качество
+### Configuration (`config.yaml`)
 
-Перед завершением изменений в Rust:
+- Only **`config.example.yaml`** is tracked in git; root-level user **`config.yaml`** must not be committed (see `.gitignore`).
+- Defaults live in code (`AppConfig::default()`); YAML is an override; the file is created on first save from UI.
+
+### Style And Quality
+
+Before finishing Rust changes:
 
 ```powershell
 cargo fmt --all
@@ -65,45 +70,46 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-(из **корня** репозитория.)
+(run from the **repository root**.)
 
-### Опциональные Cargo-фичи
+### Optional Cargo Features
 
-См. `infrastructure/Cargo.toml`. По умолчанию без тяжёлых FFI: **`cargo test`** и **`cargo clippy`**
-должны проходить без фич. Для Vosk вручную: `cargo test -p mech-comm-infrastructure --features vosk`.
+See `infrastructure/Cargo.toml`. By default, heavy FFI is disabled:
+**`cargo test`** and **`cargo clippy`** must pass without features.
+For Vosk manually: `cargo test -p mech-comm-infrastructure --features vosk`.
 
-### Прочее
+### Other Rules
 
-- `AppError` / `AppResult` из `domain::errors`; логирование — `tracing`.
-- `unsafe` — минимально, вокруг WinAPI (клавиатура).
-- Интеграционные тесты — в `tests/`; тяжёлые сценарии помечать `#[ignore]`.
+- Use `AppError` / `AppResult` from `domain::errors`; use `tracing` for logging.
+- Keep `unsafe` minimal and isolated around WinAPI keyboard handling.
+- Put integration tests in `tests/`; mark heavy scenarios with `#[ignore]`.
 
-### Принцип тестирования command pipeline
+### Command Pipeline Testing Principle
 
-- Критичный контур качества: `STT text output -> command analysis/gating -> executed commands`.
-- STT тестируется отдельно как сложный интеграционный компонент.
-- `CommandExecutor` покрывается в основном unit-тестами.
-- Для регрессий и проблемных кейсов в первую очередь добавлять интеграционные тесты формата:
-  вход — распознанный текст, выход — фактически выполненные команды (или ожидаемая блокировка).
-- `execution_gate` — обязательная часть этого интеграционного покрытия; логика допуска/блокировки команды не должна выпадать из тестового контура.
+- Critical quality loop: `STT text output -> command analysis/gating -> executed commands`.
+- STT is tested separately as a complex integration component.
+- `CommandExecutor` is covered mostly by unit tests.
+- For regressions and problematic cases, prioritize integration tests in this format:
+  input is recognized text, output is actually executed commands (or expected block).
+- `execution_gate` is mandatory in this integration coverage; allow/block logic must remain inside the tested loop.
 
-### Клавиатура (Windows)
+### Keyboard (Windows)
 
-- `SendInput`, scan codes по умолчанию; extended — флаг `E0`.
-- Реализации должны подменяться `NoopKeyboardController` в тестах.
+- Use `SendInput`; scan codes by default; extended keys use `E0`.
+- Implementations must be swappable with `NoopKeyboardController` in tests.
 
 ## Git
 
-- Осмысленные коммиты; заголовок до ~72 символов; перед коммитом — `git status`.
-- Не утаскивай в коммит локальные артефакты (`target/`, `config.yaml`, `models/`).
+- Use meaningful commits; keep subject line within ~72 characters; run `git status` before commit.
+- Do not include local artifacts in commits (`target/`, `config.yaml`, `models/`).
 
-## Блокеры
+## Blockers
 
-- Падает clippy/fmt/test — не обходи `#[allow]` без согласования; покажи вывод.
-- Нет WinAPI/моделей — `#[ignore]` и явное описание в ответе пользователю.
-- Неясное поведение — спроси пользователя или сверься с `docs/` и тестами, не выдумывай.
+- If clippy/fmt/tests fail, do not bypass with `#[allow]` without alignment; show command output.
+- If WinAPI/models are unavailable, use `#[ignore]` and clearly mention it in your response.
+- If behavior is unclear, ask the user or verify against `docs/` and tests; do not invent behavior.
 
-## Быстрые ссылки
+## Quick Links
 
-- Документация: [`docs/README.md`](docs/README.md)
-- Архитектура: [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md)
+- Documentation: [`docs/README.md`](docs/README.md)
+- Architecture: [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md)
