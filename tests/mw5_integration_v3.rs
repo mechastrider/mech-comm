@@ -674,6 +674,48 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "follow_me"],
             )],
         ),
+        (
+            "ответ за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "что или это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "а ты за такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "брал займись им",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "attack"],
+            )],
+        ),
+        (
+            "а ты а кто такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты а то такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
         // Incomplete phrases — should not match
         ("весь отряд", vec![]),
         ("первый", vec![]),
