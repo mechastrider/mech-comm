@@ -9,7 +9,7 @@ use egui::{
     ViewportCommand,
 };
 use mech_comm_application::dto::{
-    ConfigSaveState, KeyInputMode, PipelineEvent, SherpaMode, SttEngineKind,
+    ConfigSaveState, KeyInputMode, PipelineEvent, SherpaHotwordsMode, SherpaMode, SttEngineKind,
 };
 
 use crate::app_view_state::{ApplyJobState, PipelineStatus, SharedViewState, StageStatus};
@@ -694,7 +694,12 @@ fn side_panel_settings(
                                     SherpaMode::OfflineTransducer => "offline_transducer",
                                     SherpaMode::OfflineSenseVoice => "offline_sense_voice",
                                 };
+                                let hotwords_mode = match active.stt.sherpa.hotwords_mode {
+                                    SherpaHotwordsMode::Phrases => "phrases",
+                                    SherpaHotwordsMode::Words => "words",
+                                };
                                 settings_value_row(ui, "Mode", mode);
+                                settings_value_row(ui, "Hotwords mode", hotwords_mode);
                                 settings_value_row(
                                     ui,
                                     "Language",
@@ -871,6 +876,11 @@ fn advanced_settings_window(
                                             .desired_width(180.0),
                                         );
                                     });
+                                    sherpa_hotwords_mode_row(
+                                        ui,
+                                        &mut draft.stt.sherpa.hotwords_mode,
+                                        "adv_sherpa_hotwords_mode",
+                                    );
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             RichText::new("Hotwords score")
@@ -1556,6 +1566,21 @@ fn sherpa_mode_row(ui: &mut Ui, mode: &mut SherpaMode, id_salt: &str) {
                 );
                 ui.selectable_value(mode, SherpaMode::OfflineTransducer, "offline_transducer");
                 ui.selectable_value(mode, SherpaMode::OfflineSenseVoice, "offline_sense_voice");
+            });
+    });
+}
+
+fn sherpa_hotwords_mode_row(ui: &mut Ui, mode: &mut SherpaHotwordsMode, id_salt: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Hotwords").color(retro_theme::TEXT_DIM));
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(match mode {
+                SherpaHotwordsMode::Phrases => "phrases",
+                SherpaHotwordsMode::Words => "words",
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(mode, SherpaHotwordsMode::Phrases, "phrases");
+                ui.selectable_value(mode, SherpaHotwordsMode::Words, "words");
             });
     });
 }

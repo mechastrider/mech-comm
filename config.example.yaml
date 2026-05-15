@@ -13,7 +13,8 @@ stt:
     language: ru
     num_threads: 2
     decoding_method: greedy_search
-    hotwords_score: 1.5
+    hotwords_score: 2.5
+    hotwords_mode: words
 
 vad:
   model_path: ./models/silero_vad.onnx

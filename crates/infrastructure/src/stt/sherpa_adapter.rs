@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use mech_comm_application::dto::{SherpaConfig, SherpaMode, SttConfig};
+use mech_comm_application::dto::{SherpaConfig, SherpaHotwordsMode, SherpaMode, SttConfig};
 use mech_comm_application::ports::SttEngine;
 use mech_comm_domain::{AppError, AppResult, AudioChunk, RecognitionResult};
 use sherpa_onnx::{
@@ -210,7 +210,7 @@ impl SttEngine for SherpaSttEngine {
     }
 
     fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
-        self.hotwords = build_hotwords(phrases);
+        self.hotwords = build_hotwords(phrases, self.config.hotwords_mode);
         if self.streaming {
             self.backend = Some(self.create_backend()?);
             self.utterance_start_ms = 0;
@@ -435,12 +435,37 @@ fn recognize_offline(
     Ok(result.text)
 }
 
-fn build_hotwords(phrases: Vec<String>) -> Option<String> {
+fn normalize_hotword_token(token: &str) -> String {
+    token
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn build_hotwords(phrases: Vec<String>, mode: SherpaHotwordsMode) -> Option<String> {
     let mut unique = BTreeSet::new();
-    for phrase in phrases {
-        let trimmed = phrase.trim();
-        if !trimmed.is_empty() {
-            unique.insert(trimmed.to_string());
+    match mode {
+        SherpaHotwordsMode::Phrases => {
+            for phrase in phrases {
+                let trimmed = phrase.trim();
+                if !trimmed.is_empty() {
+                    unique.insert(trimmed.to_string());
+                }
+            }
+        }
+        SherpaHotwordsMode::Words => {
+            for phrase in phrases {
+                for token in phrase.split_whitespace() {
+                    let normalized = normalize_hotword_token(token);
+                    if !normalized.is_empty() {
+                        unique.insert(normalized);
+                    }
+                }
+            }
         }
     }
     if unique.is_empty() {
@@ -668,6 +693,29 @@ mod tests {
             .is_ok());
         assert_eq!(engine.hotwords.as_deref(), Some("атакуй\nотряд"));
         assert!(!engine.is_streaming());
+    }
+
+    #[test]
+    fn words_mode_splits_phrase_tokens_for_hotwords() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+        let stt = SttConfig {
+            engine: mech_comm_application::dto::SttEngineKind::Sherpa,
+            sherpa: SherpaConfig {
+                hotwords_mode: SherpaHotwordsMode::Words,
+                ..config(temp.path(), SherpaMode::OfflineSenseVoice)
+            },
+            ..SttConfig::default()
+        };
+        let mut engine = SherpaSttEngine::new(&stt).unwrap();
+        assert!(engine
+            .set_command_grammar_phrases(vec!["весь отряд".into(), "атакуй цель".into()])
+            .is_ok());
+        assert_eq!(
+            engine.hotwords.as_deref(),
+            Some("атакуй\nвесь\nотряд\nцель")
+        );
     }
 
     #[test]

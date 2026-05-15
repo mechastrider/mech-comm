@@ -88,6 +88,8 @@ pub struct SherpaConfig {
     pub decoding_method: String,
     #[serde(default = "default_sherpa_hotwords_score")]
     pub hotwords_score: f32,
+    #[serde(default)]
+    pub hotwords_mode: SherpaHotwordsMode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -99,6 +101,14 @@ pub enum SherpaMode {
     OfflineSenseVoice,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SherpaHotwordsMode {
+    #[default]
+    Words,
+    Phrases,
+}
+
 fn default_sherpa_num_threads() -> i32 {
     2
 }
@@ -108,7 +118,7 @@ fn default_sherpa_decoding_method() -> String {
 }
 
 fn default_sherpa_hotwords_score() -> f32 {
-    1.5
+    2.5
 }
 
 impl Default for SherpaConfig {
@@ -120,6 +130,7 @@ impl Default for SherpaConfig {
             num_threads: default_sherpa_num_threads(),
             decoding_method: default_sherpa_decoding_method(),
             hotwords_score: default_sherpa_hotwords_score(),
+            hotwords_mode: SherpaHotwordsMode::default(),
         }
     }
 }
@@ -437,7 +448,8 @@ mod tests {
         assert_eq!(config.stt.sherpa.mode, SherpaMode::StreamingTransducer);
         assert_eq!(config.stt.sherpa.num_threads, 2);
         assert_eq!(config.stt.sherpa.decoding_method, "greedy_search");
-        assert_eq!(config.stt.sherpa.hotwords_score, 1.5);
+        assert_eq!(config.stt.sherpa.hotwords_score, 2.5);
+        assert_eq!(config.stt.sherpa.hotwords_mode, SherpaHotwordsMode::Words);
     }
 
     #[test]
@@ -451,6 +463,7 @@ mod tests {
                 num_threads: 4,
                 decoding_method: "modified_beam_search".into(),
                 hotwords_score: 2.2,
+                hotwords_mode: SherpaHotwordsMode::Words,
             },
             ..SttConfig::default()
         };

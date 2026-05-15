@@ -7,8 +7,9 @@
 mod sherpa_tests {
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
-    use mech_comm_application::dto::{AppConfig, SttConfig, SttEngineKind};
+    use mech_comm_application::dto::{AppConfig, SherpaHotwordsMode, SttConfig, SttEngineKind};
     use mech_comm_application::ports::{ConfigRepository, PresetRepository, SttEngine};
     use mech_comm_domain::{AudioChunk, RecognitionResult};
     use mech_comm_infrastructure::command::{
@@ -32,6 +33,7 @@ mod sherpa_tests {
             // Expected texts are fixed from current engine behavior captured in diagnostics logs:
             // - var/diag/session-1777793569631-43284/events.jsonl (utt-1, utt-2, utt-4)
             // - var/diag/session-1778087055652-5080/events.jsonl (utt-1..utt-13)
+            // - var/diag/session-1778860401999-15076/events.jsonl (selected problematic utterances)
             // - var/problem_cases/cases.txt (utt-1148, utt-1149)
             SttFixture {
                 audio_rel_path: "good_01_attack.wav",
@@ -125,7 +127,66 @@ mod sherpa_tests {
                 audio_rel_path: "diag_s1778087055652_utt_13.wav",
                 expected_text: "всем прекратить огонь",
             },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_291_alf_pozavisim.wav",
+                expected_text: "альф позависим",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_427_chto_u_menya_takoy.wav",
+                expected_text: "что у меня такой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_428_chelovek_ya_takoy.wav",
+                expected_text: "человек я такой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_444_a_togda_ty_takoy.wav",
+                expected_text: "а тогда ты такой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_445_a_ty_ot_takoy.wav",
+                expected_text: "а ты от такой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_448_otvet_atakuy.wav",
+                expected_text: "ответ атакуй",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_635_kto_to_takoy.wav",
+                expected_text: "кто-то такой",
+            },
+            SttFixture {
+                audio_rel_path: "diag_s1778860401999_utt_637_otvet_on_takoy.wav",
+                expected_text: "ответ он такой",
+            },
         ]
+    }
+
+    fn selected_fixtures() -> Vec<SttFixture> {
+        let mut fixtures = test_fixtures();
+        if let Ok(raw_filter) = std::env::var("MECH_COMM_SHERPA_FIXTURE_FILTER") {
+            let filter = raw_filter.trim().to_lowercase();
+            if !filter.is_empty() {
+                fixtures.retain(|f| {
+                    f.audio_rel_path.to_lowercase().contains(&filter)
+                        || f.expected_text.to_lowercase().contains(&filter)
+                });
+            }
+        }
+        if let Ok(raw_limit) = std::env::var("MECH_COMM_SHERPA_FIXTURE_LIMIT") {
+            if let Ok(limit) = raw_limit.trim().parse::<usize>() {
+                fixtures.truncate(limit);
+            }
+        }
+        fixtures
+    }
+
+    fn per_fixture_timeout() -> Duration {
+        std::env::var("MECH_COMM_SHERPA_FIXTURE_TIMEOUT_MS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(Duration::from_millis)
+            .unwrap_or_else(|| Duration::from_millis(2000))
     }
 
     fn read_wav_pcm(path: &Path) -> std::io::Result<(Vec<i16>, u32)> {
@@ -225,10 +286,17 @@ mod sherpa_tests {
             .join(" ")
     }
 
-    fn hotwords_mode() -> String {
-        std::env::var("MECH_COMM_HOTWORDS_MODE")
-            .unwrap_or_else(|_| "words".to_string())
+    fn hotwords_mode(app: &AppConfig) -> SherpaHotwordsMode {
+        match std::env::var("MECH_COMM_HOTWORDS_MODE")
+            .unwrap_or_default()
+            .trim()
             .to_lowercase()
+            .as_str()
+        {
+            "phrases" => SherpaHotwordsMode::Phrases,
+            "words" => SherpaHotwordsMode::Words,
+            _ => app.stt.sherpa.hotwords_mode,
+        }
     }
 
     fn build_hotwords_words(phrases: &[String]) -> Vec<String> {
@@ -248,30 +316,28 @@ mod sherpa_tests {
         let app = load_app_config();
         let preset_id = app
             .active_preset_id
-            .unwrap_or_else(|| "mw5mercs.default".to_string());
+            .as_deref()
+            .unwrap_or("mw5mercs.default");
         let repo = JsonPresetRepository::with_default_dir();
         let nodes = repo
             .load_preset_nodes(&preset_id)
             .unwrap_or_else(|e| panic!("failed to load preset nodes {preset_id}: {e}"));
         let merged = merge_nodes_with_system(nodes);
         let phrases = whole_command_phrases(&merged);
-        match hotwords_mode().as_str() {
-            "phrases" => phrases,
-            "words" => build_hotwords_words(&phrases),
-            other => {
-                panic!("unsupported MECH_COMM_HOTWORDS_MODE={other}; use 'words' or 'phrases'")
-            }
+        match hotwords_mode(&app) {
+            SherpaHotwordsMode::Phrases => phrases,
+            SherpaHotwordsMode::Words => build_hotwords_words(&phrases),
         }
     }
 
-    fn recognize_once(engine: &mut SherpaSttEngine, samples: Vec<i16>, sample_rate: u32) -> String {
-        let out: Arc<Mutex<Vec<RecognitionResult>>> = Arc::new(Mutex::new(Vec::new()));
-        let out_cb = out.clone();
-        engine
-            .start_streaming(Box::new(move |result| {
-                out_cb.lock().unwrap().push(result);
-            }))
-            .expect("start streaming");
+    fn recognize_once_in_active_stream(
+        engine: &mut SherpaSttEngine,
+        out: &Arc<Mutex<Vec<RecognitionResult>>>,
+        samples: Vec<i16>,
+        sample_rate: u32,
+        timeout: Duration,
+    ) -> String {
+        let seen = out.lock().unwrap().len();
 
         engine
             .process_audio(AudioChunk {
@@ -284,30 +350,26 @@ mod sherpa_tests {
         engine.finalize_utterance().expect("finalize");
 
         // Offline Sherpa mode emits result from a background worker thread.
-        let started = std::time::Instant::now();
+        let started = Instant::now();
         loop {
-            let has_final = {
+            let maybe_text = {
                 let results = out.lock().unwrap();
-                results
+                let fresh = &results[seen..];
+                fresh
                     .iter()
-                    .any(|r| r.is_final && !r.text.trim().is_empty())
+                    .rev()
+                    .find(|r| r.is_final && !r.text.trim().is_empty())
+                    .map(|r| r.text.trim().to_string())
+                    .or_else(|| fresh.last().map(|r| r.text.trim().to_string()))
             };
-            if has_final || started.elapsed() > std::time::Duration::from_secs(5) {
-                break;
+            if let Some(text) = maybe_text {
+                return text;
             }
-            std::thread::sleep(std::time::Duration::from_millis(25));
+            if started.elapsed() > timeout {
+                return String::new();
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
-
-        engine.stop_streaming().expect("stop streaming");
-
-        let results = out.lock().unwrap();
-        results
-            .iter()
-            .rev()
-            .find(|r| r.is_final)
-            .map(|r| r.text.trim().to_string())
-            .or_else(|| results.last().map(|r| r.text.trim().to_string()))
-            .unwrap_or_default()
     }
 
     #[test]
@@ -319,11 +381,31 @@ mod sherpa_tests {
             .set_command_grammar_phrases(hotwords)
             .expect("set hotwords from active preset");
         let base = fixtures_dir();
+        let fixtures = selected_fixtures();
+        assert!(
+            !fixtures.is_empty(),
+            "no fixtures selected; check MECH_COMM_SHERPA_FIXTURE_FILTER/MECH_COMM_SHERPA_FIXTURE_LIMIT"
+        );
+        let timeout = per_fixture_timeout();
+        eprintln!(
+            "sherpa fixture run: count={}, timeout_ms={}",
+            fixtures.len(),
+            timeout.as_millis()
+        );
+
+        let out: Arc<Mutex<Vec<RecognitionResult>>> = Arc::new(Mutex::new(Vec::new()));
+        let out_cb = out.clone();
+        engine
+            .start_streaming(Box::new(move |result| {
+                out_cb.lock().unwrap().push(result);
+            }))
+            .expect("start streaming");
+
         let mut mismatches = Vec::new();
-        for case in test_fixtures() {
+        for case in fixtures {
             let wav_path = base.join(case.audio_rel_path);
             let (samples, sr) = read_wav_pcm(&wav_path).expect("read WAV fixture");
-            let actual = recognize_once(&mut engine, samples, sr);
+            let actual = recognize_once_in_active_stream(&mut engine, &out, samples, sr, timeout);
             if actual != case.expected_text {
                 mismatches.push(format!(
                     "{} => expected: {:?}, actual: {:?}",
@@ -333,6 +415,7 @@ mod sherpa_tests {
                 ));
             }
         }
+        engine.stop_streaming().expect("stop streaming");
         if !mismatches.is_empty() {
             panic!(
                 "Sherpa STT mismatches ({}):\n{}",
