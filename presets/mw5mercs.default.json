@@ -177,6 +177,17 @@
       }
     },
     {
+      "name": "air_strike_mode",
+      "phrase_variations": [
+        "режим авиаудара"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "h"
+      }
+    },
+    {
       "name": "night_vision",
       "phrase_variations": [
         "переключить ночное видение"

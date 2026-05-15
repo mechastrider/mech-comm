@@ -588,6 +588,62 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "attack"],
             )],
         ),
+        (
+            "ответ он такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "кто-то такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты отка такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты от такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а тогда ты такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "ответ атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "что у меня такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "человек я такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
         ("и от атакуй", vec![]),
         (
             "а даёт за мной",
@@ -601,6 +657,13 @@ fn analyze_exact_phrases_from_preset() {
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "альф позависим",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
             )],
         ),
         // Additional requested phrases
@@ -676,6 +739,13 @@ fn analyze_exact_phrases_from_preset() {
         ),
         (
             "ответ за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "ответьте за мной",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "follow_me"],
@@ -841,6 +911,62 @@ fn selected_stt_confusion_phrases_match_expected() {
                 &["to_all_lance", "attack"],
             )],
         ),
+        (
+            "ответ он такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "кто-то такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты отка такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты от такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а тогда ты такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "ответ атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "что у меня такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "человек я такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
         ("и от атакуй", vec![]),
         (
             "что это такой",
@@ -868,6 +994,13 @@ fn selected_stt_confusion_phrases_match_expected() {
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "альф позависим",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
             )],
         ),
     ];

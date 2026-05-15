@@ -23,6 +23,50 @@ struct SttConfusionPattern {
 
 const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
     SttConfusionPattern {
+        from: &["ответ"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["он", "такой"],
+        to: &["атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["кто-то"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["кто", "то"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["а", "ты", "отка"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["а", "ты", "от"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["что", "у", "меня"],
+        to: &["чарли"],
+    },
+    SttConfusionPattern {
+        from: &["человек", "я"],
+        to: &["чарли"],
+    },
+    SttConfusionPattern {
+        from: &["а", "тогда", "ты", "такой"],
+        to: &["отряд", "атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["альф"],
+        to: &["альфа"],
+    },
+    SttConfusionPattern {
+        from: &["позависим"],
+        to: &["займись", "им"],
+    },
+    SttConfusionPattern {
         from: &["а", "ты", "это"],
         to: &["отряд"],
     },
@@ -48,6 +92,10 @@ const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
     },
     SttConfusionPattern {
         from: &["ответ", "за"],
+        to: &["отряд", "за"],
+    },
+    SttConfusionPattern {
+        from: &["ответьте", "за"],
         to: &["отряд", "за"],
     },
     SttConfusionPattern {
@@ -149,9 +197,11 @@ struct Variation {
     confusion_count: usize,
 }
 
+#[derive(Clone)]
 struct TokenHypothesis {
     tokens: Vec<String>,
     spans: Vec<(usize, usize)>,
+    confusion_count: usize,
 }
 
 struct RetrievedCandidate {
@@ -606,40 +656,71 @@ impl PhoneticCommandAnalyzerV3 {
         tokens: &[String],
         original_spans: &[(usize, usize)],
     ) -> Vec<TokenHypothesis> {
+        fn apply_confusion_once(
+            tokens: &[String],
+            spans: &[(usize, usize)],
+        ) -> Vec<TokenHypothesis> {
+            let mut variants = Vec::new();
+
+            for start in 0..tokens.len() {
+                for pattern in STT_CONFUSION_PATTERNS {
+                    let end = start + pattern.from.len();
+                    if end > tokens.len() {
+                        continue;
+                    }
+
+                    if !tokens[start..end]
+                        .iter()
+                        .map(String::as_str)
+                        .eq(pattern.from.iter().copied())
+                    {
+                        continue;
+                    }
+
+                    let mut transformed_tokens =
+                        Vec::with_capacity(tokens.len() - pattern.from.len() + pattern.to.len());
+                    let mut transformed_spans = Vec::with_capacity(transformed_tokens.capacity());
+
+                    transformed_tokens.extend(tokens[..start].iter().cloned());
+                    transformed_spans.extend(spans[..start].iter().copied());
+
+                    let replacement_span = (spans[start].0, spans[end - 1].1);
+                    transformed_tokens.extend(pattern.to.iter().map(|token| (*token).to_string()));
+                    transformed_spans
+                        .extend(std::iter::repeat_n(replacement_span, pattern.to.len()));
+
+                    transformed_tokens.extend(tokens[end..].iter().cloned());
+                    transformed_spans.extend(spans[end..].iter().copied());
+
+                    variants.push(TokenHypothesis {
+                        tokens: transformed_tokens,
+                        spans: transformed_spans,
+                        confusion_count: 1,
+                    });
+                }
+            }
+
+            variants
+        }
+
         let mut variants = Vec::new();
+        let mut seen = HashSet::new();
 
-        for start in 0..tokens.len() {
-            for pattern in STT_CONFUSION_PATTERNS {
-                let end = start + pattern.from.len();
-                if end > tokens.len() {
+        for first in apply_confusion_once(tokens, original_spans) {
+            let first_key = first.tokens.join("\u{1f}");
+            if seen.insert(first_key) {
+                variants.push(first.clone());
+            }
+
+            for second in apply_confusion_once(&first.tokens, &first.spans) {
+                let second_key = second.tokens.join("\u{1f}");
+                if !seen.insert(second_key) {
                     continue;
                 }
-
-                if !tokens[start..end]
-                    .iter()
-                    .map(String::as_str)
-                    .eq(pattern.from.iter().copied())
-                {
-                    continue;
-                }
-
-                let mut transformed_tokens =
-                    Vec::with_capacity(tokens.len() - pattern.from.len() + pattern.to.len());
-                let mut transformed_spans = Vec::with_capacity(transformed_tokens.capacity());
-
-                transformed_tokens.extend(tokens[..start].iter().cloned());
-                transformed_spans.extend(original_spans[..start].iter().copied());
-
-                let replacement_span = (original_spans[start].0, original_spans[end - 1].1);
-                transformed_tokens.extend(pattern.to.iter().map(|token| (*token).to_string()));
-                transformed_spans.extend(std::iter::repeat_n(replacement_span, pattern.to.len()));
-
-                transformed_tokens.extend(tokens[end..].iter().cloned());
-                transformed_spans.extend(original_spans[end..].iter().copied());
-
                 variants.push(TokenHypothesis {
-                    tokens: transformed_tokens,
-                    spans: transformed_spans,
+                    tokens: second.tokens,
+                    spans: second.spans,
+                    confusion_count: first.confusion_count + second.confusion_count,
                 });
             }
         }
@@ -676,7 +757,7 @@ impl PhoneticCommandAnalyzerV3 {
                     ngram,
                     short_word_max_len,
                     encoder,
-                    1,
+                    hypothesis.confusion_count,
                 ));
             }
         }
