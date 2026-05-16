@@ -58,6 +58,26 @@ const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["чарли"],
     },
     SttConfusionPattern {
+        from: &["ответа", "такой"],
+        to: &["отряд", "атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["что", "или", "это", "такой"],
+        to: &["чарли", "атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["что", "это", "такой"],
+        to: &["чарли", "атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["это", "такой"],
+        to: &["отряд", "атакуй"],
+    },
+    SttConfusionPattern {
+        from: &["а", "ты", "отсе"],
+        to: &["отряд", "все"],
+    },
+    SttConfusionPattern {
         from: &["а", "тогда", "ты", "такой"],
         to: &["отряд", "атакуй"],
     },
@@ -116,6 +136,26 @@ const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
     SttConfusionPattern {
         from: &["брал"],
         to: &["браво"],
+    },
+    SttConfusionPattern {
+        from: &["бравый"],
+        to: &["браво"],
+    },
+    SttConfusionPattern {
+        from: &["чарля"],
+        to: &["чарли"],
+    },
+    SttConfusionPattern {
+        from: &["альфа", "альфа"],
+        to: &["альфа"],
+    },
+    SttConfusionPattern {
+        from: &["браво", "браво"],
+        to: &["браво"],
+    },
+    SttConfusionPattern {
+        from: &["чарли", "чарли"],
+        to: &["чарли"],
     },
     SttConfusionPattern {
         from: &["что", "или", "это"],
@@ -193,6 +233,7 @@ struct CommandIndex {
     expanded_phrases: Vec<ExpandedPhrase>,
     expanded_by_word_count: HashMap<usize, Vec<usize>>,
     subject_directive_context_tokens: HashSet<String>,
+    subject_directive_context_alias_tokens: HashSet<String>,
 }
 
 struct IndexCache {
@@ -738,10 +779,18 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
         }
     }
 
+    let subject_directive_context_alias_tokens: HashSet<String> = STT_CONFUSION_PATTERNS
+        .iter()
+        .filter(|pattern| pattern.from.len() == 1 && pattern.to.len() == 1)
+        .filter(|pattern| subject_directive_context_tokens.contains(pattern.to[0]))
+        .map(|pattern| pattern.from[0].to_string())
+        .collect();
+
     CommandIndex {
         expanded_phrases,
         expanded_by_word_count,
         subject_directive_context_tokens,
+        subject_directive_context_alias_tokens,
     }
 }
 
@@ -1379,6 +1428,7 @@ impl PhoneticCommandAnalyzerV3 {
         variations: &[Variation],
         top_n: usize,
         encoder: &dyn PhoneticEncoder,
+        tokens: &[String],
     ) -> Option<ScoredCandidate> {
         let mut best: Option<ScoredCandidate> = None;
 
@@ -1404,6 +1454,9 @@ impl PhoneticCommandAnalyzerV3 {
                     original_end: variation.original_end,
                     variation_text: variation.text.clone(),
                 };
+                if Self::has_subject_context_outside_span(index, &scored, tokens) {
+                    continue;
+                }
 
                 match &best {
                     Some(current) => {
@@ -1440,7 +1493,10 @@ impl PhoneticCommandAnalyzerV3 {
         tokens[..start]
             .iter()
             .chain(tokens[end..].iter())
-            .any(|token| index.subject_directive_context_tokens.contains(token))
+            .any(|token| {
+                index.subject_directive_context_tokens.contains(token)
+                    || index.subject_directive_context_alias_tokens.contains(token)
+            })
     }
 
     fn to_output(index: &CommandIndex, best: Option<ScoredCandidate>) -> AnalyzeOutput {
@@ -1607,8 +1663,13 @@ impl PhoneticCommandAnalyzerV3 {
                 compound: Vec::new(),
             };
         }
-
         let significant = Self::significant_word_count(&tokens, self.short_word_max_len);
+        if tokens.len() == 1 && significant == 0 {
+            return AnalyzeOutput {
+                flat: Vec::new(),
+                compound: Vec::new(),
+            };
+        }
         if significant > self.early_gate_max_words {
             return AnalyzeOutput {
                 flat: Vec::new(),
@@ -1632,7 +1693,8 @@ impl PhoneticCommandAnalyzerV3 {
             };
         }
 
-        let best = Self::find_best_candidate(index, &variations, self.top_n, &*self.encoder);
+        let best =
+            Self::find_best_candidate(index, &variations, self.top_n, &*self.encoder, &tokens);
         let Some(best) = best else {
             return AnalyzeOutput {
                 flat: Vec::new(),
@@ -1642,13 +1704,6 @@ impl PhoneticCommandAnalyzerV3 {
 
         if std::env::var("MECH_COMM_ANALYZER_DIAG").as_deref() == Ok("1") {
             Self::log_diagnostics(index, &variations, self.top_n, &*self.encoder);
-        }
-
-        if Self::has_subject_context_outside_span(index, &best, &tokens) {
-            return AnalyzeOutput {
-                flat: Vec::new(),
-                compound: Vec::new(),
-            };
         }
 
         if best.score.final_score < self.min_confidence {

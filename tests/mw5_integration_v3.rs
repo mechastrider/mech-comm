@@ -575,8 +575,26 @@ fn analyze_exact_phrases_from_preset() {
                 ],
             )],
         ),
+        (
+            "бравый чарли атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
         ("отряд и альфа атакуйте", vec![]),
-        ("альфа альфа атакуйте", vec![]),
+        (
+            "альфа альфа атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
         // Phonetic approximations in compound
         (
             "весь отряд а такую",
@@ -686,6 +704,27 @@ fn analyze_exact_phrases_from_preset() {
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "ответа такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты отсе за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
             )],
         ),
         (
@@ -899,6 +938,19 @@ fn analyze_exact_phrases_from_preset() {
         ("так как у", vec![]),
         ("краше", vec![]),
         ("как дела погода отличная", vec![]),
+        ("ой", vec![]),
+        (
+            "где тут был бравый чарля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
     ];
 
     let mut failures = Vec::new();
@@ -1012,6 +1064,27 @@ fn selected_stt_confusion_phrases_match_expected() {
             )],
         ),
         (
+            "ответа такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "это такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "а ты отсе за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
             "ответ атакуй",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1068,6 +1141,38 @@ fn selected_stt_confusion_phrases_match_expected() {
                 &["to_first_lancemate", "attack"],
             )],
         ),
+        (
+            "бравый чарли атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "альфа альфа атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        ("ой", vec![]),
+        (
+            "где тут был бравый чарля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
     ];
 
     for (text, expected) in cases {
@@ -1095,6 +1200,7 @@ fn raw_analyzer_rejects_session_false_positives() {
         "альфа посмотри что там",
         "каких у тебя на сегоднястители",
         "афина",
+        "ой",
     ] {
         let result = analyze_text(&analyzer, text);
         assert!(
