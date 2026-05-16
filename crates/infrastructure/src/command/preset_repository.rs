@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use mech_comm_application::ports::preset_repository::PresetRepository;
 use mech_comm_domain::{
     AppError, AppResult, CommandAction, CommandNode, CommandNodeError, CommandSchema,
+    SubjectDirectiveDirective, SubjectDirectiveSubject,
 };
 use serde::{Deserialize, Serialize};
 use tracing;
@@ -54,6 +55,15 @@ impl JsonPresetRepository {
                     }
                     return;
                 }
+                "subjectDirective" | "subject_directive" => {
+                    for child in &node.subjects {
+                        Self::collect_leaves(child, out);
+                    }
+                    for child in &node.directives {
+                        Self::collect_leaves(child, out);
+                    }
+                    return;
+                }
                 _ => {
                     tracing::warn!(
                         node_type = %node_type,
@@ -76,6 +86,7 @@ impl JsonPresetRepository {
         match Self::node_type_or_command(node) {
             "sequence" => Self::parse_sequence(node),
             "oneOf" => Self::parse_one_of(node),
+            "subjectDirective" | "subject_directive" => Self::parse_subject_directive(node),
             "command" => Self::parse_leaf_node(node),
             other => {
                 tracing::warn!(
@@ -135,6 +146,67 @@ impl JsonPresetRepository {
             action,
             node.priority.unwrap_or(0),
             node.name.clone(),
+        )
+        .map_err(Self::node_err)
+    }
+
+    fn parse_subject_directive(node: &RawCommandNode) -> AppResult<CommandNode> {
+        let mut subjects = Vec::with_capacity(node.subjects.len());
+        for subject in &node.subjects {
+            subjects.push(Self::parse_subject_directive_subject(subject)?);
+        }
+
+        let mut directives = Vec::with_capacity(node.directives.len());
+        for directive in &node.directives {
+            directives.push(Self::parse_subject_directive_directive(directive)?);
+        }
+
+        CommandNode::subject_directive(
+            &node.name,
+            node.max_subjects.unwrap_or(1),
+            node.subject_noise_words.clone(),
+            subjects,
+            directives,
+        )
+        .map_err(Self::node_err)
+    }
+
+    fn parse_subject_directive_subject(
+        node: &RawCommandNode,
+    ) -> AppResult<SubjectDirectiveSubject> {
+        let action = node.action.as_ref().ok_or_else(|| AppError::Preset {
+            msg: format!("subjectDirective subject '{}' is missing action", node.name),
+        })?;
+
+        SubjectDirectiveSubject::new(
+            &node.name,
+            node.phrase_variations.clone(),
+            Self::json_action_to_domain(action)?,
+            node.priority.unwrap_or(0),
+            node.name.clone(),
+            node.groups.clone(),
+            node.can_combine.unwrap_or(false),
+        )
+        .map_err(Self::node_err)
+    }
+
+    fn parse_subject_directive_directive(
+        node: &RawCommandNode,
+    ) -> AppResult<SubjectDirectiveDirective> {
+        let action = node.action.as_ref().ok_or_else(|| AppError::Preset {
+            msg: format!(
+                "subjectDirective directive '{}' is missing action",
+                node.name
+            ),
+        })?;
+
+        SubjectDirectiveDirective::new(
+            &node.name,
+            node.phrase_variations.clone(),
+            Self::json_action_to_domain(action)?,
+            node.priority.unwrap_or(0),
+            node.name.clone(),
+            node.allowed_subject_groups.clone(),
         )
         .map_err(Self::node_err)
     }
@@ -255,6 +327,13 @@ impl PresetRepository for JsonPresetRepository {
                 action: Some(s.action.clone().into()),
                 node_type: None,
                 commands: Vec::new(),
+                max_subjects: None,
+                subject_noise_words: Vec::new(),
+                subjects: Vec::new(),
+                directives: Vec::new(),
+                groups: Vec::new(),
+                can_combine: None,
+                allowed_subject_groups: Vec::new(),
             })
             .collect();
 
@@ -309,6 +388,20 @@ struct RawCommandNode {
     node_type: Option<String>,
     #[serde(default)]
     commands: Vec<RawCommandNode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_subjects: Option<usize>,
+    #[serde(default)]
+    subject_noise_words: Vec<String>,
+    #[serde(default)]
+    subjects: Vec<RawCommandNode>,
+    #[serde(default)]
+    directives: Vec<RawCommandNode>,
+    #[serde(default)]
+    groups: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    can_combine: Option<bool>,
+    #[serde(default)]
+    allowed_subject_groups: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -508,6 +601,194 @@ mod tests {
         assert!(names.contains(&"to_all"));
         assert!(names.contains(&"to_first"));
         assert!(names.contains(&"fire"));
+    }
+
+    #[test]
+    fn subject_directive_extracts_subjects_and_directives() {
+        let json = r#"{
+            "title": "test",
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "subjectDirective",
+                    "max_subjects": 2,
+                    "subject_noise_words": ["и"],
+                    "subjects": [
+                        {
+                            "name": "alpha",
+                            "phrase_variations": ["альфа"],
+                            "groups": ["lancemate"],
+                            "can_combine": true,
+                            "priority": 1,
+                            "action": { "type": "key_press", "key": "f2" }
+                        }
+                    ],
+                    "directives": [
+                        {
+                            "name": "attack",
+                            "phrase_variations": ["атакуй"],
+                            "allowed_subject_groups": ["lancemate"],
+                            "priority": 2,
+                            "action": { "type": "key_press", "key": "f1" }
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        let preset: PresetFile = serde_json::from_str(json).unwrap();
+        let schemas = JsonPresetRepository::extract_leaf_commands(&preset.commands);
+
+        let names: Vec<&str> = schemas.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(names, vec!["alpha", "attack"]);
+    }
+
+    #[test]
+    fn subject_directive_loads_tree_shape() {
+        let json = r#"{
+            "title": "test",
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "subjectDirective",
+                    "max_subjects": 2,
+                    "subject_noise_words": ["и"],
+                    "subjects": [
+                        {
+                            "name": "alpha",
+                            "phrase_variations": ["альфа"],
+                            "groups": ["lancemate"],
+                            "can_combine": true,
+                            "priority": 1,
+                            "action": { "type": "key_press", "key": "f2" }
+                        }
+                    ],
+                    "directives": [
+                        {
+                            "name": "attack",
+                            "phrase_variations": ["атакуй"],
+                            "allowed_subject_groups": ["lancemate"],
+                            "priority": 2,
+                            "action": { "type": "key_press", "key": "f1" }
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("subject_directive.json"), json).unwrap();
+        let repo = JsonPresetRepository::new(dir.path());
+        let nodes = repo.load_preset_nodes("subject_directive").unwrap();
+
+        assert_eq!(nodes.len(), 1);
+        assert!(matches!(&nodes[0], CommandNode::SubjectDirective { .. }));
+    }
+
+    #[test]
+    fn subject_directive_rejects_missing_group_metadata() {
+        let cases = [
+            r#"{
+                "title": "test",
+                "commands": [
+                    {
+                        "name": "order",
+                        "type": "subjectDirective",
+                        "max_subjects": 2,
+                        "subjects": [],
+                        "directives": [
+                            {
+                                "name": "attack",
+                                "phrase_variations": ["атакуй"],
+                                "allowed_subject_groups": ["lancemate"],
+                                "action": { "type": "key_press", "key": "f1" }
+                            }
+                        ]
+                    }
+                ]
+            }"#,
+            r#"{
+                "title": "test",
+                "commands": [
+                    {
+                        "name": "order",
+                        "type": "subjectDirective",
+                        "max_subjects": 2,
+                        "subjects": [
+                            {
+                                "name": "alpha",
+                                "phrase_variations": ["альфа"],
+                                "groups": [],
+                                "action": { "type": "key_press", "key": "f2" }
+                            }
+                        ],
+                        "directives": [
+                            {
+                                "name": "attack",
+                                "phrase_variations": ["атакуй"],
+                                "allowed_subject_groups": ["lancemate"],
+                                "action": { "type": "key_press", "key": "f1" }
+                            }
+                        ]
+                    }
+                ]
+            }"#,
+            r#"{
+                "title": "test",
+                "commands": [
+                    {
+                        "name": "order",
+                        "type": "subjectDirective",
+                        "max_subjects": 2,
+                        "subjects": [
+                            {
+                                "name": "alpha",
+                                "phrase_variations": ["альфа"],
+                                "groups": ["lancemate"],
+                                "action": { "type": "key_press", "key": "f2" }
+                            }
+                        ],
+                        "directives": [
+                            {
+                                "name": "attack",
+                                "phrase_variations": ["атакуй"],
+                                "allowed_subject_groups": [],
+                                "action": { "type": "key_press", "key": "f1" }
+                            }
+                        ]
+                    }
+                ]
+            }"#,
+            r#"{
+                "title": "test",
+                "commands": [
+                    {
+                        "name": "order",
+                        "type": "subjectDirective",
+                        "max_subjects": 2,
+                        "subjects": [
+                            {
+                                "name": "alpha",
+                                "phrase_variations": ["альфа"],
+                                "groups": ["lancemate"],
+                                "action": { "type": "key_press", "key": "f2" }
+                            }
+                        ],
+                        "directives": []
+                    }
+                ]
+            }"#,
+        ];
+
+        for (idx, json) in cases.iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("invalid.json"), json).unwrap();
+            let repo = JsonPresetRepository::new(dir.path());
+            assert!(
+                repo.load_preset_nodes("invalid").is_err(),
+                "case {idx} should fail"
+            );
+        }
     }
 
     #[test]

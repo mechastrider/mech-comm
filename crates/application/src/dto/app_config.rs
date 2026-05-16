@@ -153,7 +153,7 @@ pub enum KeyInputMode {
 
 const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
 const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
-const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
+const DEFAULT_MAX_NGRAM_LENGTH: usize = 8;
 const DEFAULT_MIN_CONFIDENCE: f32 = 0.70;
 const DEFAULT_V3_EARLY_GATE_MAX_WORDS: usize = 8;
 const DEFAULT_V3_TOP_N: usize = 5;
@@ -396,7 +396,7 @@ mod tests {
             command_analyzer: CommandAnalyzerConfig {
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
-                max_ngram_length: 4,
+                max_ngram_length: 8,
                 min_confidence: 0.70,
                 v3: CommandAnalyzerV3Config::default(),
                 execution_gate: CommandExecutionGateConfig::default(),
@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(config.audio.sample_rate, 16000);
         assert_eq!(config.keyboard.mode, KeyInputMode::ScanCodeWithExtended);
         assert!(config.active_preset_id.is_none());
-        assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert_eq!(config.command_analyzer.max_ngram_length, 8);
         assert_eq!(config.command_analyzer.min_confidence, 0.70);
         assert_eq!(config.command_analyzer.v3.early_gate_max_words, 8);
         assert_eq!(config.command_analyzer.v3.top_n, 5);

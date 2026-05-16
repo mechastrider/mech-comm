@@ -49,16 +49,16 @@ fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
 
     // Merge system commands like the desktop app does
     let all_nodes = merge_nodes_with_system(preset_nodes);
-    let min_confidence = AppConfig::default().command_analyzer.min_confidence;
+    let analyzer_config = AppConfig::default().command_analyzer;
 
     PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(all_nodes)),
         Box::new(RussianPhoneticEncoder),
-        4,
-        min_confidence,
-        8,
-        5,
-        3,
+        analyzer_config.max_ngram_length,
+        analyzer_config.min_confidence,
+        analyzer_config.v3.early_gate_max_words,
+        analyzer_config.v3.top_n,
+        analyzer_config.v3.short_word_max_len,
     )
 }
 
@@ -130,6 +130,18 @@ fn collect_node_ids(node: &CommandNode, out: &mut HashSet<String>) {
         CommandNode::Sequence { children, .. } | CommandNode::OneOf { children, .. } => {
             for ch in children {
                 collect_node_ids(ch, out);
+            }
+        }
+        CommandNode::SubjectDirective {
+            subjects,
+            directives,
+            ..
+        } => {
+            for subject in subjects {
+                out.insert(subject.id.clone());
+            }
+            for directive in directives {
+                out.insert(directive.id.clone());
             }
         }
     }
@@ -512,6 +524,59 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_third_lancemate", "cease_fire"],
             )],
         ),
+        // Multi-subject order fan-out
+        (
+            "альфа и чарли атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_first_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "альфа чарли атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_first_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "чарли альфа атакуйте",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_third_lancemate",
+                    "attack",
+                    "to_first_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "альфа браво чарли атакуйте цель",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_first_lancemate",
+                    "attack",
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        ("отряд и альфа атакуйте", vec![]),
+        ("альфа альфа атакуйте", vec![]),
         // Phonetic approximations in compound
         (
             "весь отряд а такую",

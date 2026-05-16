@@ -6,7 +6,10 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
 
 use mech_comm_application::ports::CommandAnalyzer;
-use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
+use mech_comm_domain::{
+    CommandNode, CompoundRecognizedCommand, RecognizedCommand, SubjectDirectiveDirective,
+    SubjectDirectiveSubject,
+};
 
 use super::phonetic_encoder::{levenshtein_similarity, PhoneticEncoder};
 
@@ -157,6 +160,21 @@ struct NodeExpansion {
     phrase_parts: Vec<String>,
     leaf_ids: Vec<String>,
     leaf_phrases: Vec<Vec<String>>,
+    reject_subject_context_outside_span: bool,
+}
+
+#[derive(Clone)]
+struct SubjectPhraseExpansion {
+    id: String,
+    phrase_parts: Vec<String>,
+    groups: Vec<String>,
+    can_combine: bool,
+}
+
+struct DirectivePhraseExpansion {
+    id: String,
+    phrase_parts: Vec<String>,
+    allowed_subject_groups: Vec<String>,
 }
 
 struct ExpandedPhrase {
@@ -168,10 +186,13 @@ struct ExpandedPhrase {
     leaf_ids: Vec<String>,
     leaf_phrases: Vec<Vec<String>>,
     word_count: usize,
+    reject_subject_context_outside_span: bool,
 }
 
 struct CommandIndex {
     expanded_phrases: Vec<ExpandedPhrase>,
+    expanded_by_word_count: HashMap<usize, Vec<usize>>,
+    subject_directive_context_tokens: HashSet<String>,
 }
 
 struct IndexCache {
@@ -279,6 +300,41 @@ fn hash_node(node: &CommandNode, hasher: &mut DefaultHasher) {
             id.hash(hasher);
             hash_command_tree(children, hasher);
         }
+        CommandNode::SubjectDirective {
+            id,
+            max_subjects,
+            subject_noise_words,
+            subjects,
+            directives,
+        } => {
+            3u8.hash(hasher);
+            id.hash(hasher);
+            max_subjects.hash(hasher);
+            for word in subject_noise_words {
+                word.hash(hasher);
+            }
+            for subject in subjects {
+                subject.id.hash(hasher);
+                subject.priority.hash(hasher);
+                subject.can_combine.hash(hasher);
+                for phrase in &subject.phrase_variations {
+                    phrase.hash(hasher);
+                }
+                for group in &subject.groups {
+                    group.hash(hasher);
+                }
+            }
+            for directive in directives {
+                directive.id.hash(hasher);
+                directive.priority.hash(hasher);
+                for phrase in &directive.phrase_variations {
+                    phrase.hash(hasher);
+                }
+                for group in &directive.allowed_subject_groups {
+                    group.hash(hasher);
+                }
+            }
+        }
     }
 }
 
@@ -300,7 +356,248 @@ fn node_id_and_priority(node: &CommandNode) -> (String, u32) {
                 .unwrap_or(0);
             (id.clone(), max_prio)
         }
+        CommandNode::SubjectDirective {
+            id,
+            subjects,
+            directives,
+            ..
+        } => {
+            let max_prio = subjects
+                .iter()
+                .map(|s| s.priority)
+                .chain(directives.iter().map(|d| d.priority))
+                .max()
+                .unwrap_or(0);
+            (id.clone(), max_prio)
+        }
     }
+}
+
+fn phrase_words(phrase: &str) -> Vec<String> {
+    phrase.split_whitespace().map(String::from).collect()
+}
+
+fn subject_phrase_expansions(subject: &SubjectDirectiveSubject) -> Vec<SubjectPhraseExpansion> {
+    subject
+        .phrase_variations
+        .iter()
+        .map(|phrase| SubjectPhraseExpansion {
+            id: subject.id.clone(),
+            phrase_parts: phrase_words(phrase),
+            groups: subject.groups.clone(),
+            can_combine: subject.can_combine,
+        })
+        .filter(|expansion| !expansion.phrase_parts.is_empty())
+        .collect()
+}
+
+fn directive_phrase_expansions(
+    directive: &SubjectDirectiveDirective,
+) -> Vec<DirectivePhraseExpansion> {
+    directive
+        .phrase_variations
+        .iter()
+        .map(|phrase| DirectivePhraseExpansion {
+            id: directive.id.clone(),
+            phrase_parts: phrase_words(phrase),
+            allowed_subject_groups: directive.allowed_subject_groups.clone(),
+        })
+        .filter(|expansion| !expansion.phrase_parts.is_empty())
+        .collect()
+}
+
+fn directive_allows_subject(
+    directive: &DirectivePhraseExpansion,
+    subject: &SubjectPhraseExpansion,
+) -> bool {
+    subject
+        .groups
+        .iter()
+        .any(|group| directive.allowed_subject_groups.contains(group))
+}
+
+fn subject_index_permutations(total: usize, len: usize) -> Vec<Vec<usize>> {
+    fn rec(
+        total: usize,
+        len: usize,
+        current: &mut Vec<usize>,
+        used: &mut HashSet<usize>,
+        out: &mut Vec<Vec<usize>>,
+    ) {
+        if current.len() == len {
+            out.push(current.clone());
+            return;
+        }
+
+        for idx in 0..total {
+            if used.contains(&idx) {
+                continue;
+            }
+            used.insert(idx);
+            current.push(idx);
+            rec(total, len, current, used, out);
+            current.pop();
+            used.remove(&idx);
+        }
+    }
+
+    let mut out = Vec::new();
+    rec(total, len, &mut Vec::new(), &mut HashSet::new(), &mut out);
+    out
+}
+
+fn subject_index_combinations(total: usize, len: usize) -> Vec<Vec<usize>> {
+    fn rec(
+        total: usize,
+        len: usize,
+        start: usize,
+        current: &mut Vec<usize>,
+        out: &mut Vec<Vec<usize>>,
+    ) {
+        if current.len() == len {
+            out.push(current.clone());
+            return;
+        }
+
+        for idx in start..total {
+            current.push(idx);
+            rec(total, len, idx + 1, current, out);
+            current.pop();
+        }
+    }
+
+    let mut out = Vec::new();
+    rec(total, len, 0, &mut Vec::new(), &mut out);
+    out
+}
+
+fn subject_index_orders(total: usize, len: usize) -> Vec<Vec<usize>> {
+    if len <= 2 {
+        subject_index_permutations(total, len)
+    } else {
+        subject_index_combinations(total, len)
+    }
+}
+
+fn subject_phrase_combinations(
+    selected: &[Vec<SubjectPhraseExpansion>],
+) -> Vec<Vec<SubjectPhraseExpansion>> {
+    let mut result: Vec<Vec<SubjectPhraseExpansion>> = vec![Vec::new()];
+    for variants in selected {
+        let mut next = Vec::new();
+        for prefix in &result {
+            for variant in variants {
+                let mut combined = prefix.clone();
+                combined.push(variant.clone());
+                next.push(combined);
+            }
+        }
+        result = next;
+    }
+    result
+}
+
+fn separator_options(subject_noise_words: &[String]) -> Vec<Vec<String>> {
+    let mut options = vec![Vec::new()];
+    options.extend(
+        subject_noise_words
+            .iter()
+            .map(|word| phrase_words(word))
+            .filter(|words| !words.is_empty()),
+    );
+    options
+}
+
+fn build_subject_directive_expansion(
+    subjects: &[SubjectPhraseExpansion],
+    directive: &DirectivePhraseExpansion,
+    separators: &[Vec<String>],
+) -> Vec<NodeExpansion> {
+    let mut result: Vec<NodeExpansion> = vec![NodeExpansion {
+        phrase_parts: subjects[0].phrase_parts.clone(),
+        leaf_ids: Vec::new(),
+        leaf_phrases: vec![subjects[0].phrase_parts.clone()],
+        reject_subject_context_outside_span: true,
+    }];
+
+    for subject in subjects.iter().skip(1) {
+        let mut next = Vec::new();
+        for prefix in &result {
+            for separator in separators {
+                let mut expansion = prefix.clone();
+                let mut leaf_phrase = Vec::new();
+                expansion.phrase_parts.extend(separator.clone());
+                leaf_phrase.extend(separator.clone());
+                expansion.phrase_parts.extend(subject.phrase_parts.clone());
+                leaf_phrase.extend(subject.phrase_parts.clone());
+                expansion.leaf_phrases.push(leaf_phrase);
+                next.push(expansion);
+            }
+        }
+        result = next;
+    }
+
+    for expansion in &mut result {
+        expansion
+            .phrase_parts
+            .extend(directive.phrase_parts.clone());
+        expansion.leaf_phrases.push(directive.phrase_parts.clone());
+        for subject in subjects {
+            expansion.leaf_ids.push(subject.id.clone());
+            expansion.leaf_ids.push(directive.id.clone());
+        }
+    }
+
+    result
+}
+
+fn expand_subject_directive(
+    max_subjects: usize,
+    subject_noise_words: &[String],
+    subjects: &[SubjectDirectiveSubject],
+    directives: &[SubjectDirectiveDirective],
+) -> Vec<NodeExpansion> {
+    let subject_variants: Vec<Vec<SubjectPhraseExpansion>> =
+        subjects.iter().map(subject_phrase_expansions).collect();
+    let directive_variants: Vec<DirectivePhraseExpansion> = directives
+        .iter()
+        .flat_map(directive_phrase_expansions)
+        .collect();
+    let separators = separator_options(subject_noise_words);
+    let mut result = Vec::new();
+
+    for subject_count in 1..=max_subjects.min(subject_variants.len()) {
+        for indices in subject_index_orders(subject_variants.len(), subject_count) {
+            let selected_variants: Vec<Vec<SubjectPhraseExpansion>> = indices
+                .iter()
+                .map(|idx| subject_variants[*idx].clone())
+                .collect();
+            if subject_count > 1
+                && selected_variants
+                    .iter()
+                    .any(|variants| variants.first().is_some_and(|subject| !subject.can_combine))
+            {
+                continue;
+            }
+            for subject_combo in subject_phrase_combinations(&selected_variants) {
+                for directive in &directive_variants {
+                    if !subject_combo
+                        .iter()
+                        .all(|subject| directive_allows_subject(directive, subject))
+                    {
+                        continue;
+                    }
+                    result.extend(build_subject_directive_expansion(
+                        &subject_combo,
+                        directive,
+                        &separators,
+                    ));
+                }
+            }
+        }
+    }
+
+    result
 }
 
 fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
@@ -319,6 +616,7 @@ fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
                         phrase_parts: words.clone(),
                         leaf_ids: vec![id.clone()],
                         leaf_phrases: vec![words],
+                        reject_subject_context_outside_span: false,
                     }
                 })
                 .collect()
@@ -352,28 +650,67 @@ fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
                 let mut phrases = Vec::new();
                 let mut leaves = Vec::new();
                 let mut leaf_phrases = Vec::new();
+                let mut reject_subject_context_outside_span = false;
                 for (child_idx, expansion_idx) in indices.iter().enumerate() {
                     let expansion = &children_expansions[child_idx][*expansion_idx];
                     phrases.extend(expansion.phrase_parts.clone());
                     leaves.extend(expansion.leaf_ids.clone());
                     leaf_phrases.extend(expansion.leaf_phrases.clone());
+                    reject_subject_context_outside_span |=
+                        expansion.reject_subject_context_outside_span;
                 }
                 result.push(NodeExpansion {
                     phrase_parts: phrases,
                     leaf_ids: leaves,
                     leaf_phrases,
+                    reject_subject_context_outside_span,
                 });
             }
 
             result
+        }
+        CommandNode::SubjectDirective {
+            max_subjects,
+            subject_noise_words,
+            subjects,
+            directives,
+            ..
+        } => expand_subject_directive(*max_subjects, subject_noise_words, subjects, directives),
+    }
+}
+
+fn collect_subject_directive_context_tokens(node: &CommandNode, out: &mut HashSet<String>) {
+    match node {
+        CommandNode::Leaf { .. } => {}
+        CommandNode::Sequence { children, .. } | CommandNode::OneOf { children, .. } => {
+            for child in children {
+                collect_subject_directive_context_tokens(child, out);
+            }
+        }
+        CommandNode::SubjectDirective {
+            subject_noise_words,
+            subjects,
+            ..
+        } => {
+            for phrase in subject_noise_words {
+                out.extend(phrase_words(phrase));
+            }
+            for subject in subjects {
+                for phrase in &subject.phrase_variations {
+                    out.extend(phrase_words(phrase));
+                }
+            }
         }
     }
 }
 
 fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandIndex {
     let mut expanded_phrases = Vec::new();
+    let mut expanded_by_word_count: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut subject_directive_context_tokens = HashSet::new();
 
     for node in nodes {
+        collect_subject_directive_context_tokens(node, &mut subject_directive_context_tokens);
         let expansions = expand_node(node);
         let (root_id, root_priority) = node_id_and_priority(node);
         for expansion in expansions {
@@ -381,6 +718,12 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
             let phrase = phrase_parts.join(" ");
             let phrase_no_spaces: String = phrase_parts.join("");
             let phoneme_key = encoder.encode(&phrase_no_spaces);
+            let word_count = phrase_parts.len();
+            let expanded_idx = expanded_phrases.len();
+            expanded_by_word_count
+                .entry(word_count)
+                .or_default()
+                .push(expanded_idx);
             expanded_phrases.push(ExpandedPhrase {
                 phrase,
                 phrase_no_spaces,
@@ -389,12 +732,17 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
                 root_priority,
                 leaf_ids: expansion.leaf_ids,
                 leaf_phrases: expansion.leaf_phrases,
-                word_count: phrase_parts.len(),
+                word_count,
+                reject_subject_context_outside_span: expansion.reject_subject_context_outside_span,
             });
         }
     }
 
-    CommandIndex { expanded_phrases }
+    CommandIndex {
+        expanded_phrases,
+        expanded_by_word_count,
+        subject_directive_context_tokens,
+    }
 }
 
 pub struct PhoneticCommandAnalyzerV3 {
@@ -767,33 +1115,61 @@ impl PhoneticCommandAnalyzerV3 {
     fn retrieve_top_candidates(
         index: &CommandIndex,
         variation_phonemes: &str,
+        variation_word_count: usize,
         top_n: usize,
     ) -> Vec<RetrievedCandidate> {
-        let mut scored: Vec<RetrievedCandidate> = index
-            .expanded_phrases
-            .iter()
-            .enumerate()
-            .map(|(expanded_idx, expanded)| RetrievedCandidate {
-                expanded_idx,
-                phoneme_similarity: levenshtein_similarity(
-                    variation_phonemes,
-                    &expanded.phoneme_key,
-                ),
-            })
-            .collect();
-
-        scored.sort_by(|a, b| {
-            let a_expanded = &index.expanded_phrases[a.expanded_idx];
-            let b_expanded = &index.expanded_phrases[b.expanded_idx];
-            b.phoneme_similarity
-                .partial_cmp(&a.phoneme_similarity)
+        fn retrieved_is_better(
+            index: &CommandIndex,
+            left: &RetrievedCandidate,
+            right: &RetrievedCandidate,
+        ) -> bool {
+            let left_expanded = &index.expanded_phrases[left.expanded_idx];
+            let right_expanded = &index.expanded_phrases[right.expanded_idx];
+            left.phoneme_similarity
+                .partial_cmp(&right.phoneme_similarity)
                 .unwrap_or(Ordering::Equal)
-                .then_with(|| b_expanded.root_priority.cmp(&a_expanded.root_priority))
-                .then_with(|| b_expanded.word_count.cmp(&a_expanded.word_count))
-                .then_with(|| b_expanded.phrase.len().cmp(&a_expanded.phrase.len()))
-        });
+                .then_with(|| {
+                    left_expanded
+                        .root_priority
+                        .cmp(&right_expanded.root_priority)
+                })
+                .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
+                .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
+                == Ordering::Greater
+        }
 
-        scored.truncate(top_n.max(1));
+        let limit = top_n.max(1);
+        let mut scored = Vec::with_capacity(limit);
+        let min_word_count = variation_word_count.saturating_sub(1);
+        let max_word_count = variation_word_count + 1;
+
+        for word_count in min_word_count..=max_word_count {
+            let Some(expanded_indices) = index.expanded_by_word_count.get(&word_count) else {
+                continue;
+            };
+            for &expanded_idx in expanded_indices {
+                let expanded = &index.expanded_phrases[expanded_idx];
+                let candidate = RetrievedCandidate {
+                    expanded_idx,
+                    phoneme_similarity: levenshtein_similarity(
+                        variation_phonemes,
+                        &expanded.phoneme_key,
+                    ),
+                };
+                let insert_at = scored
+                    .iter()
+                    .position(|current| retrieved_is_better(index, &candidate, current))
+                    .unwrap_or(scored.len());
+                if insert_at >= limit {
+                    continue;
+                }
+                scored.insert(insert_at, candidate);
+                if scored.len() > limit {
+                    scored.pop();
+                }
+            }
+        }
+
         scored
     }
 
@@ -1007,7 +1383,12 @@ impl PhoneticCommandAnalyzerV3 {
         let mut best: Option<ScoredCandidate> = None;
 
         for variation in variations {
-            let retrieved = Self::retrieve_top_candidates(index, &variation.phonemes, top_n);
+            let retrieved = Self::retrieve_top_candidates(
+                index,
+                &variation.phonemes,
+                variation.segment_count,
+                top_n,
+            );
             for candidate in retrieved {
                 let expanded = &index.expanded_phrases[candidate.expanded_idx];
                 let score = Self::score_candidate(
@@ -1036,6 +1417,30 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         best
+    }
+
+    fn has_subject_context_outside_span(
+        index: &CommandIndex,
+        best: &ScoredCandidate,
+        tokens: &[String],
+    ) -> bool {
+        let expanded = &index.expanded_phrases[best.expanded_idx];
+        if !expanded.reject_subject_context_outside_span
+            || index.subject_directive_context_tokens.is_empty()
+        {
+            return false;
+        }
+
+        let start = best.original_start.min(tokens.len());
+        let end = best.original_end.min(tokens.len());
+        if start == 0 && end >= tokens.len() {
+            return false;
+        }
+
+        tokens[..start]
+            .iter()
+            .chain(tokens[end..].iter())
+            .any(|token| index.subject_directive_context_tokens.contains(token))
     }
 
     fn to_output(index: &CommandIndex, best: Option<ScoredCandidate>) -> AnalyzeOutput {
@@ -1112,7 +1517,12 @@ impl PhoneticCommandAnalyzerV3 {
         let mut scored = Vec::new();
 
         for variation in variations {
-            for candidate in Self::retrieve_top_candidates(index, &variation.phonemes, top_n) {
+            for candidate in Self::retrieve_top_candidates(
+                index,
+                &variation.phonemes,
+                variation.segment_count,
+                top_n,
+            ) {
                 let expanded = &index.expanded_phrases[candidate.expanded_idx];
                 let score = Self::score_candidate(
                     variation,
@@ -1232,6 +1642,13 @@ impl PhoneticCommandAnalyzerV3 {
 
         if std::env::var("MECH_COMM_ANALYZER_DIAG").as_deref() == Ok("1") {
             Self::log_diagnostics(index, &variations, self.top_n, &*self.encoder);
+        }
+
+        if Self::has_subject_context_outside_span(index, &best, &tokens) {
+            return AnalyzeOutput {
+                flat: Vec::new(),
+                compound: Vec::new(),
+            };
         }
 
         if best.score.final_score < self.min_confidence {
@@ -1406,6 +1823,7 @@ mod tests {
         let top = PhoneticCommandAnalyzerV3::retrieve_top_candidates(
             &index,
             &RussianPhoneticEncoder.encode("атакуй"),
+            1,
             2,
         );
         assert_eq!(top.len(), 2);
