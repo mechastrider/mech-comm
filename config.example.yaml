@@ -35,7 +35,7 @@ ui:
 command_analyzer:
   phoneme_thresholds: [0.90, 0.85, 0.80]
   levenshtein_thresholds: [0.85, 0.75, 0.70]
-  max_ngram_length: 4
+  max_ngram_length: 8
   min_confidence: 0.70
   execution_gate:
     enabled: true

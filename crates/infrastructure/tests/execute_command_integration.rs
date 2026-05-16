@@ -2,11 +2,15 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::PipelineEvent;
-use mech_comm_application::ports::{EventSink, NoopSystemCommandEffects};
+use mech_comm_application::ports::{
+    EventSink, KeyboardController, NoopSystemCommandEffects, PresetRepository,
+};
 use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
-use mech_comm_domain::{CommandAction, CommandNode, CommandSchema};
+use mech_comm_domain::{AppResult, CommandAction, CommandNode, CommandSchema};
 
-use mech_comm_infrastructure::command::{PhoneticCommandAnalyzerV3, RussianPhoneticEncoder};
+use mech_comm_infrastructure::command::{
+    JsonPresetRepository, PhoneticCommandAnalyzerV3, RussianPhoneticEncoder,
+};
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 
 struct VecSink {
@@ -51,6 +55,40 @@ fn integration_schemas() -> Vec<CommandSchema> {
     ]
 }
 
+#[derive(Default)]
+struct RecordingKeyboard {
+    taps: std::sync::Mutex<Vec<String>>,
+}
+
+impl RecordingKeyboard {
+    fn taps(&self) -> Vec<String> {
+        self.taps.lock().unwrap().clone()
+    }
+}
+
+impl KeyboardController for RecordingKeyboard {
+    fn tap(&self, key: &str) -> AppResult<()> {
+        self.taps.lock().unwrap().push(key.to_string());
+        Ok(())
+    }
+
+    fn press(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+
+    fn release(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+
+    fn combo(&self, _keys: &[String]) -> AppResult<()> {
+        Ok(())
+    }
+
+    fn hold(&self, _key: &str, _duration_ms: u64) -> AppResult<()> {
+        Ok(())
+    }
+}
+
 fn nodes_from_schemas(schemas: &[CommandSchema]) -> Vec<CommandNode> {
     schemas
         .iter()
@@ -65,6 +103,14 @@ fn nodes_from_schemas(schemas: &[CommandSchema]) -> Vec<CommandNode> {
             .expect("valid test schema should convert to leaf node")
         })
         .collect()
+}
+
+fn presets_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap()
+        .join("presets")
 }
 
 #[test]
@@ -174,4 +220,37 @@ fn execute_no_match_with_real_analyzer() {
     let results = uc.execute("привет мир").unwrap();
     assert!(results.is_empty());
     assert!(sink.events().is_empty());
+}
+
+#[test]
+fn execute_multi_subject_order_with_real_analyzer() {
+    let repo = JsonPresetRepository::new(presets_dir());
+    let schemas = repo.load_preset("mw5mercs.default").unwrap();
+    let command_nodes = repo.load_preset_nodes("mw5mercs.default").unwrap();
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(command_nodes)),
+        Box::new(RussianPhoneticEncoder),
+        8,
+        0.70,
+        8,
+        5,
+        3,
+    );
+    let keyboard = Arc::new(RecordingKeyboard::default());
+    let sink = Arc::new(VecSink::new());
+
+    let uc = ExecuteCommandUseCase::new(
+        keyboard.clone(),
+        Arc::new(analyzer),
+        sink,
+        Arc::new(RwLock::new(schemas)),
+        ExecuteCommandOptions::default(),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
+    );
+
+    let results = uc.execute("альфа чарли атакуйте").unwrap();
+
+    assert_eq!(results.len(), 4);
+    assert_eq!(keyboard.taps(), vec!["f2", "f1", "f4", "f1"]);
 }

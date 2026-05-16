@@ -12,6 +12,7 @@ default = []
 vosk = ["mech-comm-infrastructure/vosk"]
 vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
 sherpa = ["mech-comm-infrastructure/sherpa"]
+whisper = ["mech-comm-infrastructure/whisper"]
 
 [dependencies]
 mech-comm-domain = { path = "../domain" }

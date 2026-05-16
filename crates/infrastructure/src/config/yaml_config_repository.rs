@@ -202,7 +202,7 @@ command_analyzer:
         let config = repo.load().unwrap();
 
         assert_eq!(config.command_analyzer.min_confidence, 0.75);
-        assert_eq!(config.command_analyzer.max_ngram_length, 4);
+        assert_eq!(config.command_analyzer.max_ngram_length, 8);
     }
 
     #[test]

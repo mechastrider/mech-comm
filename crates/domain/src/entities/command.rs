@@ -111,6 +111,13 @@ pub enum CommandNode {
         id: String,
         children: Vec<CommandNode>,
     },
+    SubjectDirective {
+        id: String,
+        max_subjects: usize,
+        subject_noise_words: Vec<String>,
+        subjects: Vec<SubjectDirectiveSubject>,
+        directives: Vec<SubjectDirectiveDirective>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +126,108 @@ pub enum CommandNodeError {
     NoPhraseVariations,
     EmptyPhraseVariation,
     EmptyChildren,
+    EmptyGroups,
+    EmptyAllowedSubjectGroups,
+    EmptySubjects,
+    EmptyDirectives,
+    ZeroMaxSubjects,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubjectDirectiveSubject {
+    pub id: String,
+    pub phrase_variations: Vec<String>,
+    pub action: CommandAction,
+    pub priority: u32,
+    pub description: String,
+    pub groups: Vec<String>,
+    pub can_combine: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubjectDirectiveDirective {
+    pub id: String,
+    pub phrase_variations: Vec<String>,
+    pub action: CommandAction,
+    pub priority: u32,
+    pub description: String,
+    pub allowed_subject_groups: Vec<String>,
+}
+
+impl SubjectDirectiveSubject {
+    pub fn new(
+        id: impl Into<String>,
+        phrase_variations: Vec<String>,
+        action: CommandAction,
+        priority: u32,
+        description: impl Into<String>,
+        groups: Vec<String>,
+        can_combine: bool,
+    ) -> Result<Self, CommandNodeError> {
+        let id = id.into();
+        validate_leaf_like(&id, &phrase_variations)?;
+        validate_non_empty_words(&groups).map_err(|()| CommandNodeError::EmptyGroups)?;
+        Ok(Self {
+            id,
+            phrase_variations,
+            action,
+            priority,
+            description: description.into(),
+            groups,
+            can_combine,
+        })
+    }
+}
+
+impl SubjectDirectiveDirective {
+    pub fn new(
+        id: impl Into<String>,
+        phrase_variations: Vec<String>,
+        action: CommandAction,
+        priority: u32,
+        description: impl Into<String>,
+        allowed_subject_groups: Vec<String>,
+    ) -> Result<Self, CommandNodeError> {
+        let id = id.into();
+        validate_leaf_like(&id, &phrase_variations)?;
+        validate_non_empty_words(&allowed_subject_groups)
+            .map_err(|()| CommandNodeError::EmptyAllowedSubjectGroups)?;
+        Ok(Self {
+            id,
+            phrase_variations,
+            action,
+            priority,
+            description: description.into(),
+            allowed_subject_groups,
+        })
+    }
+}
+
+fn validate_leaf_like(id: &str, phrase_variations: &[String]) -> Result<(), CommandNodeError> {
+    if id.is_empty() {
+        return Err(CommandNodeError::EmptyId);
+    }
+    if phrase_variations.is_empty() {
+        return Err(CommandNodeError::NoPhraseVariations);
+    }
+    if phrase_variations.iter().any(|p| p.trim().is_empty()) {
+        return Err(CommandNodeError::EmptyPhraseVariation);
+    }
+    Ok(())
+}
+
+fn validate_non_empty_words(words: &[String]) -> Result<(), ()> {
+    if words.is_empty() || words.iter().any(|word| word.trim().is_empty()) {
+        return Err(());
+    }
+    Ok(())
+}
+
+fn validate_optional_words(words: &[String]) -> Result<(), CommandNodeError> {
+    if words.iter().any(|word| word.trim().is_empty()) {
+        return Err(CommandNodeError::EmptyPhraseVariation);
+    }
+    Ok(())
 }
 
 impl CommandNode {
@@ -130,15 +239,7 @@ impl CommandNode {
         description: impl Into<String>,
     ) -> Result<Self, CommandNodeError> {
         let id = id.into();
-        if id.is_empty() {
-            return Err(CommandNodeError::EmptyId);
-        }
-        if phrase_variations.is_empty() {
-            return Err(CommandNodeError::NoPhraseVariations);
-        }
-        if phrase_variations.iter().any(|p| p.trim().is_empty()) {
-            return Err(CommandNodeError::EmptyPhraseVariation);
-        }
+        validate_leaf_like(&id, &phrase_variations)?;
         Ok(Self::Leaf {
             id,
             phrase_variations,
@@ -176,11 +277,42 @@ impl CommandNode {
         Ok(Self::OneOf { id, children })
     }
 
+    pub fn subject_directive(
+        id: impl Into<String>,
+        max_subjects: usize,
+        subject_noise_words: Vec<String>,
+        subjects: Vec<SubjectDirectiveSubject>,
+        directives: Vec<SubjectDirectiveDirective>,
+    ) -> Result<Self, CommandNodeError> {
+        let id = id.into();
+        if id.is_empty() {
+            return Err(CommandNodeError::EmptyId);
+        }
+        if max_subjects == 0 {
+            return Err(CommandNodeError::ZeroMaxSubjects);
+        }
+        if subjects.is_empty() {
+            return Err(CommandNodeError::EmptySubjects);
+        }
+        if directives.is_empty() {
+            return Err(CommandNodeError::EmptyDirectives);
+        }
+        validate_optional_words(&subject_noise_words)?;
+        Ok(Self::SubjectDirective {
+            id,
+            max_subjects,
+            subject_noise_words,
+            subjects,
+            directives,
+        })
+    }
+
     pub fn id(&self) -> &str {
         match self {
             CommandNode::Leaf { id, .. } => id,
             CommandNode::Sequence { id, .. } => id,
             CommandNode::OneOf { id, .. } => id,
+            CommandNode::SubjectDirective { id, .. } => id,
         }
     }
 }
