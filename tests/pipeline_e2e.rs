@@ -27,7 +27,7 @@ use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandAction, CommandNode,
     CommandSchema,
 };
-use mech_comm_infrastructure::command::{PhoneticCommandAnalyzer, RussianPhoneticEncoder};
+use mech_comm_infrastructure::command::{PhoneticCommandAnalyzerV3, RussianPhoneticEncoder};
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 use mech_comm_infrastructure::vad::SileroVad;
 
@@ -291,6 +291,22 @@ fn test_schemas() -> Vec<CommandSchema> {
     ]
 }
 
+fn nodes_from_schemas(schemas: &[CommandSchema]) -> Vec<CommandNode> {
+    schemas
+        .iter()
+        .map(|schema| {
+            CommandNode::leaf(
+                schema.id.clone(),
+                schema.phrase_variations.clone(),
+                schema.action.clone(),
+                schema.priority,
+                schema.description.clone(),
+            )
+            .expect("valid test schema should convert to leaf node")
+        })
+        .collect()
+}
+
 fn require_models() {
     let silero = silero_model_path();
     let vosk = vosk_model_path();
@@ -380,12 +396,18 @@ impl PipelineRunner {
 
         let keyboard: Arc<dyn KeyboardController> = Arc::new(NoopKeyboardController);
         let schemas = Arc::new(RwLock::new(test_schemas()));
-        let command_nodes = Arc::new(RwLock::new(Vec::new()));
-        let analyzer = Arc::new(PhoneticCommandAnalyzer::new(
-            Arc::clone(&schemas),
+        let command_nodes = {
+            let schemas_snapshot = schemas.read().unwrap().clone();
+            Arc::new(RwLock::new(nodes_from_schemas(&schemas_snapshot)))
+        };
+        let analyzer = Arc::new(PhoneticCommandAnalyzerV3::new(
             Arc::clone(&command_nodes),
             Box::new(RussianPhoneticEncoder),
+            4,
             0.5,
+            8,
+            5,
+            3,
         ));
         let execute_uc = Arc::new(ExecuteCommandUseCase::new(
             keyboard,

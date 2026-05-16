@@ -216,7 +216,6 @@ fn run_with_real(
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
         mech_comm_infrastructure::command::create_command_analyzer(
-            Arc::clone(&schemas),
             Arc::clone(&command_nodes),
             &initial.command_analyzer,
             initial.command_analyzer.min_confidence,

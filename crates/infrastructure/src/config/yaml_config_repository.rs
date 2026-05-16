@@ -188,6 +188,24 @@ audio:
     }
 
     #[test]
+    fn legacy_command_analyzer_version_field_is_ignored() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.yaml");
+        let yaml = r#"
+command_analyzer:
+  version: v2
+  min_confidence: 0.75
+"#;
+        std::fs::write(&path, yaml).unwrap();
+
+        let repo = YamlConfigRepository::new(Some(path));
+        let config = repo.load().unwrap();
+
+        assert_eq!(config.command_analyzer.min_confidence, 0.75);
+        assert_eq!(config.command_analyzer.max_ngram_length, 4);
+    }
+
+    #[test]
     fn invalid_yaml_returns_config_error() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("config.yaml");

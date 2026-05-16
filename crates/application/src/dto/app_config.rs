@@ -151,15 +151,6 @@ pub enum KeyInputMode {
     ScanCodeWithExtended,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CommandAnalyzerVersion {
-    #[default]
-    V1,
-    V2,
-    V3,
-}
-
 const DEFAULT_PHONEME_THRESHOLDS: &[f32] = &[0.90, 0.85, 0.80];
 const DEFAULT_LEVENSHTEIN_THRESHOLDS: &[f32] = &[0.85, 0.75, 0.70];
 const DEFAULT_MAX_NGRAM_LENGTH: usize = 4;
@@ -217,8 +208,6 @@ fn default_execution_gate_enabled() -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CommandAnalyzerConfig {
-    #[serde(default)]
-    pub version: CommandAnalyzerVersion,
     #[serde(default = "default_phoneme_thresholds")]
     pub phoneme_thresholds: Vec<f32>,
     #[serde(default = "default_levenshtein_thresholds")]
@@ -275,7 +264,6 @@ pub struct DevDiagnosticsConfig {
 impl Default for CommandAnalyzerConfig {
     fn default() -> Self {
         Self {
-            version: CommandAnalyzerVersion::default(),
             phoneme_thresholds: default_phoneme_thresholds(),
             levenshtein_thresholds: default_levenshtein_thresholds(),
             max_ngram_length: default_max_ngram_length(),
@@ -406,7 +394,6 @@ mod tests {
             active_preset_id: Some("preset_1".into()),
             ui: UiPreferences::default(),
             command_analyzer: CommandAnalyzerConfig {
-                version: CommandAnalyzerVersion::V2,
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
                 levenshtein_thresholds: vec![0.85, 0.75, 0.70],
                 max_ngram_length: 4,
@@ -428,7 +415,6 @@ mod tests {
         assert_eq!(config.audio.sample_rate, 16000);
         assert_eq!(config.keyboard.mode, KeyInputMode::ScanCodeWithExtended);
         assert!(config.active_preset_id.is_none());
-        assert_eq!(config.command_analyzer.version, CommandAnalyzerVersion::V1);
         assert_eq!(config.command_analyzer.max_ngram_length, 4);
         assert_eq!(config.command_analyzer.min_confidence, 0.70);
         assert_eq!(config.command_analyzer.v3.early_gate_max_words, 8);

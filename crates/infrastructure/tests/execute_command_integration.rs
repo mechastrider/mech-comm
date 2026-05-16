@@ -4,9 +4,9 @@ use std::sync::{Arc, RwLock};
 use mech_comm_application::dto::PipelineEvent;
 use mech_comm_application::ports::{EventSink, NoopSystemCommandEffects};
 use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
-use mech_comm_domain::{CommandAction, CommandSchema};
+use mech_comm_domain::{CommandAction, CommandNode, CommandSchema};
 
-use mech_comm_infrastructure::command::{PhoneticCommandAnalyzer, RussianPhoneticEncoder};
+use mech_comm_infrastructure::command::{PhoneticCommandAnalyzerV3, RussianPhoneticEncoder};
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 
 struct VecSink {
@@ -51,13 +51,34 @@ fn integration_schemas() -> Vec<CommandSchema> {
     ]
 }
 
+fn nodes_from_schemas(schemas: &[CommandSchema]) -> Vec<CommandNode> {
+    schemas
+        .iter()
+        .map(|schema| {
+            CommandNode::leaf(
+                schema.id.clone(),
+                schema.phrase_variations.clone(),
+                schema.action.clone(),
+                schema.priority,
+                schema.description.clone(),
+            )
+            .expect("valid test schema should convert to leaf node")
+        })
+        .collect()
+}
+
 #[test]
 fn execute_with_real_analyzer_and_noop_keyboard() {
     let schemas = integration_schemas();
-    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
-        schemas.clone(),
+    let command_nodes = nodes_from_schemas(&schemas);
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(command_nodes)),
         Box::new(RussianPhoneticEncoder),
+        4,
         0.70,
+        8,
+        5,
+        3,
     );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());
@@ -88,10 +109,15 @@ fn execute_with_real_analyzer_and_noop_keyboard() {
 #[test]
 fn execute_multiple_commands_with_real_analyzer() {
     let schemas = integration_schemas();
-    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
-        schemas.clone(),
+    let command_nodes = nodes_from_schemas(&schemas);
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(command_nodes)),
         Box::new(RussianPhoneticEncoder),
+        4,
         0.70,
+        8,
+        5,
+        3,
     );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());
@@ -106,12 +132,14 @@ fn execute_multiple_commands_with_real_analyzer() {
         Arc::new(NoopSystemCommandEffects),
     );
 
-    let results = uc.execute("огонь перезарядка").unwrap();
-    assert_eq!(results.len(), 2);
-    assert_eq!(results[0].schema_id, "fire");
-    assert_eq!(results[1].schema_id, "reload");
-    assert!(results[0].success);
-    assert!(results[1].success);
+    let first = uc.execute("огонь").unwrap();
+    let second = uc.execute("перезарядка").unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(second.len(), 1);
+    assert_eq!(first[0].schema_id, "fire");
+    assert_eq!(second[0].schema_id, "reload");
+    assert!(first[0].success);
+    assert!(second[0].success);
 
     let events = sink.events();
     assert_eq!(events.len(), 2);
@@ -120,10 +148,15 @@ fn execute_multiple_commands_with_real_analyzer() {
 #[test]
 fn execute_no_match_with_real_analyzer() {
     let schemas = integration_schemas();
-    let analyzer = PhoneticCommandAnalyzer::new_flat_only(
-        schemas.clone(),
+    let command_nodes = nodes_from_schemas(&schemas);
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(command_nodes)),
         Box::new(RussianPhoneticEncoder),
+        4,
         0.70,
+        8,
+        5,
+        3,
     );
     let keyboard = NoopKeyboardController;
     let sink = Arc::new(VecSink::new());

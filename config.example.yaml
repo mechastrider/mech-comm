@@ -33,7 +33,6 @@ ui:
   first_run_completed: false
 
 command_analyzer:
-  version: v2
   phoneme_thresholds: [0.90, 0.85, 0.80]
   levenshtein_thresholds: [0.85, 0.75, 0.70]
   max_ngram_length: 4

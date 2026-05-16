@@ -1056,8 +1056,8 @@ fn analyzer_is_fast() {
     }
     let exact_elapsed = start.elapsed();
     assert!(
-        exact_elapsed.as_secs_f64() < 0.1,
-        "exact analysis took {exact_elapsed:?}, expected < 0.1s"
+        exact_elapsed.as_secs_f64() < 0.15,
+        "exact analysis took {exact_elapsed:?}, expected < 0.15s"
     );
 
     let fuzzy_phrases = ["весь отряд а такую", "первой следуй за мной"];

@@ -15,8 +15,6 @@
   - звуковой сигнал
 - удалить устаревший код
   - vosk
-  - command analyzer v1
-  - command analyzer v2
 - идея: серии директив "альфа и браво - атакуйте"
 - нейминг: presets или profiles?
 - CI

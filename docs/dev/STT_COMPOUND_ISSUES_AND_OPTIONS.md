@@ -1,12 +1,12 @@
 # STT + Compound Matching: обнаруженные проблемы и варианты решений
 
-Контекст: проект Mech-Comm, pipeline `STT -> CommandAnalyzerV2 -> execution gate -> execute`.
+Контекст: проект Mech-Comm, pipeline `STT -> CommandAnalyzerV3 -> execution gate -> execute`.
 Документ фиксирует наблюдения, чтобы продолжить работу в другой сессии без потери контекста.
 
 ## 1) Что было сделано
 
 - `execution_gate` перенесен на уровень `CommandAnalyzer` через декоратор `GatedCommandAnalyzer`.
-- `mw5_integration_v2` переведен на путь через gated analyzer.
+- `mw5_integration_v3` использует путь через gated analyzer.
 - Добавлен отдельный Sherpa STT интеграционный тест:
   - `tests/sherpa_stt_integration.rs`
   - аудио-фикстуры в `tests/fixtures/stt_sherpa`
@@ -43,12 +43,12 @@
 
 ## 4) Что уже пробовали в analyzer
 
-Пробовали усилить generic compound-anchor эвристику в `phonetic_analyzer_v2.rs`
+Пробовали усилить generic compound-anchor эвристику в analyzer
 (без хардкода под конкретные команды).
 
 Результат:
 
-- появились регрессии в baseline кейсах (`mw5_integration_v2`),
+- появились регрессии в baseline кейсах (`mw5_integration_v3`),
 - изменения были откатаны.
 
 Текущее состояние после отката:
@@ -110,7 +110,7 @@
    - must reject: `а ты это такой`
    - ambiguous ranking: `а то я надо за мной`
 4. Прогнать:
-   - `cargo test --test mw5_integration_v2 -- --nocapture`
+   - `cargo test --test mw5_integration_v3 -- --nocapture`
    - Sherpa STT fixture test с текущим config/hotwords режимом
 5. Оставить только изменения, проходящие baseline без новых regressions.
 
@@ -119,7 +119,7 @@
 ```powershell
 # Analyzer diagnostics
 $env:MECH_COMM_ANALYZER_DIAG="1"
-cargo test --test mw5_integration_v2 analyze_exact_phrases_from_preset -- --nocapture
+cargo test --test mw5_integration_v3 analyze_exact_phrases_from_preset -- --nocapture
 
 # Sherpa STT fixtures
 .\run.sherpa-stt-test.local.ps1

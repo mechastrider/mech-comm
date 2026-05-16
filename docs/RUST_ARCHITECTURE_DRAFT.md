@@ -64,7 +64,7 @@
 │   │       │   ├── windows_send_input.rs
 │   │       │   └── noop_keyboard.rs
 │   │       ├── command/
-│   │       │   ├── phonetic_analyzer.rs
+│   │       │   ├── phonetic_analyzer_v3.rs
 │   │       │   └── preset_repository.rs
 │   │       ├── config/
 │   │       │   └── yaml_config_repository.rs
