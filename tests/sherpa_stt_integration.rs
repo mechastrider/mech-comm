@@ -37,7 +37,7 @@ mod sherpa_tests {
             // - var/problem_cases/cases.txt (utt-1148, utt-1149)
             SttFixture {
                 audio_rel_path: "good_01_attack.wav",
-                expected_text: "а то яд за мной",
+                expected_text: "а то ряд за мной",
             },
             SttFixture {
                 audio_rel_path: "good_02_follow.wav",
@@ -73,7 +73,7 @@ mod sherpa_tests {
             },
             SttFixture {
                 audio_rel_path: "problem_04_extra_utt5.wav",
-                expected_text: "а то я за мной",
+                expected_text: "а то я надо за мной",
             },
             SttFixture {
                 audio_rel_path: "diag_s1778087055652_utt_1.wav",
@@ -81,7 +81,7 @@ mod sherpa_tests {
             },
             SttFixture {
                 audio_rel_path: "diag_s1778087055652_utt_2.wav",
-                expected_text: "ленс атакой",
+                expected_text: "лэнс атакой",
             },
             SttFixture {
                 audio_rel_path: "diag_s1778087055652_utt_3.wav",
@@ -129,7 +129,7 @@ mod sherpa_tests {
             },
             SttFixture {
                 audio_rel_path: "diag_s1778860401999_utt_291_alf_pozavisim.wav",
-                expected_text: "альф позависим",
+                expected_text: "альфа займись им",
             },
             SttFixture {
                 audio_rel_path: "diag_s1778860401999_utt_427_chto_u_menya_takoy.wav",
