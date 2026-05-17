@@ -1168,6 +1168,20 @@ fn selected_stt_confusion_phrases_match_expected() {
             )],
         ),
         (
+            "даёт заменить позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "даёт занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
             "а то это такой цель",
             vec![ExpectedCommand::compound(
                 "order",
