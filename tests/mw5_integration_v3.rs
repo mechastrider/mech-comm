@@ -576,6 +576,18 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "альфа брауз занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_first_lancemate",
+                    "go_there",
+                    "to_second_lancemate",
+                    "go_there",
+                ],
+            )],
+        ),
+        (
             "бравый чарли атакуйте",
             vec![ExpectedCommand::compound(
                 "order",
@@ -647,6 +659,13 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "это я занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
             "чайль открой огонь",
             vec![ExpectedCommand::compound(
                 "order",
@@ -708,6 +727,13 @@ fn analyze_exact_phrases_from_preset() {
         ),
         (
             "ответа такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "отведа такой",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "attack"],
@@ -932,6 +958,8 @@ fn analyze_exact_phrases_from_preset() {
         ("тут никого не было", vec![]),
         ("так достигли точки", vec![]),
         ("альфа посмотри что там", vec![]),
+        ("брауз что у нас на радах", vec![]),
+        ("это я что у нас на радах", vec![]),
         ("каких у тебя на сегоднястители", vec![]),
         ("афина", vec![]),
         ("тебя скопировать то", vec![]),
@@ -1210,6 +1238,8 @@ fn raw_analyzer_rejects_session_false_positives() {
         "тут никого не было",
         "так достигли точки",
         "альфа посмотри что там",
+        "брауз что у нас на радах",
+        "это я что у нас на радах",
         "каких у тебя на сегоднястители",
         "афина",
         "ой",
