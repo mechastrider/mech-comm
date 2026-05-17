@@ -3,180 +3,244 @@
   "commands": [
     {
       "name": "order",
-      "type": "sequence",
-      "commands": [
+      "type": "subjectDirective",
+      "max_subjects": 5,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
         {
-          "name": "subject",
-          "type": "oneOf",
-          "commands": [
-            {
-              "name": "to_all_star",
-              "phrase_variations": [
-                "всем бойцам",
-                "всему отряду",
-                "весь отряд",
-                "звезда",
-                "команда",
-                "отряд",
-                "все"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f1"
-              }
-            },
-            {
-              "name": "to_first_lancemate",
-              "phrase_variations": [
-                "первый",
-                "альфа"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f2"
-              }
-            },
-            {
-              "name": "to_second_lancemate",
-              "phrase_variations": [
-                "второй",
-                "вторую",
-                "браво"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f3"
-              }
-            },
-            {
-              "name": "to_third_lancemate",
-              "phrase_variations": [
-                "третий",
-                "чарли"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f4"
-              }
-            },
-            {
-              "name": "to_fourth_lancemate",
-              "phrase_variations": [
-                "четвертый",
-                "дельта"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f5"
-              }
-            },
-            {
-              "name": "to_elementals",
-              "phrase_variations": [
-                "элементали"
-              ],
-              "priority": 1,
-              "action": {
-                "type": "key_press",
-                "key": "f6"
-              }
-            }
-          ]
+          "name": "to_all_star",
+          "phrase_variations": [
+            "всем бойцам",
+            "всему отряду",
+            "весь отряд",
+            "команда всем",
+            "команда всему отряду",
+            "звезда",
+            "команда",
+            "отряд",
+            "всем",
+            "все"
+          ],
+          "groups": [
+            "star"
+          ],
+          "can_combine": false,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
         },
         {
-          "name": "directive",
-          "type": "oneOf",
-          "commands": [
-            {
-              "name": "attack",
-              "phrase_variations": [
-                "атакуй мою цель",
-                "атакуй цель",
-                "атакуй",
-                "атакуем цель",
-                "атаковать",
-                "атаковать цель",
-                "открыть огонь",
-                "огонь по противнику",
-                "возьми его на себя",
-                "стреляй в него",
-                "займитесь противником",
-                "займись противником",
-                "займись целью",
-                "займись этим",
-                "займись им",
-                "займись врагом"
-              ],
-              "priority": 2,
-              "action": {
-                "type": "key_press",
-                "key": "f1"
-              }
-            },
-            {
-              "name": "follow_me",
-              "phrase_variations": [
-                "следовать за мной",
-                "следуй за мной",
-                "за мной",
-                "ко мне"
-              ],
-              "priority": 2,
-              "action": {
-                "type": "key_press",
-                "key": "f4"
-              }
-            },
-            {
-              "name": "go_there",
-              "phrase_variations": [
-                "пойти в указанную точку",
-                "пойти в точку",
-                "иди на точку",
-                "иди на позицию",
-                "удерживай позицию",
-                "удерживать позицию",
-                "перейти на позицию",
-                "занять позицию",
-                "займи позицию",
-                "на позицию"
-              ],
-              "priority": 2,
-              "action": {
-                "type": "key_press",
-                "key": "f3"
-              }
-            },
-            {
-              "name": "cease_fire",
-              "phrase_variations": [
-                "прекратить огонь",
-                "переключить режим огня"
-              ],
-              "priority": 2,
-              "action": {
-                "type": "key_press",
-                "key": "f5"
-              }
-            },
-            {
-              "name": "repair",
-              "phrase_variations": [
-                "на ремонт",
-                "ремонтируйся"
-              ],
-              "priority": 2,
-              "action": {
-                "type": "key_press",
-                "key": "f6"
-              }
-            }
-          ]
+          "name": "to_first_lancemate",
+          "phrase_variations": [
+            "первый",
+            "альфа"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f2"
+          }
+        },
+        {
+          "name": "to_second_lancemate",
+          "phrase_variations": [
+            "второй",
+            "вторую",
+            "браво"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "to_third_lancemate",
+          "phrase_variations": [
+            "третий",
+            "чарли"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        },
+        {
+          "name": "to_fourth_lancemate",
+          "phrase_variations": [
+            "четвертый",
+            "дельта"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f5"
+          }
+        },
+        {
+          "name": "to_elementals",
+          "phrase_variations": [
+            "элементали"
+          ],
+          "groups": [
+            "elementals"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f6"
+          }
+        }
+      ],
+      "directives": [
+        {
+          "name": "attack",
+          "phrase_variations": [
+            "атакуй мою цель",
+            "атакуйте мою цель",
+            "атакуй цель",
+            "атакуйте цель",
+            "атакуй",
+            "атакуйте",
+            "атакуем цель",
+            "атаковать",
+            "атаковать цель",
+            "открыть огонь",
+            "огонь по противнику",
+            "возьми его на себя",
+            "возьмите его на себя",
+            "стреляй в него",
+            "стреляйте в него",
+            "займитесь противником",
+            "займись противником",
+            "займитесь целью",
+            "займись целью",
+            "займитесь этим",
+            "займись этим",
+            "займитесь им",
+            "займись им",
+            "займитесь врагом",
+            "займись врагом"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
+        },
+        {
+          "name": "follow_me",
+          "phrase_variations": [
+            "следовать за мной",
+            "следуй за мной",
+            "следуйте за мной",
+            "за мной",
+            "ко мне"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        },
+        {
+          "name": "go_there",
+          "phrase_variations": [
+            "пойти в указанную точку",
+            "пойти в точку",
+            "иди на точку",
+            "идите на точку",
+            "иди на позицию",
+            "идите на позицию",
+            "удерживай позицию",
+            "удерживайте позицию",
+            "удерживать позицию",
+            "перейти на позицию",
+            "занять позицию",
+            "займи позицию",
+            "займите позицию",
+            "сходи туда",
+            "сходите туда",
+            "стой тут",
+            "стойте тут",
+            "на позицию"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "cease_fire",
+          "phrase_variations": [
+            "прекратить огонь",
+            "переключить режим огня"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f5"
+          }
+        },
+        {
+          "name": "repair",
+          "phrase_variations": [
+            "на ремонт",
+            "ремонтируйся"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f6"
+          }
         }
       ]
     },
@@ -185,7 +249,8 @@
       "phrase_variations": [
         "отмена команды",
         "отмена приказа",
-        "отмена"
+        "отмена",
+        "отбой"
       ],
       "priority": 2,
       "action": {
