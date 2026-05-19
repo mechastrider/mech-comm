@@ -317,7 +317,7 @@ mod tests {
                 SubjectDirectiveSubject::new(
                     "alpha",
                     vec!["альфа".into()],
-                    CommandAction::key_press("f2"),
+                    Some(CommandAction::key_press("f2")),
                     1,
                     "",
                     vec!["lancemate".into()],
@@ -327,7 +327,7 @@ mod tests {
                 SubjectDirectiveSubject::new(
                     "charlie",
                     vec!["чарли".into()],
-                    CommandAction::key_press("f4"),
+                    Some(CommandAction::key_press("f4")),
                     1,
                     "",
                     vec!["lancemate".into()],

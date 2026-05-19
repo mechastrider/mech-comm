@@ -239,6 +239,7 @@ struct SubjectPhraseExpansion {
     phrase_parts: Vec<String>,
     groups: Vec<String>,
     can_combine: bool,
+    has_action: bool,
 }
 
 struct DirectivePhraseExpansion {
@@ -480,6 +481,7 @@ fn subject_phrase_expansions(subject: &SubjectDirectiveSubject) -> Vec<SubjectPh
             phrase_parts: phrase_words(phrase),
             groups: subject.groups.clone(),
             can_combine: subject.can_combine,
+            has_action: subject.action.is_some(),
         })
         .filter(|expansion| !expansion.phrase_parts.is_empty())
         .collect()
@@ -637,9 +639,11 @@ fn build_subject_directive_expansion(
             .extend(directive.phrase_parts.clone());
         expansion.leaf_phrases.push(directive.phrase_parts.clone());
         for subject in subjects {
-            expansion.leaf_ids.push(subject.id.clone());
-            expansion.leaf_ids.push(directive.id.clone());
+            if subject.has_action {
+                expansion.leaf_ids.push(subject.id.clone());
+            }
         }
+        expansion.leaf_ids.push(directive.id.clone());
     }
 
     result

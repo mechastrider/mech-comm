@@ -270,6 +270,107 @@
         "type": "key_press",
         "key": "l"
       }
+    },
+    {
+      "name": "call_fighter",
+      "phrase_variations": [
+        "вызываю истребитель",
+        "запрашиваю истребитель"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad3"
+      }
+    },
+    {
+      "name": "recall_fighter",
+      "phrase_variations": [
+        "отозвать истребитель",
+        "истребитель на базу",
+        "истребитель возвращайся на базу"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad3"
+      }
+    },
+    {
+      "name": "request_reinforcements",
+      "phrase_variations": [
+        "запрашиваю поддержку",
+        "запрашиваю подкрепление",
+        "высадить подкрепление",
+        "высадить второй отряд",
+        "высадить второй ленс",
+        "высадить второе копье"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad9"
+      }
+    },
+    {
+      "name": "reinforcement_order",
+      "type": "subjectDirective",
+      "max_subjects": 1,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
+        {
+          "name": "reinforcement_unit",
+          "phrase_variations": [
+            "подкрепление",
+            "второй отряд",
+            "второй ленс",
+            "второе копье"
+          ],
+          "groups": [
+            "reinforcement"
+          ],
+          "can_combine": false,
+          "priority": 1
+        }
+      ],
+      "directives": [
+        {
+          "name": "go_to_position",
+          "phrase_variations": [
+            "на точку",
+            "занять позицию",
+            "на позицию"
+          ],
+          "allowed_subject_groups": [
+            "reinforcement"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad8"
+          }
+        },
+        {
+          "name": "attack_target",
+          "phrase_variations": [
+            "атаковать",
+            "атаковать цель",
+            "уничтожить",
+            "уничтожить цель",
+            "атакуй"
+          ],
+          "allowed_subject_groups": [
+            "reinforcement"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad7"
+          }
+        }
+      ]
     }
   ]
 }

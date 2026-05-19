@@ -174,14 +174,16 @@ impl JsonPresetRepository {
     fn parse_subject_directive_subject(
         node: &RawCommandNode,
     ) -> AppResult<SubjectDirectiveSubject> {
-        let action = node.action.as_ref().ok_or_else(|| AppError::Preset {
-            msg: format!("subjectDirective subject '{}' is missing action", node.name),
-        })?;
+        let action = node
+            .action
+            .as_ref()
+            .map(Self::json_action_to_domain)
+            .transpose()?;
 
         SubjectDirectiveSubject::new(
             &node.name,
             node.phrase_variations.clone(),
-            Self::json_action_to_domain(action)?,
+            action,
             node.priority.unwrap_or(0),
             node.name.clone(),
             node.groups.clone(),
@@ -683,6 +685,48 @@ mod tests {
 
         assert_eq!(nodes.len(), 1);
         assert!(matches!(&nodes[0], CommandNode::SubjectDirective { .. }));
+    }
+
+    #[test]
+    fn subject_directive_allows_subject_without_action() {
+        let json = r#"{
+            "title": "test",
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "subjectDirective",
+                    "max_subjects": 1,
+                    "subjects": [
+                        {
+                            "name": "reinforcement",
+                            "phrase_variations": ["подкрепление"],
+                            "groups": ["reinforcement"]
+                        }
+                    ],
+                    "directives": [
+                        {
+                            "name": "attack",
+                            "phrase_variations": ["атакуй"],
+                            "allowed_subject_groups": ["reinforcement"],
+                            "priority": 2,
+                            "action": { "type": "key_press", "key": "numpad7" }
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("subject_no_action.json"), json).unwrap();
+        let repo = JsonPresetRepository::new(dir.path());
+
+        let nodes = repo.load_preset_nodes("subject_no_action").unwrap();
+        assert_eq!(nodes.len(), 1);
+        assert!(matches!(&nodes[0], CommandNode::SubjectDirective { .. }));
+
+        let schemas = repo.load_preset("subject_no_action").unwrap();
+        let ids: Vec<&str> = schemas.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["attack"]);
     }
 
     #[test]

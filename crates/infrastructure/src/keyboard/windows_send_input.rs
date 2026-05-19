@@ -47,6 +47,21 @@ pub(crate) fn lookup_key(key: &str) -> AppResult<KeyInfo> {
         "space" => (0x20, 0x39, false),
         "enter" => (0x0D, 0x1C, false),
         "numpad_enter" => (0x0D, 0x1C, true),
+        "numpad0" => (0x60, 0x52, false),
+        "numpad1" => (0x61, 0x4F, false),
+        "numpad2" => (0x62, 0x50, false),
+        "numpad3" => (0x63, 0x51, false),
+        "numpad4" => (0x64, 0x4B, false),
+        "numpad5" => (0x65, 0x4C, false),
+        "numpad6" => (0x66, 0x4D, false),
+        "numpad7" => (0x67, 0x47, false),
+        "numpad8" => (0x68, 0x48, false),
+        "numpad9" => (0x69, 0x49, false),
+        "numpad_add" | "numpad_plus" => (0x6B, 0x4E, false),
+        "numpad_subtract" | "numpad_minus" => (0x6D, 0x4A, false),
+        "numpad_multiply" | "numpad_star" => (0x6A, 0x37, false),
+        "numpad_divide" | "numpad_slash" => (0x6F, 0x35, true),
+        "numpad_decimal" | "numpad_dot" => (0x6E, 0x53, false),
         "tab" => (0x09, 0x0F, false),
         "esc" | "escape" => (0x1B, 0x01, false),
         "backspace" => (0x08, 0x0E, false),
@@ -566,6 +581,76 @@ mod tests {
         assert_eq!(info.vk, 0x0D);
         assert_eq!(info.scan, 0x1C);
         assert!(info.extended);
+    }
+
+    #[test]
+    fn lookup_numpad_digits() {
+        let expected_vk: [u16; 10] = [0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69];
+        let expected_scan: [u16; 10] = [0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49];
+        for i in 0..10 {
+            let name = format!("numpad{i}");
+            let info = lookup_key(&name).unwrap();
+            assert_eq!(info.vk, expected_vk[i], "VK mismatch for {name}");
+            assert_eq!(info.scan, expected_scan[i], "Scan mismatch for {name}");
+            assert!(!info.extended, "unexpected extended for {name}");
+        }
+    }
+
+    #[test]
+    fn lookup_numpad_operators() {
+        let add = lookup_key("numpad_add").unwrap();
+        assert_eq!(add.vk, 0x6B);
+        assert_eq!(add.scan, 0x4E);
+        assert!(!add.extended);
+
+        let subtract = lookup_key("numpad_subtract").unwrap();
+        assert_eq!(subtract.vk, 0x6D);
+        assert_eq!(subtract.scan, 0x4A);
+        assert!(!subtract.extended);
+
+        let multiply = lookup_key("numpad_multiply").unwrap();
+        assert_eq!(multiply.vk, 0x6A);
+        assert_eq!(multiply.scan, 0x37);
+        assert!(!multiply.extended);
+
+        let divide = lookup_key("numpad_divide").unwrap();
+        assert_eq!(divide.vk, 0x6F);
+        assert_eq!(divide.scan, 0x35);
+        assert!(divide.extended);
+
+        let decimal = lookup_key("numpad_decimal").unwrap();
+        assert_eq!(decimal.vk, 0x6E);
+        assert_eq!(decimal.scan, 0x53);
+        assert!(!decimal.extended);
+    }
+
+    #[test]
+    fn lookup_numpad_aliases() {
+        let add1 = lookup_key("numpad_add").unwrap();
+        let add2 = lookup_key("numpad_plus").unwrap();
+        assert_eq!(add1.vk, add2.vk);
+        assert_eq!(add1.scan, add2.scan);
+
+        let sub1 = lookup_key("numpad_subtract").unwrap();
+        let sub2 = lookup_key("numpad_minus").unwrap();
+        assert_eq!(sub1.vk, sub2.vk);
+        assert_eq!(sub1.scan, sub2.scan);
+
+        let mul1 = lookup_key("numpad_multiply").unwrap();
+        let mul2 = lookup_key("numpad_star").unwrap();
+        assert_eq!(mul1.vk, mul2.vk);
+        assert_eq!(mul1.scan, mul2.scan);
+
+        let div1 = lookup_key("numpad_divide").unwrap();
+        let div2 = lookup_key("numpad_slash").unwrap();
+        assert_eq!(div1.vk, div2.vk);
+        assert_eq!(div1.scan, div2.scan);
+        assert_eq!(div1.extended, div2.extended);
+
+        let dot1 = lookup_key("numpad_decimal").unwrap();
+        let dot2 = lookup_key("numpad_dot").unwrap();
+        assert_eq!(dot1.vk, dot2.vk);
+        assert_eq!(dot1.scan, dot2.scan);
     }
 
     #[test]

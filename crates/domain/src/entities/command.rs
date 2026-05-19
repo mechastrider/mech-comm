@@ -137,7 +137,7 @@ pub enum CommandNodeError {
 pub struct SubjectDirectiveSubject {
     pub id: String,
     pub phrase_variations: Vec<String>,
-    pub action: CommandAction,
+    pub action: Option<CommandAction>,
     pub priority: u32,
     pub description: String,
     pub groups: Vec<String>,
@@ -158,7 +158,7 @@ impl SubjectDirectiveSubject {
     pub fn new(
         id: impl Into<String>,
         phrase_variations: Vec<String>,
-        action: CommandAction,
+        action: Option<CommandAction>,
         priority: u32,
         description: impl Into<String>,
         groups: Vec<String>,
