@@ -370,6 +370,17 @@ impl UiController {
         }
     }
 
+    pub fn reload_selected_preset(&self, now_secs: f64) {
+        let selected = {
+            let s = self.view_state.read().unwrap();
+            s.selected_preset.clone()
+        };
+        if let Some(name) = selected {
+            self.on_preset_changed(&name, now_secs, false);
+            tracing::info!(preset = %name, "preset reloaded");
+        }
+    }
+
     pub fn on_apply_risky_clicked(&self) {
         {
             let s = self.view_state.read().unwrap();

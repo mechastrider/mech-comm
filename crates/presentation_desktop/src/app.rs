@@ -629,6 +629,23 @@ fn side_panel_settings(
                                 }
                             });
                     });
+                    ui.add_space(6.0);
+                    let can_reload = selected_preset.is_some();
+                    let reload_clicked = ui
+                        .add_enabled_ui(can_reload, |ui| {
+                            let button_width = (ui.available_width() - 6.0).max(80.0);
+                            retro_theme::physical_button_sized(
+                                ui,
+                                "RELOAD PRESET",
+                                Some(retro_theme::AMBER),
+                                egui::vec2(button_width, 24.0),
+                            )
+                        })
+                        .inner
+                        .clicked();
+                    if reload_clicked {
+                        controller.reload_selected_preset(now_secs);
+                    }
                 },
             );
             panel_state.sections.presets = open;

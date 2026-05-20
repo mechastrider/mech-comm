@@ -254,3 +254,36 @@ fn execute_multi_subject_order_with_real_analyzer() {
     assert_eq!(results.len(), 4);
     assert_eq!(keyboard.taps(), vec!["f2", "f1", "f4", "f1"]);
 }
+
+#[test]
+fn execute_bravo_follow_me_does_not_trigger_tank_command() {
+    let repo = JsonPresetRepository::new(presets_dir());
+    let schemas = repo.load_preset("mw5mercs.default").unwrap();
+    let command_nodes = repo.load_preset_nodes("mw5mercs.default").unwrap();
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(command_nodes)),
+        Box::new(RussianPhoneticEncoder),
+        8,
+        0.70,
+        8,
+        5,
+        3,
+    );
+    let keyboard = Arc::new(RecordingKeyboard::default());
+    let sink = Arc::new(VecSink::new());
+
+    let uc = ExecuteCommandUseCase::new(
+        keyboard.clone(),
+        Arc::new(analyzer),
+        sink,
+        Arc::new(RwLock::new(schemas)),
+        ExecuteCommandOptions::default(),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
+    );
+
+    let results = uc.execute("браво за мной").unwrap();
+
+    assert_eq!(results.len(), 2);
+    assert_eq!(keyboard.taps(), vec!["f3", "f2"]);
+}

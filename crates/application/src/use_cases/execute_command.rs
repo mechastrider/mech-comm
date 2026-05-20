@@ -62,7 +62,7 @@ impl ExecuteCommandUseCase {
 
     pub fn execute(&self, text: &str) -> AppResult<Vec<CommandExecution>> {
         let words: Vec<String> = text.split_whitespace().map(String::from).collect();
-        let compounds = self.analyzer.analyze_compound(&words);
+        let compounds = self.filter_overlapping_compounds(self.analyzer.analyze_compound(&words));
         let compound_spans: Vec<(usize, usize)> = compounds.iter().map(|c| c.word_span).collect();
 
         let flat = self.analyzer.analyze(&words);
@@ -133,6 +133,37 @@ impl ExecuteCommandUseCase {
         }
 
         Ok(results)
+    }
+
+    fn filter_overlapping_compounds(
+        &self,
+        compounds: Vec<mech_comm_domain::CompoundRecognizedCommand>,
+    ) -> Vec<mech_comm_domain::CompoundRecognizedCommand> {
+        let mut ranked = compounds;
+        ranked.sort_by(|a, b| {
+            b.total_confidence
+                .partial_cmp(&a.total_confidence)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    let a_len = a.word_span.1.saturating_sub(a.word_span.0);
+                    let b_len = b.word_span.1.saturating_sub(b.word_span.0);
+                    b_len.cmp(&a_len)
+                })
+                .then_with(|| a.word_span.0.cmp(&b.word_span.0))
+        });
+
+        let mut selected: Vec<mech_comm_domain::CompoundRecognizedCommand> = Vec::new();
+        for candidate in ranked {
+            if selected
+                .iter()
+                .any(|picked| spans_overlap(candidate.word_span, picked.word_span))
+            {
+                continue;
+            }
+            selected.push(candidate);
+        }
+        selected.sort_by_key(|c| c.word_span.0);
+        selected
     }
 
     fn execute_one_recognized(
@@ -1005,5 +1036,84 @@ mod tests {
         let results = uc.execute("dummy").unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(keyboard.taps(), vec!["k1"]);
+    }
+
+    #[test]
+    fn overlapping_compounds_do_not_execute_twice() {
+        let order_subject =
+            RecognizedCommand::new_with_word_span("to_second_lancemate", 0.95, "браво", Some((0, 1)))
+                .unwrap();
+        let order_directive =
+            RecognizedCommand::new_with_word_span("follow_me", 0.95, "за мной", Some((1, 3)))
+                .unwrap();
+        let tank_subject =
+            RecognizedCommand::new_with_word_span("tank_unit", 0.94, "танки", Some((0, 1)))
+                .unwrap();
+        let tank_directive =
+            RecognizedCommand::new_with_word_span("tank_follow_me", 0.94, "за мной", Some((1, 3)))
+                .unwrap();
+
+        let compound_order = CompoundRecognizedCommand::new(
+            "order",
+            vec![order_subject, order_directive],
+            0.95,
+            vec![],
+            (0, 3),
+        )
+        .unwrap();
+        let compound_tank = CompoundRecognizedCommand::new(
+            "tank_order",
+            vec![tank_subject, tank_directive],
+            0.94,
+            vec![],
+            (0, 3),
+        )
+        .unwrap();
+
+        let analyzer = Arc::new(DualFakeAnalyzer {
+            compounds: vec![compound_order, compound_tank],
+            flat: vec![],
+        });
+        let keyboard = make_keyboard();
+        let schemas = vec![
+            CommandSchema::new(
+                "to_second_lancemate",
+                vec!["браво".into()],
+                CommandAction::key_press("f3"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "follow_me",
+                vec!["за мной".into()],
+                CommandAction::key_press("f2"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "tank_unit",
+                vec!["танки".into()],
+                CommandAction::key_press("numpad0"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandSchema::new(
+                "tank_follow_me",
+                vec!["за мной".into()],
+                CommandAction::key_press("numpad6"),
+                1,
+                "",
+            )
+            .unwrap(),
+        ];
+        let uc = make_uc(keyboard.clone(), analyzer, schemas);
+
+        let results = uc.execute("браво за мной").unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(keyboard.taps(), vec!["f3", "f2"]);
     }
 }

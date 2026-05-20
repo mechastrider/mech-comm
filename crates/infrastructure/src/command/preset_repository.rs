@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::collections::HashMap;
 
 use mech_comm_application::ports::preset_repository::PresetRepository;
 use mech_comm_domain::{
@@ -35,7 +36,43 @@ impl JsonPresetRepository {
         let preset: PresetFile = serde_json::from_str(&content).map_err(|e| AppError::Preset {
             msg: format!("failed to parse {}: {e}", path.display()),
         })?;
+        Self::validate_unique_ids(&preset)?;
         Ok(preset)
+    }
+
+    fn validate_unique_ids(preset: &PresetFile) -> AppResult<()> {
+        fn visit<'a>(
+            node: &'a RawCommandNode,
+            path: String,
+            seen: &mut HashMap<&'a str, String>,
+        ) -> AppResult<()> {
+            if let Some(prev_path) = seen.get(node.name.as_str()) {
+                return Err(AppError::Preset {
+                    msg: format!(
+                        "duplicate command id '{}' found at '{}' (already used at '{}')",
+                        node.name, path, prev_path
+                    ),
+                });
+            }
+            seen.insert(node.name.as_str(), path.clone());
+
+            for (idx, child) in node.commands.iter().enumerate() {
+                visit(child, format!("{path}.commands[{idx}]"), seen)?;
+            }
+            for (idx, child) in node.subjects.iter().enumerate() {
+                visit(child, format!("{path}.subjects[{idx}]"), seen)?;
+            }
+            for (idx, child) in node.directives.iter().enumerate() {
+                visit(child, format!("{path}.directives[{idx}]"), seen)?;
+            }
+            Ok(())
+        }
+
+        let mut seen: HashMap<&str, String> = HashMap::new();
+        for (idx, node) in preset.commands.iter().enumerate() {
+            visit(node, format!("commands[{idx}]"), &mut seen)?;
+        }
+        Ok(())
     }
 
     fn extract_leaf_commands(commands: &[RawCommandNode]) -> Vec<CommandSchema> {
@@ -880,5 +917,61 @@ mod tests {
         assert_eq!(nodes.len(), 2);
         assert!(matches!(&nodes[0], CommandNode::Sequence { .. }));
         assert!(matches!(&nodes[1], CommandNode::Leaf { .. }));
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_in_subject_directives() {
+        let json = r#"{
+            "title": "dup",
+            "commands": [
+                {
+                    "name": "order",
+                    "type": "subjectDirective",
+                    "max_subjects": 1,
+                    "subjects": [
+                        {
+                            "name": "tank",
+                            "phrase_variations": ["танки"],
+                            "groups": ["tank"]
+                        }
+                    ],
+                    "directives": [
+                        {
+                            "name": "follow_me",
+                            "phrase_variations": ["за мной"],
+                            "allowed_subject_groups": ["tank"],
+                            "action": { "type": "key_press", "key": "numpad6" }
+                        }
+                    ]
+                },
+                {
+                    "name": "other_order",
+                    "type": "subjectDirective",
+                    "max_subjects": 1,
+                    "subjects": [
+                        {
+                            "name": "lance",
+                            "phrase_variations": ["браво"],
+                            "groups": ["lancemate"]
+                        }
+                    ],
+                    "directives": [
+                        {
+                            "name": "follow_me",
+                            "phrase_variations": ["ко мне"],
+                            "allowed_subject_groups": ["lancemate"],
+                            "action": { "type": "key_press", "key": "f2" }
+                        }
+                    ]
+                }
+            ]
+        }"#;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("dup.json"), json).unwrap();
+        let repo = JsonPresetRepository::new(dir.path());
+
+        let err = repo.load_preset("dup").unwrap_err().to_string();
+        assert!(err.contains("duplicate command id 'follow_me'"));
     }
 }

@@ -337,7 +337,7 @@
       ],
       "directives": [
         {
-          "name": "go_to_position",
+          "name": "reinforcement_go_to_position",
           "phrase_variations": [
             "на точку",
             "занять позицию",
@@ -353,7 +353,7 @@
           }
         },
         {
-          "name": "attack_target",
+          "name": "reinforcement_attack_target",
           "phrase_variations": [
             "атаковать",
             "атаковать цель",
@@ -368,6 +368,81 @@
           "action": {
             "type": "key_press",
             "key": "numpad7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tank_order",
+      "type": "subjectDirective",
+      "max_subjects": 1,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
+        {
+          "name": "tank_unit",
+          "phrase_variations": [
+            "танки"
+          ],
+          "groups": [
+            "tank"
+          ],
+          "can_combine": false,
+          "priority": 1
+        }
+      ],
+      "directives": [
+        {
+          "name": "tank_follow_me",
+          "phrase_variations": [
+            "следовать за мной",
+            "следуй за мной",
+            "следуйте за мной",
+            "за мной",
+            "ко мне"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad6"
+          }
+        },
+        {
+          "name": "tank_go_to_position",
+          "phrase_variations": [
+            "на точку",
+            "занять позицию",
+            "на позицию"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad5"
+          }
+        },
+        {
+          "name": "tank_attack_target",
+          "phrase_variations": [
+            "атаковать",
+            "атаковать цель",
+            "уничтожить",
+            "уничтожить цель",
+            "атакуй"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad4"
           }
         }
       ]
