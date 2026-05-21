@@ -194,6 +194,30 @@ const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         from: &["что", "я"],
         to: &["чарли"],
     },
+    SttConfusionPattern {
+        from: &["привет", "прекратить"],
+        to: &["отряд", "прекратить"],
+    },
+    SttConfusionPattern {
+        from: &["пытает", "занять"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
+        from: &["давят", "занять"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
+        from: &["смотреться", "за"],
+        to: &["отряд", "за"],
+    },
+    SttConfusionPattern {
+        from: &["а", "ты", "отсю"],
+        to: &["отряд", "все"],
+    },
+    SttConfusionPattern {
+        from: &["альфаноточку"],
+        to: &["альфа", "на", "точку"],
+    },
 ];
 
 const SLOT_SUBJECT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[SttConfusionPattern {
@@ -638,12 +662,17 @@ fn build_subject_directive_expansion(
             .phrase_parts
             .extend(directive.phrase_parts.clone());
         expansion.leaf_phrases.push(directive.phrase_parts.clone());
+        let mut emitted_any_subject_action = false;
         for subject in subjects {
             if subject.has_action {
                 expansion.leaf_ids.push(subject.id.clone());
+                expansion.leaf_ids.push(directive.id.clone());
+                emitted_any_subject_action = true;
             }
         }
-        expansion.leaf_ids.push(directive.id.clone());
+        if !emitted_any_subject_action {
+            expansion.leaf_ids.push(directive.id.clone());
+        }
     }
 
     result

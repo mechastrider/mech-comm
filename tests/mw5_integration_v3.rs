@@ -171,7 +171,7 @@ fn command_nodes_loaded_from_preset() {
     assert!(names.contains("to_all_lance"));
     assert!(names.contains("attack"));
     assert!(names.contains("follow_me"));
-    assert!(names.contains("cease_fire"));
+    assert!(names.contains("toggle_fire"));
     assert!(names.contains("overheat"));
     assert!(names.contains("night_vision"));
     assert!(names.contains("thermovision"));
@@ -373,26 +373,26 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "go_there"],
             )],
         ),
-        // to_all_lance + cease_fire
+        // to_all_lance + toggle_fire
         (
             "весь отряд прекратить огонь",
             vec![ExpectedCommand::compound(
                 "order",
-                &["to_all_lance", "cease_fire"],
+                &["to_all_lance", "toggle_fire"],
             )],
         ),
         (
             "команда всем переключить режим огня",
             vec![ExpectedCommand::compound(
                 "order",
-                &["to_all_lance", "cease_fire"],
+                &["to_all_lance", "toggle_fire"],
             )],
         ),
         (
             "приказ отряду прекратить огонь",
             vec![ExpectedCommand::compound(
                 "order",
-                &["to_all_lance", "cease_fire"],
+                &["to_all_lance", "toggle_fire"],
             )],
         ),
         // to_first_lancemate + directive
@@ -521,7 +521,7 @@ fn analyze_exact_phrases_from_preset() {
             "чарли переключить режим огня",
             vec![ExpectedCommand::compound(
                 "order",
-                &["to_third_lancemate", "cease_fire"],
+                &["to_third_lancemate", "toggle_fire"],
             )],
         ),
         // Multi-subject order fan-out
@@ -989,6 +989,48 @@ fn analyze_exact_phrases_from_preset() {
                     "to_third_lancemate",
                     "attack",
                 ],
+            )],
+        ),
+        (
+            "привет прекратить огонь",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "toggle_fire"],
+            )],
+        ),
+        (
+            "пытает занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "давят занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "смотреться за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "а ты отсю за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "альфаноточку",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "go_there"],
             )],
         ),
     ];

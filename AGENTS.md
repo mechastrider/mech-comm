@@ -72,6 +72,11 @@ cargo test --workspace
 
 (run from the **repository root**.)
 
+Critical test requirement:
+- `tests/mw5_integration_v3.rs` is a release-critical integration suite for command analysis/execution behavior.
+- After completing any changes that can affect command parsing, analyzers, presets, command execution, or related UI wiring, `mw5_integration_v3` must pass.
+- Treat failing `mw5_integration_v3` as a blocker for task completion.
+
 ### Optional Cargo Features
 
 See `infrastructure/Cargo.toml`. By default, heavy FFI is disabled:
