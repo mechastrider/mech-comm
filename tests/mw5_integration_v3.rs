@@ -337,6 +337,20 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "follow_me"],
             )],
         ),
+        (
+            "все за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "все ко мне",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
         // to_all_lance + go_there
         (
             "весь отряд иди на позицию",
@@ -352,13 +366,7 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_all_lance", "go_there"],
             )],
         ),
-        (
-            "все занять позицию",
-            vec![ExpectedCommand::compound(
-                "order",
-                &["to_all_lance", "go_there"],
-            )],
-        ),
+        ("все занять позицию", vec![]),
         (
             "отряд иди в точку",
             vec![ExpectedCommand::compound(
@@ -1355,6 +1363,9 @@ fn raw_analyzer_rejects_session_false_positives() {
         "что ж ниночка благодать с этим вот ещё шестой был шаг появился",
         "я вообще хотел чтоб чарли выдержал позиция нолана а ты от все за мной",
         "сказал же будет ходить за мной все пошли за мной",
+        "что-то никого не видно",
+        "все от ауз уже руку отстрелили",
+        "лучше взять танки мне кажется",
     ] {
         let result = analyze_text(&analyzer, text);
         assert!(

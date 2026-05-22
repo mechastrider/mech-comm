@@ -23,6 +23,9 @@ const SLOT_SUBJECT_MIN_COMPONENT_SIMILARITY: f32 = 0.55;
 const SLOT_SUBJECT_MIN_MARGIN: f32 = 0.08;
 const SLOT_DIRECTIVE_CONTEXT_MIN_SIMILARITY: f32 = 0.82;
 const SLOT_SUBJECT_MIN_TOKEN_CHARS: usize = 4;
+const SHORT_SUBJECT_DIRECTIVE_MAX_WORDS: usize = 3;
+const SHORT_SUBJECT_DIRECTIVE_MIN_TEXT_SIMILARITY: f32 = 0.82;
+const SHORT_SUBJECT_DIRECTIVE_MIN_PHONEME_SIMILARITY: f32 = 0.82;
 
 struct SttConfusionPattern {
     from: &'static [&'static str],
@@ -934,6 +937,34 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
             });
         }
     }
+    subject_directive_context_tokens.insert("все".to_string());
+
+    add_exact_compound_alias(
+        &mut expanded_phrases,
+        &mut expanded_by_word_count,
+        encoder,
+        ExactCompoundAlias {
+            phrase_parts: &["все", "за", "мной"],
+            root_id: "order",
+            leaf_ids: &["to_all_lance", "follow_me"],
+            leaf_phrases: &[&["все"], &["за", "мной"]],
+            root_priority: 0,
+            reject_subject_context_outside_span: true,
+        },
+    );
+    add_exact_compound_alias(
+        &mut expanded_phrases,
+        &mut expanded_by_word_count,
+        encoder,
+        ExactCompoundAlias {
+            phrase_parts: &["все", "ко", "мне"],
+            root_id: "order",
+            leaf_ids: &["to_all_lance", "follow_me"],
+            leaf_phrases: &[&["все"], &["ко", "мне"]],
+            root_priority: 0,
+            reject_subject_context_outside_span: true,
+        },
+    );
 
     let subject_directive_context_alias_tokens: HashSet<String> = STT_CONFUSION_PATTERNS
         .iter()
@@ -950,6 +981,72 @@ fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandI
         subject_slot_phrases,
         directive_slot_phrases,
     }
+}
+
+struct ExactCompoundAlias {
+    phrase_parts: &'static [&'static str],
+    root_id: &'static str,
+    leaf_ids: &'static [&'static str],
+    leaf_phrases: &'static [&'static [&'static str]],
+    root_priority: u32,
+    reject_subject_context_outside_span: bool,
+}
+
+fn add_exact_compound_alias(
+    expanded_phrases: &mut Vec<ExpandedPhrase>,
+    expanded_by_word_count: &mut HashMap<usize, Vec<usize>>,
+    encoder: &dyn PhoneticEncoder,
+    alias: ExactCompoundAlias,
+) {
+    if alias.leaf_ids.is_empty()
+        || !alias.leaf_ids.iter().all(|leaf_id| {
+            expanded_phrases
+                .iter()
+                .any(|phrase| phrase.leaf_ids.iter().any(|id| id == leaf_id))
+        })
+    {
+        return;
+    }
+
+    let phrase_parts: Vec<String> = alias
+        .phrase_parts
+        .iter()
+        .map(|part| (*part).to_string())
+        .collect();
+    let phrase = phrase_parts.join(" ");
+    if expanded_phrases
+        .iter()
+        .any(|expanded| expanded.root_id == alias.root_id && expanded.phrase == phrase)
+    {
+        return;
+    }
+
+    let phrase_no_spaces = phrase_parts.join("");
+    let word_count = phrase_parts.len();
+    let expanded_idx = expanded_phrases.len();
+    expanded_by_word_count
+        .entry(word_count)
+        .or_default()
+        .push(expanded_idx);
+    expanded_phrases.push(ExpandedPhrase {
+        phrase,
+        phrase_no_spaces: phrase_no_spaces.clone(),
+        phoneme_key: encoder.encode(&phrase_no_spaces),
+        root_id: alias.root_id.to_string(),
+        root_priority: alias.root_priority,
+        leaf_ids: alias
+            .leaf_ids
+            .iter()
+            .map(|leaf_id| (*leaf_id).to_string())
+            .collect(),
+        leaf_phrases: alias
+            .leaf_phrases
+            .iter()
+            .map(|phrase| phrase.iter().map(|part| (*part).to_string()).collect())
+            .collect(),
+        word_count,
+        reject_subject_context_outside_span: alias.reject_subject_context_outside_span,
+    });
 }
 
 pub struct PhoneticCommandAnalyzerV3 {
@@ -1727,7 +1824,7 @@ impl PhoneticCommandAnalyzerV3 {
         expanded: &ExpandedPhrase,
         encoder: &dyn PhoneticEncoder,
     ) -> LeafSupport {
-        if expanded.leaf_ids.len() <= 1 {
+        if expanded.leaf_phrases.len() <= 1 {
             return LeafSupport {
                 average_similarity: 1.0,
                 min_similarity: 1.0,
@@ -1782,8 +1879,9 @@ impl PhoneticCommandAnalyzerV3 {
         let len_gap = var_words.abs_diff(cmd_words) as f32;
         let len_sim = (1.0 - len_gap / max_words).clamp(0.0, 1.0);
         let leaf_support = Self::compound_leaf_support(variation, expanded, encoder);
+        let has_structural_parts = expanded.leaf_phrases.len() > 1;
 
-        let mut final_score = if expanded.leaf_ids.len() > 1 {
+        let mut final_score = if has_structural_parts {
             let structural_support =
                 0.70 * leaf_support.average_similarity + 0.30 * leaf_support.average_completeness;
             0.50 * phoneme_sim + 0.20 * text_sim + 0.10 * len_sim + 0.20 * structural_support
@@ -1793,8 +1891,31 @@ impl PhoneticCommandAnalyzerV3 {
         .clamp(0.0, 1.0);
         let confusion_penalty = variation.confusion_count as f32 * 0.02;
         final_score = (final_score - confusion_penalty).clamp(0.0, 1.0);
-        if expanded.leaf_ids.len() > 1 && leaf_support.min_similarity <= 0.60 {
+        if has_structural_parts && leaf_support.min_similarity <= 0.60 {
             final_score = final_score.min(0.69);
+        }
+        if expanded.leaf_ids.len() == 1
+            && expanded.reject_subject_context_outside_span
+            && variation.segment_count <= SHORT_SUBJECT_DIRECTIVE_MAX_WORDS
+            && (text_sim < SHORT_SUBJECT_DIRECTIVE_MIN_TEXT_SIMILARITY
+                || phoneme_sim < SHORT_SUBJECT_DIRECTIVE_MIN_PHONEME_SIMILARITY)
+        {
+            final_score = final_score.min(0.69);
+        }
+        if variation.text.split_whitespace().next() == Some("все")
+            && expanded
+                .leaf_ids
+                .iter()
+                .any(|leaf_id| leaf_id == "to_all_lance")
+        {
+            if expanded.phrase == "все за мной" || expanded.phrase == "все ко мне"
+            {
+                if variation.text != expanded.phrase {
+                    final_score = final_score.min(0.69);
+                }
+            } else {
+                final_score = final_score.min(0.69);
+            }
         }
 
         ScoreBreakdown {
