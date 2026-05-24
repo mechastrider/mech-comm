@@ -943,6 +943,20 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "чёрда такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "давай такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "attack"],
+            )],
+        ),
+        (
             "а то это такой цель",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1015,6 +1029,13 @@ fn analyze_exact_phrases_from_preset() {
         ),
         (
             "давят занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "матвет занят позицию",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "go_there"],

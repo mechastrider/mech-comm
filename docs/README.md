@@ -23,6 +23,10 @@
 
 - [research/](research/) — исторические разборы и эксперименты (матчинг, ложные срабатывания Vosk и т.д.)
 
+## Техдолг
+
+- [techdept/](techdept/) — кейсы «на подумать» перед рефакторингом
+
 ## Прочее
 
 - [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)

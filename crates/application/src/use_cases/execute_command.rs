@@ -1040,9 +1040,13 @@ mod tests {
 
     #[test]
     fn overlapping_compounds_do_not_execute_twice() {
-        let order_subject =
-            RecognizedCommand::new_with_word_span("to_second_lancemate", 0.95, "браво", Some((0, 1)))
-                .unwrap();
+        let order_subject = RecognizedCommand::new_with_word_span(
+            "to_second_lancemate",
+            0.95,
+            "браво",
+            Some((0, 1)),
+        )
+        .unwrap();
         let order_directive =
             RecognizedCommand::new_with_word_span("follow_me", 0.95, "за мной", Some((1, 3)))
                 .unwrap();
