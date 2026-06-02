@@ -855,6 +855,32 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "чай бля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "бравый чай займитесь этим",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "чайли тоже атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
             "чайля такой",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1134,6 +1160,44 @@ fn analyze_exact_phrases_from_preset() {
         "analyze_exact_phrases_from_preset failed cases:\n{}",
         failures.join("\n")
     );
+}
+
+#[test]
+fn analyze_session_noise_phrases_from_preset() {
+    let analyzer = mw5_analyzer_v3();
+    let cases = [
+        (
+            "чай бля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "бравый чай займитесь этим",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_second_lancemate",
+                    "attack",
+                    "to_third_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "чайли тоже атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+    ];
+
+    for (input, expected) in cases {
+        let actual = to_expected(&analyze_text(analyzer.as_ref(), input));
+        assert_eq!(actual, expected, "input: {input}");
+    }
 }
 
 #[test]

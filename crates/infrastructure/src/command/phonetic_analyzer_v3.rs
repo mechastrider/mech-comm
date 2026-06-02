@@ -22,12 +22,19 @@ const SLOT_SUBJECT_MIN_SIMILARITY: f32 = 0.60;
 const SLOT_SUBJECT_MIN_COMPONENT_SIMILARITY: f32 = 0.55;
 const SLOT_SUBJECT_MIN_MARGIN: f32 = 0.08;
 const SLOT_DIRECTIVE_CONTEXT_MIN_SIMILARITY: f32 = 0.82;
+const SLOT_DIRECTIVE_NOISE_DROP_MIN_SIMILARITY: f32 = 0.65;
 const SLOT_SUBJECT_MIN_TOKEN_CHARS: usize = 4;
 const SHORT_SUBJECT_DIRECTIVE_MAX_WORDS: usize = 3;
 const SHORT_SUBJECT_DIRECTIVE_MIN_TEXT_SIMILARITY: f32 = 0.82;
 const SHORT_SUBJECT_DIRECTIVE_MIN_PHONEME_SIMILARITY: f32 = 0.82;
 const CLEAN_SUBSPAN_MIN_FINAL_SCORE: f32 = 0.92;
 const CLEAN_SUBSPAN_MIN_SIMILARITY: f32 = 0.92;
+const SLOT_SUBJECT_SHORT_MIN_TOKEN_CHARS: usize = 3;
+const SLOT_SUBJECT_SHORT_MAX_TOKEN_CHARS: usize = 3;
+const SLOT_SUBJECT_SHORT_MIN_SIMILARITY: f32 = 0.49;
+const SLOT_SUBJECT_SHORT_MIN_COMPONENT_SIMILARITY: f32 = 0.39;
+const SLOT_SUBJECT_SHORT_MIN_MARGIN: f32 = 0.0;
+const INTERNAL_NOISE_DROP_MAX_TOKENS: usize = 4;
 
 struct SttConfusionPattern {
     from: &'static [&'static str],
@@ -264,6 +271,7 @@ fn is_stop_like_token(token: &str, short_word_max_len: usize) -> bool {
             | "такой"
             | "такая"
             | "такие"
+            | "тоже"
             | "типа"
             | "просто"
             | "вообще"
@@ -1322,75 +1330,46 @@ impl PhoneticCommandAnalyzerV3 {
         result
     }
 
-    fn generate_confusion_token_variants(
+    fn apply_confusion_once(
         tokens: &[String],
         original_spans: &[(usize, usize)],
+        base_confusion_count: usize,
     ) -> Vec<TokenHypothesis> {
-        fn apply_confusion_once(
-            tokens: &[String],
-            spans: &[(usize, usize)],
-        ) -> Vec<TokenHypothesis> {
-            let mut variants = Vec::new();
-
-            for start in 0..tokens.len() {
-                for pattern in STT_CONFUSION_PATTERNS {
-                    let end = start + pattern.from.len();
-                    if end > tokens.len() {
-                        continue;
-                    }
-
-                    if !tokens[start..end]
-                        .iter()
-                        .map(String::as_str)
-                        .eq(pattern.from.iter().copied())
-                    {
-                        continue;
-                    }
-
-                    let mut transformed_tokens =
-                        Vec::with_capacity(tokens.len() - pattern.from.len() + pattern.to.len());
-                    let mut transformed_spans = Vec::with_capacity(transformed_tokens.capacity());
-
-                    transformed_tokens.extend(tokens[..start].iter().cloned());
-                    transformed_spans.extend(spans[..start].iter().copied());
-
-                    let replacement_span = (spans[start].0, spans[end - 1].1);
-                    transformed_tokens.extend(pattern.to.iter().map(|token| (*token).to_string()));
-                    transformed_spans
-                        .extend(std::iter::repeat_n(replacement_span, pattern.to.len()));
-
-                    transformed_tokens.extend(tokens[end..].iter().cloned());
-                    transformed_spans.extend(spans[end..].iter().copied());
-
-                    variants.push(TokenHypothesis {
-                        tokens: transformed_tokens,
-                        spans: transformed_spans,
-                        confusion_count: 1,
-                    });
-                }
-            }
-
-            variants
-        }
-
         let mut variants = Vec::new();
-        let mut seen = HashSet::new();
 
-        for first in apply_confusion_once(tokens, original_spans) {
-            let first_key = first.tokens.join("\u{1f}");
-            if seen.insert(first_key) {
-                variants.push(first.clone());
-            }
-
-            for second in apply_confusion_once(&first.tokens, &first.spans) {
-                let second_key = second.tokens.join("\u{1f}");
-                if !seen.insert(second_key) {
+        for start in 0..tokens.len() {
+            for pattern in STT_CONFUSION_PATTERNS {
+                let end = start + pattern.from.len();
+                if end > tokens.len() {
                     continue;
                 }
+
+                if !tokens[start..end]
+                    .iter()
+                    .map(String::as_str)
+                    .eq(pattern.from.iter().copied())
+                {
+                    continue;
+                }
+
+                let mut transformed_tokens =
+                    Vec::with_capacity(tokens.len() - pattern.from.len() + pattern.to.len());
+                let mut transformed_spans = Vec::with_capacity(transformed_tokens.capacity());
+
+                transformed_tokens.extend(tokens[..start].iter().cloned());
+                transformed_spans.extend(original_spans[..start].iter().copied());
+
+                let replacement_span = (original_spans[start].0, original_spans[end - 1].1);
+                transformed_tokens.extend(pattern.to.iter().map(|token| (*token).to_string()));
+                transformed_spans.extend(std::iter::repeat_n(replacement_span, pattern.to.len()));
+
+                transformed_tokens.extend(tokens[end..].iter().cloned());
+                transformed_spans.extend(original_spans[end..].iter().copied());
+
                 variants.push(TokenHypothesis {
-                    tokens: second.tokens,
-                    spans: second.spans,
-                    confusion_count: first.confusion_count + second.confusion_count,
+                    tokens: transformed_tokens,
+                    spans: transformed_spans,
+                    confusion_count: base_confusion_count + 1,
                 });
             }
         }
@@ -1459,6 +1438,45 @@ impl PhoneticCommandAnalyzerV3 {
         })
     }
 
+    fn has_any_loose_directive_slot_context(
+        index: &CommandIndex,
+        tokens: &[String],
+        encoder: &dyn PhoneticEncoder,
+    ) -> bool {
+        index.directive_slot_phrases.iter().any(|directive| {
+            let directive_len = directive.tokens.len();
+            if directive_len == 0 || directive_len > tokens.len() {
+                return false;
+            }
+
+            (0..=tokens.len() - directive_len).any(|start| {
+                let end = start + directive_len;
+                let similarity =
+                    Self::slot_phrase_similarity(&tokens[start..end], directive, encoder);
+                similarity >= SLOT_DIRECTIVE_NOISE_DROP_MIN_SIMILARITY
+            })
+        })
+    }
+
+    fn is_known_subject_context_token(index: &CommandIndex, token: &str) -> bool {
+        index.subject_directive_context_tokens.contains(token)
+            || index.subject_directive_context_alias_tokens.contains(token)
+    }
+
+    fn has_subject_slot_context(
+        index: &CommandIndex,
+        tokens: &[String],
+        encoder: &dyn PhoneticEncoder,
+    ) -> bool {
+        tokens.iter().enumerate().any(|(idx, token)| {
+            if Self::is_known_subject_context_token(index, token) {
+                return true;
+            }
+
+            Self::best_subject_slot_replacement(index, &tokens[idx..idx + 1], encoder).is_some()
+        })
+    }
+
     fn best_subject_slot_replacement<'a>(
         index: &'a CommandIndex,
         tokens: &[String],
@@ -1477,8 +1495,13 @@ impl PhoneticCommandAnalyzerV3 {
 
             let input_chars = tokens[0].chars().count();
             let subject_chars = subject.tokens[0].chars().count();
-            if input_chars < SLOT_SUBJECT_MIN_TOKEN_CHARS
-                || subject_chars < SLOT_SUBJECT_MIN_TOKEN_CHARS
+            let is_short_input = (SLOT_SUBJECT_SHORT_MIN_TOKEN_CHARS
+                ..=SLOT_SUBJECT_SHORT_MAX_TOKEN_CHARS)
+                .contains(&input_chars);
+            if !is_short_input && input_chars < SLOT_SUBJECT_MIN_TOKEN_CHARS {
+                continue;
+            }
+            if subject_chars < SLOT_SUBJECT_MIN_TOKEN_CHARS
                 || input_chars.abs_diff(subject_chars) > 2
             {
                 continue;
@@ -1488,9 +1511,12 @@ impl PhoneticCommandAnalyzerV3 {
             let text_sim = levenshtein_similarity(&text_no_spaces, &subject.text_no_spaces);
             let phoneme_sim =
                 levenshtein_similarity(&encoder.encode(&text_no_spaces), &subject.phonemes);
-            if text_sim < SLOT_SUBJECT_MIN_COMPONENT_SIMILARITY
-                || phoneme_sim < SLOT_SUBJECT_MIN_COMPONENT_SIMILARITY
-            {
+            let min_component_similarity = if is_short_input {
+                SLOT_SUBJECT_SHORT_MIN_COMPONENT_SIMILARITY
+            } else {
+                SLOT_SUBJECT_MIN_COMPONENT_SIMILARITY
+            };
+            if text_sim < min_component_similarity || phoneme_sim < min_component_similarity {
                 continue;
             }
 
@@ -1510,10 +1536,21 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         let (subject, similarity) = best?;
-        if similarity < SLOT_SUBJECT_MIN_SIMILARITY {
+        let is_short_input = tokens[0].chars().count() <= SLOT_SUBJECT_SHORT_MAX_TOKEN_CHARS;
+        let min_similarity = if is_short_input {
+            SLOT_SUBJECT_SHORT_MIN_SIMILARITY
+        } else {
+            SLOT_SUBJECT_MIN_SIMILARITY
+        };
+        if similarity < min_similarity {
             return None;
         }
-        if similarity - runner_up < SLOT_SUBJECT_MIN_MARGIN {
+        let min_margin = if is_short_input {
+            SLOT_SUBJECT_SHORT_MIN_MARGIN
+        } else {
+            SLOT_SUBJECT_MIN_MARGIN
+        };
+        if similarity - runner_up < min_margin {
             return None;
         }
 
@@ -1526,13 +1563,23 @@ impl PhoneticCommandAnalyzerV3 {
         spans: &[(usize, usize)],
         encoder: &dyn PhoneticEncoder,
         base_confusion_count: usize,
+        allow_loose_directive_context: bool,
     ) -> Vec<TokenHypothesis> {
         let mut variants = Vec::new();
-        if !Self::has_any_directive_slot_context(index, tokens, encoder) {
+        let has_directive_context = if allow_loose_directive_context {
+            Self::has_any_loose_directive_slot_context(index, tokens, encoder)
+        } else {
+            Self::has_any_directive_slot_context(index, tokens, encoder)
+        };
+        if !has_directive_context {
             return variants;
         }
 
         for start in 0..tokens.len() {
+            if Self::is_known_subject_context_token(index, &tokens[start]) {
+                continue;
+            }
+
             for pattern in SLOT_SUBJECT_CONFUSION_PATTERNS {
                 let end = start + pattern.from.len();
                 if end > tokens.len() {
@@ -1545,7 +1592,12 @@ impl PhoneticCommandAnalyzerV3 {
                 {
                     continue;
                 }
-                if !Self::has_directive_slot_context(index, tokens, start, end, encoder) {
+                let has_context = if allow_loose_directive_context {
+                    Self::has_any_loose_directive_slot_context(index, tokens, encoder)
+                } else {
+                    Self::has_directive_slot_context(index, tokens, start, end, encoder)
+                };
+                if !has_context {
                     continue;
                 }
 
@@ -1580,7 +1632,12 @@ impl PhoneticCommandAnalyzerV3 {
                 continue;
             }
 
-            if !Self::has_directive_slot_context(index, tokens, start, end, encoder) {
+            let has_context = if allow_loose_directive_context {
+                Self::has_any_loose_directive_slot_context(index, tokens, encoder)
+            } else {
+                Self::has_directive_slot_context(index, tokens, start, end, encoder)
+            };
+            if !has_context {
                 continue;
             }
 
@@ -1606,26 +1663,116 @@ impl PhoneticCommandAnalyzerV3 {
         variants
     }
 
-    fn generate_slot_fuzzy_token_variants(
+    fn apply_internal_noise_drop_once(
+        index: &CommandIndex,
+        tokens: &[String],
+        spans: &[(usize, usize)],
+        encoder: &dyn PhoneticEncoder,
+        base_confusion_count: usize,
+    ) -> Vec<TokenHypothesis> {
+        if tokens.len() < 3 || tokens.len() > INTERNAL_NOISE_DROP_MAX_TOKENS {
+            return Vec::new();
+        }
+
+        let mut variants = Vec::new();
+        for drop_idx in 1..tokens.len() - 1 {
+            if !is_stop_like_token(&tokens[drop_idx], DEFAULT_SHORT_WORD_MAX_LEN) {
+                continue;
+            }
+            if Self::is_known_subject_context_token(index, &tokens[drop_idx - 1])
+                && Self::is_known_subject_context_token(index, &tokens[drop_idx + 1])
+            {
+                continue;
+            }
+
+            let mut transformed_tokens = Vec::with_capacity(tokens.len() - 1);
+            let mut transformed_spans = Vec::with_capacity(spans.len() - 1);
+            transformed_tokens.extend(tokens[..drop_idx].iter().cloned());
+            transformed_spans.extend(spans[..drop_idx].iter().copied());
+            transformed_tokens.extend(tokens[drop_idx + 1..].iter().cloned());
+            transformed_spans.extend(spans[drop_idx + 1..].iter().copied());
+
+            if !Self::has_any_loose_directive_slot_context(index, &transformed_tokens, encoder)
+                || !Self::has_subject_slot_context(index, &transformed_tokens, encoder)
+            {
+                continue;
+            }
+
+            variants.push(TokenHypothesis {
+                tokens: transformed_tokens,
+                spans: transformed_spans,
+                confusion_count: base_confusion_count + 1,
+            });
+        }
+
+        variants
+    }
+
+    fn generate_token_normalization_variants(
         index: &CommandIndex,
         tokens: &[String],
         original_spans: &[(usize, usize)],
         encoder: &dyn PhoneticEncoder,
-        base_confusion_count: usize,
     ) -> Vec<TokenHypothesis> {
+        fn push_unique(
+            variants: &mut Vec<TokenHypothesis>,
+            seen: &mut HashSet<String>,
+            hypothesis: TokenHypothesis,
+        ) -> Option<TokenHypothesis> {
+            let key = hypothesis.tokens.join("\u{1f}");
+            if !seen.insert(key) {
+                return None;
+            }
+            variants.push(hypothesis.clone());
+            Some(hypothesis)
+        }
+
         let mut variants = Vec::new();
         let mut seen = HashSet::new();
 
-        for first in Self::apply_slot_fuzzy_once(
-            index,
-            tokens,
-            original_spans,
-            encoder,
-            base_confusion_count,
-        ) {
-            let first_key = first.tokens.join("\u{1f}");
-            if seen.insert(first_key) {
-                variants.push(first);
+        for first in Self::apply_confusion_once(tokens, original_spans, 0) {
+            let Some(first) = push_unique(&mut variants, &mut seen, first) else {
+                continue;
+            };
+
+            for second in
+                Self::apply_confusion_once(&first.tokens, &first.spans, first.confusion_count)
+            {
+                push_unique(&mut variants, &mut seen, second);
+            }
+
+            for slot in Self::apply_slot_fuzzy_once(
+                index,
+                &first.tokens,
+                &first.spans,
+                encoder,
+                first.confusion_count,
+                false,
+            ) {
+                push_unique(&mut variants, &mut seen, slot);
+            }
+        }
+
+        for slot in Self::apply_slot_fuzzy_once(index, tokens, original_spans, encoder, 0, false) {
+            push_unique(&mut variants, &mut seen, slot);
+        }
+
+        for noise_drop in
+            Self::apply_internal_noise_drop_once(index, tokens, original_spans, encoder, 0)
+        {
+            let Some(noise_drop) = push_unique(&mut variants, &mut seen, noise_drop) else {
+                continue;
+            };
+
+            for slot in Self::apply_slot_fuzzy_once(
+                index,
+                &noise_drop.tokens,
+                &noise_drop.spans,
+                encoder,
+                noise_drop.confusion_count,
+                true,
+            ) {
+                push_unique(&mut variants, &mut seen, slot);
             }
         }
 
@@ -1653,14 +1800,8 @@ impl PhoneticCommandAnalyzerV3 {
             ));
         }
 
-        let mut token_hypotheses = Self::generate_confusion_token_variants(tokens, original_spans);
-        token_hypotheses.extend(Self::generate_slot_fuzzy_token_variants(
-            index,
-            tokens,
-            original_spans,
-            encoder,
-            0,
-        ));
+        let token_hypotheses =
+            Self::generate_token_normalization_variants(index, tokens, original_spans, encoder);
 
         let mut seen_hypotheses = HashSet::new();
         for hypothesis in token_hypotheses {
