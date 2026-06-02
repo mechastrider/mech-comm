@@ -26,6 +26,8 @@ const SLOT_SUBJECT_MIN_TOKEN_CHARS: usize = 4;
 const SHORT_SUBJECT_DIRECTIVE_MAX_WORDS: usize = 3;
 const SHORT_SUBJECT_DIRECTIVE_MIN_TEXT_SIMILARITY: f32 = 0.82;
 const SHORT_SUBJECT_DIRECTIVE_MIN_PHONEME_SIMILARITY: f32 = 0.82;
+const CLEAN_SUBSPAN_MIN_FINAL_SCORE: f32 = 0.92;
+const CLEAN_SUBSPAN_MIN_SIMILARITY: f32 = 0.92;
 
 struct SttConfusionPattern {
     from: &'static [&'static str],
@@ -1951,6 +1953,13 @@ impl PhoneticCommandAnalyzerV3 {
         left: &ScoredCandidate,
         right: &ScoredCandidate,
     ) -> bool {
+        if Self::clean_subspan_should_prefer(left, right) {
+            return true;
+        }
+        if Self::clean_subspan_should_prefer(right, left) {
+            return false;
+        }
+
         let left_expanded = &index.expanded_phrases[left.expanded_idx];
         let right_expanded = &index.expanded_phrases[right.expanded_idx];
         left.score
@@ -1965,6 +1974,25 @@ impl PhoneticCommandAnalyzerV3 {
             .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
             .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
             == Ordering::Greater
+    }
+
+    fn clean_subspan_should_prefer(inner: &ScoredCandidate, envelope: &ScoredCandidate) -> bool {
+        let inner_is_strict_subspan = envelope.original_start <= inner.original_start
+            && inner.original_end <= envelope.original_end
+            && (envelope.original_start < inner.original_start
+                || inner.original_end < envelope.original_end);
+        if !inner_is_strict_subspan {
+            return false;
+        }
+
+        Self::is_clean_span_match(&inner.score) && !Self::is_clean_span_match(&envelope.score)
+    }
+
+    fn is_clean_span_match(score: &ScoreBreakdown) -> bool {
+        score.final_score >= CLEAN_SUBSPAN_MIN_FINAL_SCORE
+            && score.phoneme_similarity >= CLEAN_SUBSPAN_MIN_SIMILARITY
+            && score.text_similarity >= CLEAN_SUBSPAN_MIN_SIMILARITY
+            && score.leaf_min_similarity >= CLEAN_SUBSPAN_MIN_SIMILARITY
     }
 
     fn find_best_candidate(
@@ -2034,13 +2062,26 @@ impl PhoneticCommandAnalyzerV3 {
             return false;
         }
 
-        tokens[..start]
-            .iter()
-            .chain(tokens[end..].iter())
-            .any(|token| {
-                index.subject_directive_context_tokens.contains(token)
-                    || index.subject_directive_context_alias_tokens.contains(token)
-            })
+        let mut has_outside_context = false;
+        let mut outside_context_is_boundary_noise = true;
+
+        for token in tokens[..start].iter().chain(tokens[end..].iter()) {
+            if !index.subject_directive_context_tokens.contains(token)
+                && !index.subject_directive_context_alias_tokens.contains(token)
+            {
+                continue;
+            }
+
+            has_outside_context = true;
+            outside_context_is_boundary_noise &=
+                is_stop_like_token(token, DEFAULT_SHORT_WORD_MAX_LEN);
+        }
+
+        if !has_outside_context {
+            return false;
+        }
+
+        !(Self::is_clean_span_match(&best.score) && outside_context_is_boundary_noise)
     }
 
     fn to_output(index: &CommandIndex, best: Option<ScoredCandidate>) -> AnalyzeOutput {

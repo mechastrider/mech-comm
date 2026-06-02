@@ -1035,6 +1035,41 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "и так отряд занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "итак отряд занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "слушай чарли атакуй цель",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "ой отряд атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
+            "отряд атакуй цель пожалуйста",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
             "матвет занят позицию",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1062,6 +1097,15 @@ fn analyze_exact_phrases_from_preset() {
                 &["to_first_lancemate", "go_there"],
             )],
         ),
+        (
+            "и так отряд атакуй цель",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        ("и так отряд", vec![]),
+        ("слушай отряд", vec![]),
     ];
 
     let mut failures = Vec::new();
