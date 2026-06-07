@@ -274,7 +274,15 @@ impl App for MechCommApp {
         first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);
         window_resize_handles(ctx);
 
-        ctx.request_repaint_after(Duration::from_millis(100));
+        let repaint_ms = {
+            let s = self.state.read().unwrap();
+            if s.status == PipelineStatus::Idle {
+                100
+            } else {
+                33
+            }
+        };
+        ctx.request_repaint_after(Duration::from_millis(repaint_ms));
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -283,12 +291,13 @@ impl App for MechCommApp {
 }
 
 fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedViewState) {
-    let (is_idle, pipeline_status, stages, voice_on) = {
+    let (is_idle, pipeline_status, stages, audio_level, voice_on) = {
         let s = state.read().unwrap();
         (
             s.status == PipelineStatus::Idle,
             s.status.clone(),
             s.stages.clone(),
+            s.metrics.audio_level,
             controller.voice_input_enabled().load(Ordering::Relaxed),
         )
     };
@@ -299,26 +308,6 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
         |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             retro_theme::brand_lockup(ui, "MECH-COMM", "COMBAT VOICE LINK");
-
-            if ui
-                .add_enabled_ui(is_idle, |ui| {
-                    retro_theme::physical_button(ui, "▶ START", Some(retro_theme::GREEN_OK))
-                })
-                .inner
-                .clicked()
-            {
-                controller.on_start_clicked();
-            }
-
-            if ui
-                .add_enabled_ui(!is_idle, |ui| {
-                    retro_theme::physical_button(ui, "■ STOP", Some(retro_theme::RED_ALERT))
-                })
-                .inner
-                .clicked()
-            {
-                controller.on_stop_clicked();
-            }
 
             let (status_label, status_light, status_hover) = match &pipeline_status {
                 PipelineStatus::Idle => (
@@ -333,18 +322,45 @@ fn top_panel_controls(ui: &mut Ui, controller: &UiController, state: &SharedView
                 ),
                 PipelineStatus::Error(err) => ("ERROR", IndicatorLight::Red, err.clone()),
             };
+            let pipeline_running = matches!(pipeline_status, PipelineStatus::Running);
+            let power_label = if is_idle { "START COMMS" } else { "STOP COMMS" };
+            let power_accent = if is_idle {
+                retro_theme::GREEN_OK
+            } else {
+                retro_theme::RED_ALERT
+            };
+            if retro_theme::physical_button_sized(
+                ui,
+                power_label,
+                Some(power_accent),
+                egui::vec2(118.0, 28.0),
+            )
+            .clicked()
+            {
+                if is_idle {
+                    controller.on_start_clicked();
+                } else {
+                    controller.on_stop_clicked();
+                }
+            }
             retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
 
-            let mech_label = if voice_on {
-                "COMMS OPEN"
-            } else {
-                "COMMS SILENT"
-            };
-            retro_theme::radio_signal_indicator(
+            if retro_theme::channel_gate_toggle(
                 ui,
-                mech_label,
                 voice_on,
-                "Combat voice channel state.",
+                pipeline_running,
+                "Toggle whether recognized voice commands are sent to the game.",
+            )
+            .clicked()
+            {
+                controller.toggle_voice_input_enabled();
+            }
+            retro_theme::voice_carrier_scope(
+                ui,
+                audio_level,
+                pipeline_running,
+                !voice_on,
+                "Decorative voice carrier scope driven by microphone energy.",
             );
 
             let remaining_width = ui.available_width().max(0.0);

@@ -6,7 +6,7 @@ use mech_comm_application::use_cases::StopListeningUseCase;
 
 use crate::app_view_state::{PipelineStatus, SharedViewState};
 
-/// Handles `disable_mechcomm`, `enable_mechcomm`, `disable_microphone` like the Python controller.
+/// Handles voice channel and microphone system actions.
 pub struct DesktopSystemCommandEffects {
     pub voice_input_enabled: Arc<AtomicBool>,
     pub stop_listening: Arc<StopListeningUseCase>,

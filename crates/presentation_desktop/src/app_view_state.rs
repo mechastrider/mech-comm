@@ -54,6 +54,7 @@ pub struct PipelineMetrics {
     pub command_count: u64,
     pub error_count: u64,
     pub dropped_chunks: u64,
+    pub audio_level: f32,
 }
 
 impl Default for PipelineMetrics {
@@ -64,6 +65,7 @@ impl Default for PipelineMetrics {
             command_count: 0,
             error_count: 0,
             dropped_chunks: 0,
+            audio_level: 0.0,
         }
     }
 }

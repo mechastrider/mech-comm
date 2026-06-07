@@ -362,6 +362,176 @@ pub fn radio_signal_indicator(
     inner.response.on_hover_text(tooltip)
 }
 
+pub fn channel_gate_toggle(
+    ui: &mut Ui,
+    is_armed: bool,
+    is_listening: bool,
+    tooltip: &str,
+) -> egui::Response {
+    const WIDTH: f32 = 118.0;
+    const HEIGHT: f32 = 28.0;
+
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH, HEIGHT), Sense::click());
+    let painter = ui.painter_at(rect);
+    let accent = if is_armed { GREEN_BRIGHT } else { AMBER };
+    let intensity = if is_listening { 1.0 } else { 0.55 };
+    let accent = accent.linear_multiply(intensity);
+    let label = if is_armed { "VOICE ARMED" } else { "MUTED" };
+
+    painter.rect_filled(rect, 3.0, SURFACE_RAISED);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::from(3),
+        Stroke::new(1.0, accent.linear_multiply(0.7)),
+        StrokeKind::Outside,
+    );
+
+    let light_center = egui::pos2(rect.left() + 12.0, rect.center().y);
+    painter.circle_filled(light_center, 6.0, accent.linear_multiply(0.14));
+    painter.circle_filled(light_center, 4.0, accent.linear_multiply(0.45));
+    painter.circle_filled(light_center, 2.4, accent);
+
+    painter.text(
+        egui::pos2(rect.left() + 23.0, rect.top() + 4.0),
+        Align2::LEFT_TOP,
+        "CMD CHAN",
+        FontId::new(7.5, FontFamily::Monospace),
+        TEXT_DIM,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 23.0, rect.bottom() - 4.0),
+        Align2::LEFT_BOTTOM,
+        label,
+        FontId::new(10.5, FontFamily::Monospace),
+        accent,
+    );
+
+    response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+}
+
+pub fn voice_carrier_scope(
+    ui: &mut Ui,
+    audio_level: f32,
+    is_listening: bool,
+    is_muted: bool,
+    tooltip: &str,
+) -> egui::Response {
+    const WIDTH: f32 = 178.0;
+    const HEIGHT: f32 = 28.0;
+    const WAVE_SAMPLES: usize = 72;
+    const BAR_COUNT: usize = 22;
+
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH, HEIGHT), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let level = audio_level.clamp(0.0, 1.0);
+    let time = ui.input(|i| i.time) as f32;
+    let active_level = if is_listening { level } else { 0.0 };
+
+    painter.rect_filled(rect, 2.0, SURFACE_RAISED);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::from(3),
+        Stroke::new(1.0, BORDER),
+        StrokeKind::Outside,
+    );
+
+    let screen = rect.shrink2(egui::vec2(5.0, 4.0));
+    painter.rect_filled(screen, 1.0, CONSOLE_BG);
+    painter.rect_stroke(
+        screen,
+        CornerRadius::from(1),
+        Stroke::new(1.0, AMBER_DIM),
+        StrokeKind::Outside,
+    );
+
+    let grid_color = AMBER_DIM.linear_multiply(0.22);
+    for i in 1..6 {
+        let x = egui::lerp(screen.left()..=screen.right(), i as f32 / 6.0);
+        painter.line_segment(
+            [egui::pos2(x, screen.top()), egui::pos2(x, screen.bottom())],
+            Stroke::new(1.0, grid_color),
+        );
+    }
+    for i in 1..3 {
+        let y = egui::lerp(screen.top()..=screen.bottom(), i as f32 / 3.0);
+        painter.line_segment(
+            [egui::pos2(screen.left(), y), egui::pos2(screen.right(), y)],
+            Stroke::new(1.0, grid_color),
+        );
+    }
+
+    let scope = screen.shrink2(egui::vec2(8.0, 3.0));
+    let center_y = scope.center().y;
+    let signal = if !is_listening {
+        TEXT_DIM.linear_multiply(0.65)
+    } else if is_muted {
+        AMBER
+    } else {
+        GREEN_BRIGHT
+    };
+    let bar_color = signal.linear_multiply(if is_listening { 0.18 } else { 0.06 });
+    let bar_w = (scope.width() / BAR_COUNT as f32 * 0.48).max(1.0);
+    for i in 0..BAR_COUNT {
+        let t = if BAR_COUNT > 1 {
+            i as f32 / (BAR_COUNT - 1) as f32
+        } else {
+            0.0
+        };
+        let x = egui::lerp(scope.left()..=scope.right(), t);
+        let motion =
+            ((time * 3.1 + i as f32 * 0.83).sin() + (time * 1.7 + i as f32 * 1.91).cos()) * 0.5;
+        let idle = 0.08 + 0.04 * (time * 2.0 + i as f32).sin().abs();
+        let energy = idle + active_level * (0.35 + 0.65 * motion.abs());
+        let h = (scope.height() * energy).clamp(1.0, scope.height());
+        painter.rect_filled(
+            egui::Rect::from_center_size(egui::pos2(x, center_y), egui::vec2(bar_w, h)),
+            0.0,
+            bar_color,
+        );
+    }
+
+    let amp = scope.height() * (0.08 + active_level * 0.44);
+    let mut points = Vec::with_capacity(WAVE_SAMPLES);
+    for i in 0..WAVE_SAMPLES {
+        let t = i as f32 / (WAVE_SAMPLES - 1) as f32;
+        let x = egui::lerp(scope.left()..=scope.right(), t);
+        let carrier = (t * 42.0 + time * 7.0).sin() * 0.55
+            + (t * 83.0 - time * 4.2).sin() * 0.30
+            + (t * 131.0 + time * 2.1).cos() * 0.15;
+        let envelope = 0.55 + 0.45 * (t * std::f32::consts::TAU).sin().abs();
+        let y = center_y - carrier * envelope * amp;
+        points.push(egui::pos2(x, y));
+    }
+
+    painter.line(
+        points.clone(),
+        Stroke::new(4.0, signal.linear_multiply(0.18 + active_level * 0.18)),
+    );
+    painter.line(points, Stroke::new(1.4, signal));
+
+    painter.text(
+        screen.left_top() + egui::vec2(5.0, 1.0),
+        Align2::LEFT_TOP,
+        "VOICE CARRIER",
+        FontId::new(8.0, FontFamily::Monospace),
+        AMBER,
+    );
+    if is_listening && is_muted {
+        painter.text(
+            screen.right_top() + egui::vec2(-5.0, 1.0),
+            Align2::RIGHT_TOP,
+            "MUTED",
+            FontId::new(8.0, FontFamily::Monospace),
+            AMBER.linear_multiply(0.85),
+        );
+    }
+    scanline_overlay(&painter, screen);
+
+    response.on_hover_text(tooltip)
+}
+
 pub fn top_bar_accent_strip(ui: &mut Ui) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 2.0), Sense::hover());

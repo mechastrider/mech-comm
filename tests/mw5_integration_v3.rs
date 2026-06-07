@@ -187,28 +187,12 @@ fn analyze_exact_phrases_from_preset() {
     let cases: &[(&str, Vec<ExpectedCommand>)] = &[
         // System commands
         (
-            "включить голосовой ввод",
-            vec![ExpectedCommand::simple("enable mechcomm")],
+            "включить связь",
+            vec![ExpectedCommand::simple("unmute comms")],
         ),
         (
-            "включить мехком",
-            vec![ExpectedCommand::simple("enable mechcomm")],
-        ),
-        (
-            "включить мягком",
-            vec![ExpectedCommand::simple("enable mechcomm")],
-        ),
-        (
-            "отключить голосовой ввод",
-            vec![ExpectedCommand::simple("disable mechcomm")],
-        ),
-        (
-            "отключить мехком",
-            vec![ExpectedCommand::simple("disable mechcomm")],
-        ),
-        (
-            "отключить мягком",
-            vec![ExpectedCommand::simple("disable mechcomm")],
+            "заглушить связь",
+            vec![ExpectedCommand::simple("mute comms")],
         ),
         // Simple commands (top-level)
         (
