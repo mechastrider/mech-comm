@@ -15,6 +15,7 @@ use mech_comm_infrastructure::command::{
 use crate::app_view_state::{
     AppViewState, ApplyJobState, EventFilter, PipelineStatus, SharedViewState, StageStatus,
 };
+use crate::muted_command_cue;
 
 const CHANNEL_BOUND: usize = 500;
 
@@ -533,20 +534,28 @@ pub fn spawn_event_processor(
                     }
                 }
 
-                let texts: Vec<String> = {
+                let (texts, blocked_cue) = {
                     let mut s = view_state.write().unwrap();
+                    let blocked_cue = batch
+                        .iter()
+                        .any(|ev| matches!(ev, PipelineEvent::CommandBlocked { .. }));
                     for ev in &batch {
                         s.push_event(ev.clone());
                         apply_event_to_stages(&mut s, ev);
                     }
-                    batch
+                    let texts: Vec<String> = batch
                         .iter()
                         .filter_map(|ev| match ev {
                             PipelineEvent::FinalText { text, .. } => Some(text.clone()),
                             _ => None,
                         })
-                        .collect()
+                        .collect();
+                    (texts, blocked_cue)
                 };
+
+                if blocked_cue {
+                    muted_command_cue::play();
+                }
 
                 for text in texts {
                     if let Err(e) = execute_uc.execute(&text) {
@@ -580,7 +589,7 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
             s.stages.stt = StageStatus::Ok;
             s.metrics.push_latency(*latency_ms);
         }
-        PipelineEvent::CommandRecognized { .. } => {
+        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandBlocked { .. } => {
             s.stages.input = StageStatus::Ok;
         }
         PipelineEvent::CommandExecuted { .. } => {

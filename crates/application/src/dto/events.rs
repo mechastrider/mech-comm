@@ -17,6 +17,8 @@ pub enum PipelineEvent {
     FinalText { text: String, latency_ms: u64 },
     #[serde(rename = "command_recognized")]
     CommandRecognized { schema_id: String, confidence: f32 },
+    #[serde(rename = "command_blocked")]
+    CommandBlocked { schema_id: String, confidence: f32 },
     #[serde(rename = "command_executed")]
     CommandExecuted { schema_id: String, action: String },
     #[serde(rename = "preset_changed")]
@@ -46,6 +48,10 @@ mod tests {
                 latency_ms: 120,
             },
             PipelineEvent::CommandRecognized {
+                schema_id: "fire".into(),
+                confidence: 0.95,
+            },
+            PipelineEvent::CommandBlocked {
                 schema_id: "fire".into(),
                 confidence: 0.95,
             },

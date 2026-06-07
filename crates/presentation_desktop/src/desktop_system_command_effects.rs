@@ -16,11 +16,11 @@ pub struct DesktopSystemCommandEffects {
 impl SystemCommandEffects for DesktopSystemCommandEffects {
     fn dispatch(&self, action_name: &str) -> bool {
         match action_name {
-            "disable_mechcomm" => {
+            "mute_comms" => {
                 self.voice_input_enabled.store(false, Ordering::SeqCst);
                 true
             }
-            "enable_mechcomm" => {
+            "unmute_comms" => {
                 self.voice_input_enabled.store(true, Ordering::SeqCst);
                 true
             }

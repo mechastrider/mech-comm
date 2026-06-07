@@ -1347,6 +1347,12 @@ fn format_event(event: &PipelineEvent) -> String {
         } => {
             format!("[Command] {schema_id} (conf={confidence:.2})")
         }
+        PipelineEvent::CommandBlocked {
+            schema_id,
+            confidence,
+        } => {
+            format!("[Blocked] {schema_id} (conf={confidence:.2}) — channel muted")
+        }
         PipelineEvent::CommandExecuted { schema_id, action } => {
             format!("[Executed] {schema_id} \u{2192} {action}")
         }
@@ -1362,6 +1368,7 @@ fn format_event(event: &PipelineEvent) -> String {
 fn event_color(event: &PipelineEvent) -> Option<Color32> {
     match event {
         PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
+        PipelineEvent::CommandBlocked { .. } => Some(retro_theme::YELLOW_BRIGHT),
         PipelineEvent::CommandRecognized { .. }
         | PipelineEvent::CommandExecuted { .. }
         | PipelineEvent::PresetChanged { .. } => Some(retro_theme::GREEN_BRIGHT),

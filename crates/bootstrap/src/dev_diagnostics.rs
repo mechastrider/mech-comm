@@ -356,6 +356,7 @@ fn event_type(event: &PipelineEvent) -> &'static str {
         PipelineEvent::PartialText { .. } => "partial_text",
         PipelineEvent::FinalText { .. } => "final_text",
         PipelineEvent::CommandRecognized { .. } => "command_recognized",
+        PipelineEvent::CommandBlocked { .. } => "command_blocked",
         PipelineEvent::CommandExecuted { .. } => "command_executed",
         PipelineEvent::PresetChanged { .. } => "preset_changed",
         PipelineEvent::Error { .. } => "error",

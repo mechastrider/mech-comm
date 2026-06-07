@@ -189,6 +189,12 @@ impl ExecuteCommandUseCase {
         let is_system = matches!(schema.action, CommandAction::SystemAction { .. });
         let voice_on = self.voice_input_enabled.load(Ordering::Relaxed);
         if !leaf_should_run(is_system, compound_contains_any_system, voice_on) {
+            if is_blocked_by_mute(is_system, compound_contains_any_system, voice_on) {
+                self.event_sink.emit(PipelineEvent::CommandBlocked {
+                    schema_id: cmd.schema_id.clone(),
+                    confidence: cmd.confidence,
+                });
+            }
             return;
         }
 
@@ -251,6 +257,10 @@ fn leaf_should_run(is_system: bool, compound_contains_any_system: bool, voice_on
         return false;
     }
     voice_on
+}
+
+fn is_blocked_by_mute(is_system: bool, compound_contains_any_system: bool, voice_on: bool) -> bool {
+    !is_system && !compound_contains_any_system && !voice_on
 }
 
 fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
@@ -624,16 +634,26 @@ mod tests {
         let fire = RecognizedCommand::new("fire", 0.95, "огонь").unwrap();
         let analyzer = make_analyzer(vec![fire]);
         let keyboard = make_keyboard();
-        let uc = make_uc_voice_and_effects(
+        let sink = make_sink();
+        let uc = ExecuteCommandUseCase::new(
             keyboard.clone(),
             analyzer,
-            test_schemas(),
+            sink.clone(),
+            make_schemas(test_schemas()),
+            ExecuteCommandOptions::default(),
             Arc::new(AtomicBool::new(false)),
             Arc::new(NoopSystemCommandEffects),
         );
         let results = uc.execute("огонь").unwrap();
         assert!(results.is_empty());
         assert!(keyboard.taps().is_empty());
+        assert_eq!(
+            sink.events(),
+            vec![PipelineEvent::CommandBlocked {
+                schema_id: "fire".into(),
+                confidence: 0.95,
+            }]
+        );
     }
 
     #[test]
@@ -671,7 +691,7 @@ mod tests {
             CommandSchema::new(
                 "toggle",
                 vec!["a".into()],
-                CommandAction::system_action("enable_mechcomm").unwrap(),
+                CommandAction::system_action("unmute_comms").unwrap(),
                 1,
                 "",
             )
@@ -699,7 +719,7 @@ mod tests {
             CommandAction::SystemAction { .. }
         ));
         assert!(keyboard.taps().is_empty());
-        assert_eq!(effects.names(), vec!["enable_mechcomm"]);
+        assert_eq!(effects.names(), vec!["unmute_comms"]);
     }
 
     #[test]

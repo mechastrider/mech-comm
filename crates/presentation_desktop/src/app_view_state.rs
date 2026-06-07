@@ -106,6 +106,7 @@ impl From<&PipelineEvent> for EventCategory {
             PipelineEvent::SpeechStart { .. } | PipelineEvent::SpeechEnd { .. } => Self::Speech,
             PipelineEvent::PartialText { .. } | PipelineEvent::FinalText { .. } => Self::Stt,
             PipelineEvent::CommandRecognized { .. }
+            | PipelineEvent::CommandBlocked { .. }
             | PipelineEvent::CommandExecuted { .. }
             | PipelineEvent::PresetChanged { .. } => Self::Command,
             PipelineEvent::Error { .. } => Self::Error,
