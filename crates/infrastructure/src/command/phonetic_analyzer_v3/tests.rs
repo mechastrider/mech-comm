@@ -1,0 +1,167 @@
+use super::*;
+use crate::command::RussianPhoneticEncoder;
+use mech_comm_domain::CommandAction;
+
+fn make_analyzer(nodes: Vec<CommandNode>) -> PhoneticCommandAnalyzerV3 {
+    PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(nodes)),
+        Box::new(RussianPhoneticEncoder),
+        4,
+        0.70,
+        8,
+        5,
+        3,
+    )
+}
+
+#[test]
+fn expand_and_build_index_for_sequence() {
+    let seq = CommandNode::sequence(
+        "order",
+        vec![
+            CommandNode::leaf(
+                "to_all",
+                vec!["отряд".into(), "всем".into()],
+                CommandAction::key_press("f1"),
+                1,
+                "",
+            )
+            .unwrap(),
+            CommandNode::leaf(
+                "attack",
+                vec!["атакуй".into(), "огонь".into()],
+                CommandAction::key_press("f2"),
+                2,
+                "",
+            )
+            .unwrap(),
+        ],
+    )
+    .unwrap();
+
+    let index = build_index(&[seq], &RussianPhoneticEncoder);
+    assert_eq!(index.expanded_phrases.len(), 4);
+    assert!(index
+        .expanded_phrases
+        .iter()
+        .any(|p| p.phrase == "отряд атакуй"));
+}
+
+#[test]
+fn early_gate_rejects_long_significant_utterance() {
+    let leaf = CommandNode::leaf(
+        "fire",
+        vec!["огонь".into()],
+        CommandAction::key_press("f"),
+        10,
+        "",
+    )
+    .unwrap();
+    let analyzer = make_analyzer(vec![leaf]);
+    let result = analyzer.analyze(&[
+        "цель".into(),
+        "нужно".into(),
+        "срочно".into(),
+        "всем".into(),
+        "подготовить".into(),
+        "перехват".into(),
+        "контакт".into(),
+        "сейчас".into(),
+        "быстро".into(),
+    ]);
+    assert!(result.is_empty());
+}
+
+#[test]
+fn variations_merge_short_runs() {
+    let tokens = vec![
+        "а".into(),
+        "то".into(),
+        "яд".into(),
+        "следуй".into(),
+        "на".into(),
+        "позицию".into(),
+    ];
+    let original_spans: Vec<(usize, usize)> = (0..tokens.len()).map(|idx| (idx, idx + 1)).collect();
+    let ngram = Ngram {
+        tokens: tokens[0..3].to_vec(),
+        start_token: 0,
+        end_token: 3,
+        original_start: 0,
+        original_end: 3,
+    };
+    let variations = PhoneticCommandAnalyzerV3::generate_variations_for_ngram(
+        &tokens,
+        &original_spans,
+        &ngram,
+        3,
+        &RussianPhoneticEncoder,
+        0,
+    );
+    assert!(variations
+        .iter()
+        .any(|v| v.text.split_whitespace().collect::<Vec<_>>() == vec!["ато", "яд", "следуй"]));
+    assert!(variations
+        .iter()
+        .any(|v| v.text.split_whitespace().collect::<Vec<_>>() == vec!["а", "тояд", "следуй"]));
+    assert!(variations
+        .iter()
+        .any(|v| v.text.split_whitespace().collect::<Vec<_>>() == vec!["атояд", "следуй", "на"]));
+}
+
+#[test]
+fn retrieve_top_candidates_prefers_higher_similarity_then_priority() {
+    let nodes = vec![
+        CommandNode::leaf(
+            "a",
+            vec!["атака".into()],
+            CommandAction::key_press("1"),
+            1,
+            "",
+        )
+        .unwrap(),
+        CommandNode::leaf(
+            "b",
+            vec!["атакуй".into()],
+            CommandAction::key_press("2"),
+            5,
+            "",
+        )
+        .unwrap(),
+    ];
+    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let top = PhoneticCommandAnalyzerV3::retrieve_top_candidates(
+        &index,
+        &RussianPhoneticEncoder.encode("атакуй"),
+        1,
+        2,
+    );
+    assert_eq!(top.len(), 2);
+    assert_eq!(index.expanded_phrases[top[0].expanded_idx].leaf_ids[0], "b");
+}
+
+#[test]
+fn greedy_selects_best_scored_candidate() {
+    let nodes = vec![
+        CommandNode::leaf(
+            "night_vision",
+            vec!["переключить ночное видение".into()],
+            CommandAction::key_press("n"),
+            1,
+            "",
+        )
+        .unwrap(),
+        CommandNode::leaf(
+            "thermovision",
+            vec!["переключить тепловизор".into()],
+            CommandAction::key_press("t"),
+            1,
+            "",
+        )
+        .unwrap(),
+    ];
+    let analyzer = make_analyzer(nodes);
+    let result = analyzer.analyze(&["переключить".into(), "ночновидение".into()]);
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].schema_id, "night_vision");
+}
