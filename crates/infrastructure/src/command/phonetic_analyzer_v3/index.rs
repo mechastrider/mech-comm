@@ -547,6 +547,7 @@ pub(super) fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) 
             let phrase = phrase_parts.join(" ");
             let phrase_no_spaces: String = phrase_parts.join("");
             let phoneme_key = encoder.encode(&phrase_no_spaces);
+            let phoneme_len = phoneme_key.chars().count();
             let word_count = phrase_parts.len();
             let expanded_idx = expanded_phrases.len();
             expanded_by_word_count
@@ -557,6 +558,7 @@ pub(super) fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) 
                 phrase,
                 phrase_no_spaces,
                 phoneme_key,
+                phoneme_len,
                 root_id: root_id.clone(),
                 root_priority,
                 leaf_ids: expansion.leaf_ids,
@@ -651,6 +653,8 @@ fn add_exact_compound_alias(
     }
 
     let phrase_no_spaces = phrase_parts.join("");
+    let phoneme_key = encoder.encode(&phrase_no_spaces);
+    let phoneme_len = phoneme_key.chars().count();
     let word_count = phrase_parts.len();
     let expanded_idx = expanded_phrases.len();
     expanded_by_word_count
@@ -660,7 +664,8 @@ fn add_exact_compound_alias(
     expanded_phrases.push(ExpandedPhrase {
         phrase,
         phrase_no_spaces: phrase_no_spaces.clone(),
-        phoneme_key: encoder.encode(&phrase_no_spaces),
+        phoneme_key,
+        phoneme_len,
         root_id: alias.root_id.to_string(),
         root_priority: alias.root_priority,
         leaf_ids: alias

@@ -79,6 +79,7 @@ struct ExpandedPhrase {
     phrase: String,
     phrase_no_spaces: String,
     phoneme_key: String,
+    phoneme_len: usize,
     root_id: String,
     root_priority: u32,
     leaf_ids: Vec<String>,
@@ -119,6 +120,31 @@ struct Variation {
     confusion_count: usize,
 }
 
+#[derive(Hash, Eq, PartialEq)]
+struct VariationKey {
+    text: String,
+    text_no_spaces: String,
+    phonemes: String,
+    segment_count: usize,
+    original_start: usize,
+    original_end: usize,
+    confusion_count: usize,
+}
+
+impl From<&Variation> for VariationKey {
+    fn from(variation: &Variation) -> Self {
+        Self {
+            text: variation.text.clone(),
+            text_no_spaces: variation.text_no_spaces.clone(),
+            phonemes: variation.phonemes.clone(),
+            segment_count: variation.segment_count,
+            original_start: variation.original_start,
+            original_end: variation.original_end,
+            confusion_count: variation.confusion_count,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct TokenHypothesis {
     tokens: Vec<String>,
@@ -126,6 +152,7 @@ struct TokenHypothesis {
     confusion_count: usize,
 }
 
+#[derive(Clone)]
 struct RetrievedCandidate {
     expanded_idx: usize,
     phoneme_similarity: f32,
@@ -142,6 +169,27 @@ struct ScoredCandidate {
 struct AnalyzeOutput {
     flat: Vec<RecognizedCommand>,
     compound: Vec<CompoundRecognizedCommand>,
+}
+
+#[derive(Default)]
+struct InputGenerationStats {
+    normalization_variants: usize,
+    final_variations: usize,
+    duplicate_variations: usize,
+}
+
+struct InputGenerationOutput {
+    variations: Vec<Variation>,
+    stats: InputGenerationStats,
+}
+
+#[derive(Default)]
+struct RetrievalMetrics {
+    calls: usize,
+    candidate_comparisons: usize,
+    length_pruned: usize,
+    cache_hits: usize,
+    cache_misses: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -283,9 +331,13 @@ impl PhoneticCommandAnalyzerV3 {
             };
         }
 
+        let metrics_enabled = std::env::var("MECH_COMM_ANALYZER_METRICS").as_deref() == Ok("1");
+        let analyze_started = std::time::Instant::now();
+
         let original_spans: Vec<(usize, usize)> =
             (0..tokens.len()).map(|idx| (idx, idx + 1)).collect();
-        let variations = Self::generate_input_variations(
+        let variations_started = std::time::Instant::now();
+        let input_output = Self::generate_input_variations_with_stats(
             index,
             &tokens,
             &original_spans,
@@ -293,16 +345,47 @@ impl PhoneticCommandAnalyzerV3 {
             self.short_word_max_len,
             &*self.encoder,
         );
+        let variations_elapsed = variations_started.elapsed();
+        let variations = input_output.variations;
         if variations.is_empty() {
+            if metrics_enabled {
+                Self::log_metrics(
+                    words,
+                    &input_output.stats,
+                    variations_elapsed,
+                    &RetrievalMetrics::default(),
+                    std::time::Duration::ZERO,
+                    analyze_started.elapsed(),
+                );
+            }
             return AnalyzeOutput {
                 flat: Vec::new(),
                 compound: Vec::new(),
             };
         }
 
-        let best =
-            Self::find_best_candidate(index, &variations, self.top_n, &*self.encoder, &tokens);
+        let retrieval_started = std::time::Instant::now();
+        let mut retrieval_metrics = RetrievalMetrics::default();
+        let best = Self::find_best_candidate_with_metrics(
+            index,
+            &variations,
+            self.top_n,
+            &*self.encoder,
+            &tokens,
+            &mut retrieval_metrics,
+        );
+        let retrieval_elapsed = retrieval_started.elapsed();
         let Some(best) = best else {
+            if metrics_enabled {
+                Self::log_metrics(
+                    words,
+                    &input_output.stats,
+                    variations_elapsed,
+                    &retrieval_metrics,
+                    retrieval_elapsed,
+                    analyze_started.elapsed(),
+                );
+            }
             return AnalyzeOutput {
                 flat: Vec::new(),
                 compound: Vec::new(),
@@ -314,13 +397,59 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         if best.score.final_score < self.min_confidence {
+            if metrics_enabled {
+                Self::log_metrics(
+                    words,
+                    &input_output.stats,
+                    variations_elapsed,
+                    &retrieval_metrics,
+                    retrieval_elapsed,
+                    analyze_started.elapsed(),
+                );
+            }
             return AnalyzeOutput {
                 flat: Vec::new(),
                 compound: Vec::new(),
             };
         }
 
+        if metrics_enabled {
+            Self::log_metrics(
+                words,
+                &input_output.stats,
+                variations_elapsed,
+                &retrieval_metrics,
+                retrieval_elapsed,
+                analyze_started.elapsed(),
+            );
+        }
+
         Self::to_output(index, Some(best))
+    }
+
+    fn log_metrics(
+        words: &[String],
+        input_stats: &InputGenerationStats,
+        variations_elapsed: std::time::Duration,
+        retrieval_metrics: &RetrievalMetrics,
+        retrieval_elapsed: std::time::Duration,
+        total_elapsed: std::time::Duration,
+    ) {
+        tracing::info!(
+            words = words.len(),
+            normalization_variants = input_stats.normalization_variants,
+            final_variations = input_stats.final_variations,
+            duplicate_variations = input_stats.duplicate_variations,
+            retrieval_calls = retrieval_metrics.calls,
+            candidate_comparisons = retrieval_metrics.candidate_comparisons,
+            length_pruned = retrieval_metrics.length_pruned,
+            cache_hits = retrieval_metrics.cache_hits,
+            cache_misses = retrieval_metrics.cache_misses,
+            variations_ms = variations_elapsed.as_secs_f64() * 1000.0,
+            retrieval_ms = retrieval_elapsed.as_secs_f64() * 1000.0,
+            total_ms = total_elapsed.as_secs_f64() * 1000.0,
+            "analyzer v3 metrics"
+        );
     }
 }
 

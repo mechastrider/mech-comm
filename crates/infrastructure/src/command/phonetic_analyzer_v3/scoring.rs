@@ -10,6 +10,111 @@ impl PhoneticCommandAnalyzerV3 {
         variation_word_count: usize,
         top_n: usize,
     ) -> Vec<RetrievedCandidate> {
+        Self::retrieve_top_candidates_with_metrics(
+            index,
+            variation_phonemes,
+            variation_word_count,
+            top_n,
+            &mut RetrievalMetrics::default(),
+        )
+    }
+
+    pub(super) fn retrieve_top_candidates_with_metrics(
+        index: &CommandIndex,
+        variation_phonemes: &str,
+        variation_word_count: usize,
+        top_n: usize,
+        metrics: &mut RetrievalMetrics,
+    ) -> Vec<RetrievedCandidate> {
+        fn retrieved_is_better(
+            index: &CommandIndex,
+            left: &RetrievedCandidate,
+            right: &RetrievedCandidate,
+        ) -> bool {
+            let left_expanded = &index.expanded_phrases[left.expanded_idx];
+            let right_expanded = &index.expanded_phrases[right.expanded_idx];
+            left.phoneme_similarity
+                .partial_cmp(&right.phoneme_similarity)
+                .unwrap_or(Ordering::Equal)
+                .then_with(|| {
+                    left_expanded
+                        .root_priority
+                        .cmp(&right_expanded.root_priority)
+                })
+                .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
+                .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
+                == Ordering::Greater
+        }
+
+        metrics.calls += 1;
+        let limit = top_n.max(1);
+        let mut scored: Vec<RetrievedCandidate> = Vec::with_capacity(limit);
+        let min_word_count = variation_word_count.saturating_sub(1);
+        let max_word_count = variation_word_count + 1;
+        let variation_phoneme_len = variation_phonemes.chars().count();
+
+        for word_count in min_word_count..=max_word_count {
+            let Some(expanded_indices) = index.expanded_by_word_count.get(&word_count) else {
+                continue;
+            };
+            for &expanded_idx in expanded_indices {
+                let expanded = &index.expanded_phrases[expanded_idx];
+                if scored.len() == limit {
+                    let worst_similarity = scored
+                        .last()
+                        .map(|candidate| candidate.phoneme_similarity)
+                        .unwrap_or(0.0);
+                    let max_possible = Self::length_similarity_upper_bound(
+                        variation_phoneme_len,
+                        expanded.phoneme_len,
+                    );
+                    if max_possible < worst_similarity {
+                        metrics.length_pruned += 1;
+                        continue;
+                    }
+                }
+
+                metrics.candidate_comparisons += 1;
+                let candidate = RetrievedCandidate {
+                    expanded_idx,
+                    phoneme_similarity: levenshtein_similarity(
+                        variation_phonemes,
+                        &expanded.phoneme_key,
+                    ),
+                };
+                let insert_at = scored
+                    .iter()
+                    .position(|current| retrieved_is_better(index, &candidate, current))
+                    .unwrap_or(scored.len());
+                if insert_at >= limit {
+                    continue;
+                }
+                scored.insert(insert_at, candidate);
+                if scored.len() > limit {
+                    scored.pop();
+                }
+            }
+        }
+
+        scored
+    }
+
+    pub(super) fn length_similarity_upper_bound(left_len: usize, right_len: usize) -> f32 {
+        let max_len = left_len.max(right_len);
+        if max_len == 0 {
+            return 1.0;
+        }
+        let len_gap = left_len.abs_diff(right_len) as f32;
+        (1.0 - len_gap / max_len as f32).clamp(0.0, 1.0)
+    }
+
+    #[cfg(test)]
+    pub(super) fn retrieve_top_candidates_bruteforce(
+        index: &CommandIndex,
+        variation_phonemes: &str,
+        variation_word_count: usize,
+        top_n: usize,
+    ) -> Vec<RetrievedCandidate> {
         fn retrieved_is_better(
             index: &CommandIndex,
             left: &RetrievedCandidate,
@@ -319,22 +424,34 @@ impl PhoneticCommandAnalyzerV3 {
             && score.leaf_min_similarity >= CLEAN_SUBSPAN_MIN_SIMILARITY
     }
 
-    pub(super) fn find_best_candidate(
+    pub(super) fn find_best_candidate_with_metrics(
         index: &CommandIndex,
         variations: &[Variation],
         top_n: usize,
         encoder: &dyn PhoneticEncoder,
         tokens: &[String],
+        metrics: &mut RetrievalMetrics,
     ) -> Option<ScoredCandidate> {
         let mut best: Option<ScoredCandidate> = None;
+        let mut retrieved_cache: HashMap<(String, usize), Vec<RetrievedCandidate>> = HashMap::new();
 
         for variation in variations {
-            let retrieved = Self::retrieve_top_candidates(
-                index,
-                &variation.phonemes,
-                variation.segment_count,
-                top_n,
-            );
+            let cache_key = (variation.phonemes.clone(), variation.segment_count);
+            let retrieved = if let Some(cached) = retrieved_cache.get(&cache_key) {
+                metrics.cache_hits += 1;
+                cached.clone()
+            } else {
+                metrics.cache_misses += 1;
+                let retrieved = Self::retrieve_top_candidates_with_metrics(
+                    index,
+                    &variation.phonemes,
+                    variation.segment_count,
+                    top_n,
+                    metrics,
+                );
+                retrieved_cache.insert(cache_key, retrieved.clone());
+                retrieved
+            };
             for candidate in retrieved {
                 let expanded = &index.expanded_phrases[candidate.expanded_idx];
                 let score = Self::score_candidate(

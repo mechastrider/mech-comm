@@ -297,29 +297,52 @@ impl PhoneticCommandAnalyzerV3 {
         variants
     }
 
-    pub(super) fn generate_input_variations(
+    pub(super) fn generate_input_variations_with_stats(
         index: &CommandIndex,
         tokens: &[String],
         original_spans: &[(usize, usize)],
         max_n: usize,
         short_word_max_len: usize,
         encoder: &dyn PhoneticEncoder,
-    ) -> Vec<Variation> {
+    ) -> InputGenerationOutput {
+        fn push_unique_variations(
+            variations: &mut Vec<Variation>,
+            seen: &mut HashSet<VariationKey>,
+            stats: &mut InputGenerationStats,
+            new_variations: Vec<Variation>,
+        ) {
+            for variation in new_variations {
+                if seen.insert(VariationKey::from(&variation)) {
+                    variations.push(variation);
+                } else {
+                    stats.duplicate_variations += 1;
+                }
+            }
+        }
+
         let ngrams = Self::generate_ngrams(tokens, original_spans, max_n);
         let mut variations = Vec::new();
+        let mut seen_variations = HashSet::new();
+        let mut stats = InputGenerationStats::default();
         for ngram in &ngrams {
-            variations.extend(Self::generate_variations_for_ngram(
-                tokens,
-                original_spans,
-                ngram,
-                short_word_max_len,
-                encoder,
-                0,
-            ));
+            push_unique_variations(
+                &mut variations,
+                &mut seen_variations,
+                &mut stats,
+                Self::generate_variations_for_ngram(
+                    tokens,
+                    original_spans,
+                    ngram,
+                    short_word_max_len,
+                    encoder,
+                    0,
+                ),
+            );
         }
 
         let token_hypotheses =
             Self::generate_token_normalization_variants(index, tokens, original_spans, encoder);
+        stats.normalization_variants = token_hypotheses.len();
 
         let mut seen_hypotheses = HashSet::new();
         for hypothesis in token_hypotheses {
@@ -329,16 +352,22 @@ impl PhoneticCommandAnalyzerV3 {
             }
             let ngrams = Self::generate_ngrams(&hypothesis.tokens, &hypothesis.spans, max_n);
             for ngram in &ngrams {
-                variations.extend(Self::generate_variations_for_ngram(
-                    &hypothesis.tokens,
-                    &hypothesis.spans,
-                    ngram,
-                    short_word_max_len,
-                    encoder,
-                    hypothesis.confusion_count,
-                ));
+                push_unique_variations(
+                    &mut variations,
+                    &mut seen_variations,
+                    &mut stats,
+                    Self::generate_variations_for_ngram(
+                        &hypothesis.tokens,
+                        &hypothesis.spans,
+                        ngram,
+                        short_word_max_len,
+                        encoder,
+                        hypothesis.confusion_count,
+                    ),
+                );
             }
         }
-        variations
+        stats.final_variations = variations.len();
+        InputGenerationOutput { variations, stats }
     }
 }

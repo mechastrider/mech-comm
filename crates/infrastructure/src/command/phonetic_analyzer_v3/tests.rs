@@ -141,6 +141,89 @@ fn retrieve_top_candidates_prefers_higher_similarity_then_priority() {
 }
 
 #[test]
+fn input_variations_are_exact_deduplicated() {
+    let nodes = vec![CommandNode::leaf(
+        "attack",
+        vec!["отряд атакуй".into()],
+        CommandAction::key_press("1"),
+        1,
+        "",
+    )
+    .unwrap()];
+    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let tokens = vec!["ответ".into(), "атакуй".into()];
+    let original_spans: Vec<(usize, usize)> = (0..tokens.len()).map(|idx| (idx, idx + 1)).collect();
+
+    let output = PhoneticCommandAnalyzerV3::generate_input_variations_with_stats(
+        &index,
+        &tokens,
+        &original_spans,
+        4,
+        3,
+        &RussianPhoneticEncoder,
+    );
+    let mut seen = HashSet::new();
+    for variation in &output.variations {
+        assert!(seen.insert(VariationKey::from(variation)));
+    }
+    assert_eq!(output.stats.final_variations, output.variations.len());
+}
+
+#[test]
+fn optimized_retrieval_matches_bruteforce_order() {
+    let nodes = vec![
+        CommandNode::leaf(
+            "low_priority",
+            vec!["атакуй".into()],
+            CommandAction::key_press("1"),
+            1,
+            "",
+        )
+        .unwrap(),
+        CommandNode::leaf(
+            "high_priority",
+            vec!["атака".into()],
+            CommandAction::key_press("2"),
+            5,
+            "",
+        )
+        .unwrap(),
+        CommandNode::leaf(
+            "longer",
+            vec!["атакуй цель".into()],
+            CommandAction::key_press("3"),
+            3,
+            "",
+        )
+        .unwrap(),
+        CommandNode::leaf(
+            "far",
+            vec!["переключить тепловизор".into()],
+            CommandAction::key_press("4"),
+            10,
+            "",
+        )
+        .unwrap(),
+    ];
+    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let query = RussianPhoneticEncoder.encode("атакуй");
+
+    let optimized = PhoneticCommandAnalyzerV3::retrieve_top_candidates(&index, &query, 1, 3);
+    let brute = PhoneticCommandAnalyzerV3::retrieve_top_candidates_bruteforce(&index, &query, 1, 3);
+
+    let optimized_ids: Vec<&str> = optimized
+        .iter()
+        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .collect();
+    let brute_ids: Vec<&str> = brute
+        .iter()
+        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .collect();
+
+    assert_eq!(optimized_ids, brute_ids);
+}
+
+#[test]
 fn greedy_selects_best_scored_candidate() {
     let nodes = vec![
         CommandNode::leaf(

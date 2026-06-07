@@ -3,18 +3,13 @@ use super::confusion::SLOT_SUBJECT_CONFUSION_PATTERNS;
 use super::*;
 
 impl PhoneticCommandAnalyzerV3 {
-    pub(super) fn slot_phrase_similarity(
-        tokens: &[String],
+    pub(super) fn slot_phrase_similarity_encoded(
+        text_no_spaces: &str,
+        input_phonemes: &str,
         slot: &SlotPhrase,
-        encoder: &dyn PhoneticEncoder,
     ) -> f32 {
-        if tokens.is_empty() || tokens.len() != slot.tokens.len() {
-            return 0.0;
-        }
-
-        let text_no_spaces = tokens.join("");
-        let text_sim = levenshtein_similarity(&text_no_spaces, &slot.text_no_spaces);
-        let phoneme_sim = levenshtein_similarity(&encoder.encode(&text_no_spaces), &slot.phonemes);
+        let text_sim = levenshtein_similarity(text_no_spaces, &slot.text_no_spaces);
+        let phoneme_sim = levenshtein_similarity(input_phonemes, &slot.phonemes);
         text_sim.max(phoneme_sim)
     }
 
@@ -37,8 +32,13 @@ impl PhoneticCommandAnalyzerV3 {
                     return false;
                 }
 
-                let similarity =
-                    Self::slot_phrase_similarity(&tokens[start..end], directive, encoder);
+                let text_no_spaces = tokens[start..end].join("");
+                let input_phonemes = encoder.encode(&text_no_spaces);
+                let similarity = Self::slot_phrase_similarity_encoded(
+                    &text_no_spaces,
+                    &input_phonemes,
+                    directive,
+                );
                 similarity >= SLOT_DIRECTIVE_CONTEXT_MIN_SIMILARITY
             })
         })
@@ -57,8 +57,13 @@ impl PhoneticCommandAnalyzerV3 {
 
             (0..=tokens.len() - directive_len).any(|start| {
                 let end = start + directive_len;
-                let similarity =
-                    Self::slot_phrase_similarity(&tokens[start..end], directive, encoder);
+                let text_no_spaces = tokens[start..end].join("");
+                let input_phonemes = encoder.encode(&text_no_spaces);
+                let similarity = Self::slot_phrase_similarity_encoded(
+                    &text_no_spaces,
+                    &input_phonemes,
+                    directive,
+                );
                 similarity >= SLOT_DIRECTIVE_CONTEXT_MIN_SIMILARITY
             })
         })
@@ -77,8 +82,13 @@ impl PhoneticCommandAnalyzerV3 {
 
             (0..=tokens.len() - directive_len).any(|start| {
                 let end = start + directive_len;
-                let similarity =
-                    Self::slot_phrase_similarity(&tokens[start..end], directive, encoder);
+                let text_no_spaces = tokens[start..end].join("");
+                let input_phonemes = encoder.encode(&text_no_spaces);
+                let similarity = Self::slot_phrase_similarity_encoded(
+                    &text_no_spaces,
+                    &input_phonemes,
+                    directive,
+                );
                 similarity >= SLOT_DIRECTIVE_NOISE_DROP_MIN_SIMILARITY
             })
         })
@@ -110,6 +120,8 @@ impl PhoneticCommandAnalyzerV3 {
     ) -> Option<(&'a SlotPhrase, f32)> {
         let mut best: Option<(&SlotPhrase, f32)> = None;
         let mut runner_up = 0.0_f32;
+        let text_no_spaces = tokens.join("");
+        let input_phonemes = encoder.encode(&text_no_spaces);
 
         for subject in &index.subject_slot_phrases {
             if subject.tokens.len() != tokens.len()
@@ -133,10 +145,8 @@ impl PhoneticCommandAnalyzerV3 {
                 continue;
             }
 
-            let text_no_spaces = tokens.join("");
             let text_sim = levenshtein_similarity(&text_no_spaces, &subject.text_no_spaces);
-            let phoneme_sim =
-                levenshtein_similarity(&encoder.encode(&text_no_spaces), &subject.phonemes);
+            let phoneme_sim = levenshtein_similarity(&input_phonemes, &subject.phonemes);
             let min_component_similarity = if is_short_input {
                 SLOT_SUBJECT_SHORT_MIN_COMPONENT_SIMILARITY
             } else {
