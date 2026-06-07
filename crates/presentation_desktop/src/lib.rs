@@ -4,3 +4,4 @@ pub mod controller;
 pub mod desktop_system_command_effects;
 pub mod model_picker;
 pub mod retro_theme;
+pub mod window_options;

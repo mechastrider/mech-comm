@@ -1,7 +1,6 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
-use eframe::NativeOptions;
 use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
@@ -26,6 +25,7 @@ use mech_comm_presentation_desktop::controller::{
 };
 
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
+use mech_comm_presentation_desktop::window_options::native_options;
 
 #[derive(Default)]
 struct NoopAudio {
@@ -129,13 +129,7 @@ impl PresetRepository for NoopPresetRepo {
 }
 
 fn main() -> eframe::Result<()> {
-    let options = NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 600.0])
-            .with_decorations(false)
-            .with_min_inner_size([600.0, 400.0]),
-        ..Default::default()
-    };
+    let options = native_options();
 
     let (rx, sink) = ChannelEventSink::create();
 

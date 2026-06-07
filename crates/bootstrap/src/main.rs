@@ -34,6 +34,7 @@ use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
 };
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
+use mech_comm_presentation_desktop::window_options::native_options;
 
 #[derive(Parser)]
 #[command(name = "mech-comm", version, about = "Voice-controlled game input")]
@@ -75,23 +76,17 @@ fn main() {
         "mech-comm bootstrap starting"
     );
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 600.0])
-            .with_decorations(false)
-            .with_min_inner_size([600.0, 400.0]),
-        ..Default::default()
-    };
+    let options = native_options();
 
     if cli.fake {
-        run_with_fake(&options, repo, initial);
+        run_with_fake(options, repo, initial);
     } else {
-        run_with_real(&options, repo, initial);
+        run_with_real(options, repo, initial);
     }
 }
 
 fn run_with_fake(
-    options: &eframe::NativeOptions,
+    options: eframe::NativeOptions,
     repo: Arc<dyn ConfigRepository>,
     initial: AppConfig,
 ) {
@@ -173,7 +168,7 @@ fn run_with_fake(
 }
 
 fn run_with_real(
-    options: &eframe::NativeOptions,
+    options: eframe::NativeOptions,
     repo: Arc<dyn ConfigRepository>,
     initial: AppConfig,
 ) {
@@ -348,15 +343,7 @@ fn create_sherpa_stt_engine(
     })
 }
 
-fn launch_gui(_options: &eframe::NativeOptions, controller: Arc<UiController>) {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 600.0])
-            .with_decorations(false)
-            .with_min_inner_size([600.0, 400.0]),
-        ..Default::default()
-    };
-
+fn launch_gui(options: eframe::NativeOptions, controller: Arc<UiController>) {
     if let Err(e) = eframe::run_native(
         "Mech-Comm",
         options,
