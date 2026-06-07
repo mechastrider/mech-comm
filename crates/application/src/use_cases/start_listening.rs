@@ -8,6 +8,11 @@ use mech_comm_domain::{AppResult, AudioChunk, VadResult};
 use crate::dto::PipelineEvent;
 use crate::ports::{AudioCapture, Clock, EventSink, SttEngine, VoiceActivityDetector};
 
+const UNSET_TIMESTAMP_MS: u64 = u64::MAX;
+// Align with Silero VAD (512 samples @ 16 kHz mono): ~32 ms per frame.
+const VAD_FRAME_SAMPLES: usize = 512;
+const VAD_FRAME_MS: u64 = 32;
+
 pub struct StartListeningUseCase {
     audio: Arc<Mutex<dyn AudioCapture>>,
     vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>>,
@@ -48,15 +53,15 @@ impl StartListeningUseCase {
         let clock = self.clock.clone();
         let vad_shared = self.vad.clone();
         let stt_shared = self.stt.clone();
-        let speech_end_at_ms = Arc::new(AtomicU64::new(0));
-        // Align with Silero VAD (512 samples @ 16 kHz mono): ~32 ms per frame.
-        const VAD_FRAME_SAMPLES: usize = 512;
+        let speech_end_at_ms = Arc::new(AtomicU64::new(UNSET_TIMESTAMP_MS));
+        let audio_wall_offset_ms = Arc::new(AtomicU64::new(UNSET_TIMESTAMP_MS));
 
         let pcm_remainder: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
 
         {
             let sink_cb = sink.clone();
             let speech_end_cb = speech_end_at_ms.clone();
+            let audio_wall_offset_cb = audio_wall_offset_ms.clone();
             let clock_cb = clock.clone();
             let mut stt = self
                 .stt
@@ -69,8 +74,18 @@ impl StartListeningUseCase {
                     return;
                 }
                 let event = if result.is_final {
-                    let end_ms = speech_end_cb.load(Ordering::Relaxed);
-                    let latency_ms = clock_cb.now_ms().saturating_sub(end_ms);
+                    let now_ms = clock_cb.now_ms();
+                    let speech_end_ms = speech_end_cb.load(Ordering::Relaxed);
+                    let fallback_end_ms = audio_timestamp_to_wall_ms(
+                        result.ended_at_ms,
+                        audio_wall_offset_cb.load(Ordering::Relaxed),
+                    );
+                    let end_ms = if speech_end_ms == UNSET_TIMESTAMP_MS {
+                        fallback_end_ms
+                    } else {
+                        speech_end_ms
+                    };
+                    let latency_ms = now_ms.saturating_sub(end_ms);
                     PipelineEvent::FinalText {
                         text: result.text,
                         latency_ms,
@@ -90,7 +105,15 @@ impl StartListeningUseCase {
                     message: format!("audio lock poisoned: {e}"),
                 })?;
             let pcm_remainder_cb = pcm_remainder.clone();
+            let audio_wall_offset_cb = audio_wall_offset_ms.clone();
             audio.start(Box::new(move |chunk| {
+                let offset = clock.now_ms().saturating_sub(chunk.timestamp_ms);
+                let _ = audio_wall_offset_cb.compare_exchange(
+                    UNSET_TIMESTAMP_MS,
+                    offset,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
                 let mut rem = match pcm_remainder_cb.lock() {
                     Ok(g) => g,
                     Err(_) => return,
@@ -122,6 +145,7 @@ impl StartListeningUseCase {
                     for vad_result in vad_results {
                         match vad_result {
                             VadResult::SpeechStart => {
+                                speech_end_at_ms.store(UNSET_TIMESTAMP_MS, Ordering::Relaxed);
                                 let pre_chunks = {
                                     let mut v = match vad_shared.lock() {
                                         Ok(g) => g,
@@ -147,7 +171,10 @@ impl StartListeningUseCase {
                                     }
                                 }
                                 sink.emit(PipelineEvent::SpeechStart {
-                                    at_ms: clock.now_ms(),
+                                    at_ms: audio_timestamp_to_wall_ms(
+                                        frame.timestamp_ms,
+                                        audio_wall_offset_cb.load(Ordering::Relaxed),
+                                    ),
                                 });
                             }
                             VadResult::Speech => {
@@ -158,7 +185,10 @@ impl StartListeningUseCase {
                                 }
                             }
                             VadResult::SpeechEnd => {
-                                let end_ms = clock.now_ms();
+                                let end_ms = audio_timestamp_to_wall_ms(
+                                    frame.timestamp_ms.saturating_add(VAD_FRAME_MS),
+                                    audio_wall_offset_cb.load(Ordering::Relaxed),
+                                );
                                 speech_end_at_ms.store(end_ms, Ordering::Relaxed);
                                 sink.emit(PipelineEvent::SpeechEnd { at_ms: end_ms });
                                 if let Ok(mut s) = stt_shared.lock() {
@@ -186,6 +216,14 @@ impl StartListeningUseCase {
         self.sink.emit(PipelineEvent::AudioStarted { device });
 
         Ok(())
+    }
+}
+
+fn audio_timestamp_to_wall_ms(audio_timestamp_ms: u64, audio_wall_offset_ms: u64) -> u64 {
+    if audio_wall_offset_ms == UNSET_TIMESTAMP_MS {
+        audio_timestamp_ms
+    } else {
+        audio_wall_offset_ms.saturating_add(audio_timestamp_ms)
     }
 }
 
@@ -584,6 +622,48 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn latency_ms_includes_audio_consumer_backlog() {
+        let fake_audio = FakeAudioCapture::new();
+        let audio_handle = fake_audio.handle();
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
+
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(FakeVad::new(vec![
+                VadResult::SpeechStart,
+                VadResult::Speech,
+                VadResult::SpeechEnd,
+            ]))));
+
+        let fake_stt = FakeSttEngine::new();
+        let result_handle = fake_stt.result_handle();
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
+
+        let sink = Arc::new(FakeSink::new());
+        let clock = Arc::new(FakeClock::new(1000));
+
+        let uc = StartListeningUseCase::new(audio, vad, stt, sink.clone(), clock.clone());
+        uc.execute().unwrap();
+
+        send_chunk(&audio_handle, make_chunk(0));
+        clock.advance(32);
+        send_chunk(&audio_handle, make_chunk(32));
+        clock.advance(968);
+        send_chunk(&audio_handle, make_chunk(64));
+
+        emit_result(&result_handle, "test", true);
+
+        let latency_ms = sink
+            .events()
+            .into_iter()
+            .find_map(|event| match event {
+                PipelineEvent::FinalText { latency_ms, .. } => Some(latency_ms),
+                _ => None,
+            })
+            .expect("final text event");
+        assert_eq!(latency_ms, 904);
     }
 
     #[test]
