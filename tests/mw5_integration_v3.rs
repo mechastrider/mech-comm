@@ -1504,9 +1504,10 @@ fn analyzer_is_fast() {
         let _ = analyze_text(analyzer.as_ref(), phrase);
     }
     let exact_elapsed = start.elapsed();
+    let exact_budget_secs = if cfg!(debug_assertions) { 1.0 } else { 0.15 };
     assert!(
-        exact_elapsed.as_secs_f64() < 0.15,
-        "exact analysis took {exact_elapsed:?}, expected < 0.15s"
+        exact_elapsed.as_secs_f64() < exact_budget_secs,
+        "exact analysis took {exact_elapsed:?}, expected < {exact_budget_secs}s"
     );
 
     let fuzzy_phrases = ["весь отряд а такую", "первой следуй за мной"];
@@ -1515,9 +1516,10 @@ fn analyzer_is_fast() {
         let _ = analyze_text(analyzer.as_ref(), phrase);
     }
     let fuzzy_elapsed = start.elapsed();
+    let fuzzy_budget_secs = if cfg!(debug_assertions) { 5.0 } else { 2.0 };
     assert!(
-        fuzzy_elapsed.as_secs_f64() < 2.0,
-        "fuzzy analysis took {fuzzy_elapsed:?}, expected < 2.0s"
+        fuzzy_elapsed.as_secs_f64() < fuzzy_budget_secs,
+        "fuzzy analysis took {fuzzy_elapsed:?}, expected < {fuzzy_budget_secs}s"
     );
 }
 
