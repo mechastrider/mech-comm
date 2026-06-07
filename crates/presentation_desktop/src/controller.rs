@@ -55,7 +55,7 @@ pub struct UiController {
     preset_repo: Arc<dyn PresetRepository>,
     preset_buffers: PresetBuffers,
     view_state: Arc<SharedViewState>,
-    /// Voice-to-keyboard gate (system commands `disable_mechcomm` / `enable_mechcomm`).
+    /// Voice-to-keyboard gate (system commands `mute comms` / `unmute comms`).
     voice_input_enabled: Arc<AtomicBool>,
     settings: Arc<SettingsUseCase>,
     apply_job: Arc<Mutex<ApplyJobState>>,
@@ -107,6 +107,13 @@ impl UiController {
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
         &self.voice_input_enabled
+    }
+
+    pub fn toggle_voice_input_enabled(&self) {
+        let was_enabled = self
+            .voice_input_enabled
+            .fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
+        tracing::info!(enabled = !was_enabled, "voice command channel toggled");
     }
 
     pub fn tick_settings_persist(&self, now_secs: f64) {
@@ -504,6 +511,7 @@ impl UiController {
             drop(audio);
             let mut s = self.view_state.write().unwrap();
             s.metrics.dropped_chunks = m.dropped;
+            s.metrics.audio_level = (m.last_rms * 18.0).clamp(0.0, 1.0);
         }
     }
 }

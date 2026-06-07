@@ -1,4 +1,4 @@
-//! Built-in system commands (same phrases and priority as Python `system_commands.py`).
+//! Built-in system commands.
 
 use mech_comm_domain::{CommandAction, CommandNode, CommandSchema};
 
@@ -36,29 +36,10 @@ fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandE
 /// All system commands to prepend before preset roots / flat schema list.
 pub fn system_command_entries() -> Vec<SystemCommandEntry> {
     let mut out = Vec::with_capacity(3);
-    if let Some(e) = entry(
-        "disable mechcomm",
-        &[
-            "отключить голосовое управление",
-            "отключить голосовой ввод",
-            "отключить мехком",
-            "выключить голосовое управление",
-            "выключить голосовой ввод",
-            "выключить мехком",
-        ],
-        "disable_mechcomm",
-    ) {
+    if let Some(e) = entry("mute comms", &["заглушить связь"], "disable_mechcomm") {
         out.push(e);
     }
-    if let Some(e) = entry(
-        "enable mechcomm",
-        &[
-            "включить голосовое управление",
-            "включить голосовой ввод",
-            "включить мехком",
-        ],
-        "enable_mechcomm",
-    ) {
+    if let Some(e) = entry("unmute comms", &["включить связь"], "enable_mechcomm") {
         out.push(e);
     }
     if let Some(e) = entry(
@@ -99,8 +80,8 @@ mod tests {
     fn system_entries_have_high_priority_and_three_ids() {
         let e = system_command_entries();
         assert_eq!(e.len(), 3);
-        assert_eq!(e[0].schema.id, "disable mechcomm");
-        assert_eq!(e[1].schema.id, "enable mechcomm");
+        assert_eq!(e[0].schema.id, "mute comms");
+        assert_eq!(e[1].schema.id, "unmute comms");
         assert_eq!(e[2].schema.id, "disable microphone");
         for x in &e {
             assert_eq!(x.schema.priority, SYSTEM_COMMAND_PRIORITY);
@@ -119,7 +100,7 @@ mod tests {
         .unwrap()];
         let merged = merge_schemas_with_system(base);
         assert_eq!(merged.len(), 4);
-        assert_eq!(merged[0].id, "disable mechcomm");
+        assert_eq!(merged[0].id, "mute comms");
         assert_eq!(merged[3].id, "fire");
     }
 }
