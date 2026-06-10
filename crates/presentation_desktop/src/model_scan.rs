@@ -57,6 +57,16 @@ impl ModelScanCache {
     pub(crate) fn job(&self) -> &BackgroundJob<ModelSuggestions> {
         &self.job
     }
+
+    #[cfg(test)]
+    pub(crate) fn last_scan_s_for_test(&self) -> f64 {
+        self.last_scan_s
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_last_scan_s_for_test(&mut self, t: f64) {
+        self.last_scan_s = t;
+    }
 }
 
 pub fn scan_model_suggestions() -> ModelSuggestions {
@@ -209,37 +219,47 @@ mod tests {
     fn tick_starts_background_scan_when_active_and_due() {
         let mut cache = ModelScanCache::default();
         cache.tick(1.0, true, None);
-        assert!(cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 1.0);
     }
 
     #[test]
     fn tick_skips_new_scan_while_running() {
         let mut cache = ModelScanCache::default();
-        cache.tick(1.0, true, None);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(0);
+        assert!(cache.job().try_spawn(move || {
+            let _ = release_rx.recv();
+            ModelSuggestions::default()
+        }));
+        cache.set_last_scan_s_for_test(1.0);
+
         cache.tick(3.0, true, None);
+
         assert!(cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 1.0);
+        release_tx.send(()).unwrap();
     }
 
     #[test]
     fn tick_does_not_schedule_when_inactive() {
         let mut cache = ModelScanCache::default();
         cache.tick(1.0, false, None);
-        assert!(!cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 0.0);
     }
 
     #[test]
     fn tick_respects_two_second_interval() {
         let mut cache = ModelScanCache::default();
         cache.tick(1.0, true, None);
+        assert_eq!(cache.last_scan_s_for_test(), 1.0);
         cache
             .job()
             .inject_done_for_test(ModelSuggestions::default());
         cache.tick(2.0, true, None);
-        assert!(!cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 1.0);
         cache.tick(2.5, true, None);
-        assert!(!cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 1.0);
         cache.tick(3.0, true, None);
-        assert!(cache.job().is_running());
+        assert_eq!(cache.last_scan_s_for_test(), 3.0);
     }
 
     #[test]
