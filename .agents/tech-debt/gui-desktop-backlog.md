@@ -107,8 +107,9 @@ presentation_desktop/src/
 
 ### TD-GUI-003 — Local modal draft editing (stop per-frame `AppConfig` clone)
 
-- **Status:** `in_progress`
+- **Status:** `done`
 - **Started:** 2026-06-10
+- **Completed:** 2026-06-10
 - **Priority:** P0
 - **Effort:** small–medium
 - **Depends on:** TD-GUI-001 (recommended; modals in separate files)
@@ -120,11 +121,11 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] No per-frame `settings_draft` clone/write in modal render paths.
-- [ ] Apply still calls `on_apply_risky_clicked` with correct draft snapshot.
-- [ ] Cancel/close restores draft from `SettingsUseCase` as today.
-- [ ] First-run Finish persists expected fields.
-- [ ] `cargo test --workspace` pass.
+- [x] No per-frame `settings_draft` clone/write in modal render paths.
+- [x] Apply still calls `on_apply_risky_clicked` with correct draft snapshot.
+- [x] Cancel/close restores draft from `SettingsUseCase` as today.
+- [x] First-run Finish persists expected fields.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`.
 
