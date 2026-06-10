@@ -29,7 +29,7 @@ use mech_comm_domain::{
 use mech_comm_infrastructure::command::InfrastructurePresetComposition;
 use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
 use mech_comm_presentation_desktop::app::MechCommApp;
-use mech_comm_presentation_desktop::app_view_state::ApplyJobState;
+use mech_comm_presentation_desktop::app_view_state::ApplyJob;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, UiController,
@@ -155,7 +155,7 @@ fn run_with_fake(
         Arc::new(NoopRiskySettingsExecutor),
         initial,
     ));
-    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+    let apply_job = ApplyJob::new();
 
     let controller = Arc::new(UiController::new(
         start_uc,
@@ -272,7 +272,7 @@ fn run_with_real(
             vad,
         });
     let settings = Arc::new(SettingsUseCase::new(repo, risky, initial));
-    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+    let apply_job = ApplyJob::new();
 
     let controller = Arc::new(UiController::new(
         start_uc,

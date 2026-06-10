@@ -171,13 +171,8 @@ impl From<&EventFilter> for EventLogFilter {
     }
 }
 
-/// Background risky-settings apply: `Done(None)` success, `Done(Some(msg))` error.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ApplyJobState {
-    Idle,
-    Working,
-    Done(Option<String>),
-}
+/// Background risky-settings apply: `None` success, `Some(msg)` error.
+pub type ApplyJob = crate::background_job::BackgroundJob<Option<String>>;
 
 #[derive(Debug)]
 pub struct AppViewState {

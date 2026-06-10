@@ -4,7 +4,7 @@ use mech_comm_application::dto::{
     ConfigSaveState, KeyInputMode, SherpaHotwordsMode, SherpaMode, SttEngineKind,
 };
 
-use crate::app_view_state::{ApplyJobState, SharedViewState};
+use crate::app_view_state::SharedViewState;
 use crate::controller::UiController;
 use crate::retro_theme;
 
@@ -127,13 +127,10 @@ fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
 }
 
 fn apply_status_label(controller: &UiController) -> String {
-    match controller.apply_job().lock() {
-        Ok(g) => match &*g {
-            ApplyJobState::Idle => String::new(),
-            ApplyJobState::Working => "Applying engine settings…".into(),
-            ApplyJobState::Done(_) => String::new(),
-        },
-        Err(_) => String::new(),
+    if controller.apply_job().is_running() {
+        "Applying engine settings…".into()
+    } else {
+        String::new()
     }
 }
 

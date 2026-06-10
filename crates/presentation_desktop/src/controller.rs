@@ -12,7 +12,7 @@ use mech_comm_application::use_cases::{
 };
 
 use crate::app_view_state::{
-    AppViewState, ApplyJobState, EventFilter, PipelineStatus, SharedViewState, StageStatus,
+    AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState, StageStatus,
 };
 use crate::muted_command_cue;
 
@@ -49,7 +49,7 @@ pub struct UiController {
     /// Voice-to-keyboard gate (system commands `mute comms` / `unmute comms`).
     voice_input_enabled: Arc<AtomicBool>,
     settings: Arc<SettingsUseCase>,
-    apply_job: Arc<Mutex<ApplyJobState>>,
+    apply_job: ApplyJob,
 }
 
 impl UiController {
@@ -64,7 +64,7 @@ impl UiController {
         view_state: Arc<SharedViewState>,
         voice_input_enabled: Arc<AtomicBool>,
         settings: Arc<SettingsUseCase>,
-        apply_job: Arc<Mutex<ApplyJobState>>,
+        apply_job: ApplyJob,
     ) -> Self {
         Self {
             start_uc,
@@ -84,7 +84,7 @@ impl UiController {
         &self.settings
     }
 
-    pub fn apply_job(&self) -> &Arc<Mutex<ApplyJobState>> {
+    pub fn apply_job(&self) -> &ApplyJob {
         &self.apply_job
     }
 
@@ -114,20 +114,7 @@ impl UiController {
     }
 
     pub fn poll_apply_job(&self) {
-        let opt_err = {
-            let mut g = match self.apply_job.lock() {
-                Ok(x) => x,
-                Err(_) => return,
-            };
-            match std::mem::replace(&mut *g, ApplyJobState::Idle) {
-                ApplyJobState::Done(e) => Some(e),
-                other => {
-                    *g = other;
-                    None
-                }
-            }
-        };
-        let Some(opt_err) = opt_err else {
+        let Some(opt_err) = self.apply_job.poll_done() else {
             return;
         };
         let mut s = self.view_state.write().unwrap();
@@ -372,29 +359,21 @@ impl UiController {
             return;
         }
 
-        {
-            let mut j = self.apply_job.lock().unwrap();
-            if matches!(*j, ApplyJobState::Working) {
-                return;
+        if !self.apply_job.try_spawn({
+            let settings = self.settings.clone();
+            move || {
+                let now = std::time::SystemTime::UNIX_EPOCH
+                    .elapsed()
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0);
+                settings
+                    .apply_risky_draft_sync(now)
+                    .err()
+                    .map(|e| e.to_string())
             }
-            *j = ApplyJobState::Working;
+        }) {
+            return;
         }
-
-        let settings = self.settings.clone();
-        let apply_job = self.apply_job.clone();
-        std::thread::spawn(move || {
-            let now = std::time::SystemTime::UNIX_EPOCH
-                .elapsed()
-                .map(|d| d.as_secs_f64())
-                .unwrap_or(0.0);
-            let opt_err = settings
-                .apply_risky_draft_sync(now)
-                .err()
-                .map(|e| e.to_string());
-            if let Ok(mut j) = apply_job.lock() {
-                *j = ApplyJobState::Done(opt_err);
-            }
-        });
     }
 
     pub fn on_discard_risky_clicked(&self) {

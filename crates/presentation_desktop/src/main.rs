@@ -18,7 +18,7 @@ use mech_comm_domain::{
 };
 
 use mech_comm_presentation_desktop::app::MechCommApp;
-use mech_comm_presentation_desktop::app_view_state::{ApplyJobState, SharedViewState};
+use mech_comm_presentation_desktop::app_view_state::{ApplyJob, SharedViewState};
 use mech_comm_presentation_desktop::controller::{
     spawn_event_processor, ChannelEventSink, UiController,
 };
@@ -194,7 +194,7 @@ fn main() -> eframe::Result<()> {
         Arc::new(NoopRiskySettingsExecutor),
         initial,
     ));
-    let apply_job = Arc::new(Mutex::new(ApplyJobState::Idle));
+    let apply_job = ApplyJob::new();
 
     let controller = Arc::new(UiController::new(
         start_uc,
