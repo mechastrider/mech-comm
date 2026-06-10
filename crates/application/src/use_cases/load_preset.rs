@@ -18,6 +18,12 @@ pub struct LoadPresetOutcome {
     pub nodes_loaded: bool,
 }
 
+impl LoadPresetOutcome {
+    pub fn preset_ready(&self) -> bool {
+        self.schemas_loaded && self.nodes_loaded
+    }
+}
+
 pub struct LoadPresetUseCase {
     preset_repo: Arc<dyn PresetRepository>,
     composition: Arc<dyn PresetComposition>,
@@ -38,6 +44,10 @@ impl LoadPresetUseCase {
             buffers,
             stt,
         }
+    }
+
+    pub fn list_presets(&self) -> mech_comm_domain::AppResult<Vec<String>> {
+        self.preset_repo.list_presets()
     }
 
     pub fn execute(&self, name: &str) -> LoadPresetOutcome {
@@ -189,5 +199,40 @@ mod tests {
         assert_eq!(schemas.read().unwrap().len(), 1);
         assert_eq!(command_nodes.read().unwrap().len(), 1);
         assert_eq!(*last_grammar.lock().unwrap(), vec!["огонь".to_string()]);
+        assert!(outcome.preset_ready());
+    }
+
+    #[test]
+    fn list_presets_delegates_to_repository() {
+        let uc = LoadPresetUseCase::new(
+            Arc::new(MockPresetRepo {
+                schemas: vec![],
+                nodes: vec![],
+            }),
+            Arc::new(crate::ports::IdentityPresetComposition),
+            PresetBuffers {
+                schemas: Arc::new(RwLock::new(vec![])),
+                command_nodes: Arc::new(RwLock::new(vec![])),
+            },
+            Arc::new(Mutex::new(Box::new(RecordingStt {
+                last_grammar: Arc::new(Mutex::new(vec![])),
+            }) as Box<dyn SttEngine>)),
+        );
+
+        assert_eq!(uc.list_presets().unwrap(), vec!["test".to_string()]);
+    }
+
+    #[test]
+    fn preset_ready_requires_both_schema_and_node_load() {
+        assert!(LoadPresetOutcome {
+            schemas_loaded: true,
+            nodes_loaded: true,
+        }
+        .preset_ready());
+        assert!(!LoadPresetOutcome {
+            schemas_loaded: true,
+            nodes_loaded: false,
+        }
+        .preset_ready());
     }
 }

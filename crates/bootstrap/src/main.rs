@@ -142,8 +142,9 @@ fn run_with_fake(
         schemas,
         command_nodes,
     };
+    let preset_repo: Arc<dyn PresetRepository> = Arc::new(FakePresetRepo);
     let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        Arc::new(FakePresetRepo),
+        preset_repo,
         Arc::new(InfrastructurePresetComposition),
         preset_buffers,
         stt.clone(),
@@ -162,7 +163,6 @@ fn run_with_fake(
         execute_uc,
         sink,
         audio,
-        Arc::new(FakePresetRepo),
         load_preset_uc,
         view_state,
         voice_input_enabled,
@@ -280,7 +280,6 @@ fn run_with_real(
         execute_uc,
         sink,
         audio,
-        preset_repo,
         load_preset_uc,
         view_state,
         voice_input_enabled,

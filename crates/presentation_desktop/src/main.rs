@@ -5,8 +5,8 @@ use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
-    IdentityPresetComposition, KeyboardController, PresetRepository, SttEngine, SystemClock,
-    SystemCommandEffects, VoiceActivityDetector,
+    IdentityPresetComposition, KeyboardController, MemoryConfigRepository, PresetRepository,
+    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
@@ -114,27 +114,6 @@ impl CommandAnalyzer for NoopAnalyzer {
     }
 }
 
-struct DemoConfigRepository {
-    config: AppConfig,
-}
-
-impl DemoConfigRepository {
-    fn new(config: AppConfig) -> Self {
-        Self { config }
-    }
-}
-
-impl ConfigRepository for DemoConfigRepository {
-    fn load(&self) -> AppResult<AppConfig> {
-        Ok(self.config.clone())
-    }
-
-    fn save(&self, config: &AppConfig) -> AppResult<()> {
-        let _ = config;
-        Ok(())
-    }
-}
-
 struct NoopPresetRepo;
 impl PresetRepository for NoopPresetRepo {
     fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
@@ -200,7 +179,7 @@ fn main() -> eframe::Result<()> {
     };
     let preset_repo: Arc<dyn PresetRepository> = Arc::new(NoopPresetRepo);
     let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        preset_repo.clone(),
+        preset_repo,
         Arc::new(IdentityPresetComposition),
         preset_buffers,
         stt.clone(),
@@ -208,7 +187,7 @@ fn main() -> eframe::Result<()> {
 
     let mut demo_config = AppConfig::default();
     demo_config.ui.first_run_completed = true;
-    let repo: Arc<dyn ConfigRepository> = Arc::new(DemoConfigRepository::new(demo_config.clone()));
+    let repo = Arc::new(MemoryConfigRepository::new(demo_config.clone()));
     let initial = repo.load().unwrap_or(demo_config);
     let settings = Arc::new(SettingsUseCase::new(
         repo,
@@ -223,7 +202,6 @@ fn main() -> eframe::Result<()> {
         execute_uc,
         sink,
         audio,
-        preset_repo,
         load_preset_uc,
         view_state,
         voice_input_enabled,

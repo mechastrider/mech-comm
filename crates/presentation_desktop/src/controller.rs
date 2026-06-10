@@ -3,7 +3,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
 use mech_comm_application::dto::{PipelineEvent, SttEngineKind};
-use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository};
+use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, LoadPresetUseCase, SettingsUseCase, StartListeningUseCase,
     StopListeningUseCase,
@@ -42,7 +42,6 @@ pub struct UiController {
     execute_uc: Arc<ExecuteCommandUseCase>,
     event_sink: Arc<dyn EventSink>,
     audio: Arc<Mutex<dyn AudioCapture>>,
-    preset_repo: Arc<dyn PresetRepository>,
     load_preset_uc: Arc<LoadPresetUseCase>,
     view_state: Arc<SharedViewState>,
     /// Voice-to-keyboard gate (system commands `mute comms` / `unmute comms`).
@@ -59,7 +58,6 @@ impl UiController {
         execute_uc: Arc<ExecuteCommandUseCase>,
         event_sink: Arc<dyn EventSink>,
         audio: Arc<Mutex<dyn AudioCapture>>,
-        preset_repo: Arc<dyn PresetRepository>,
         load_preset_uc: Arc<LoadPresetUseCase>,
         view_state: Arc<SharedViewState>,
         voice_input_enabled: Arc<AtomicBool>,
@@ -72,7 +70,6 @@ impl UiController {
             execute_uc,
             event_sink,
             audio,
-            preset_repo,
             load_preset_uc,
             view_state,
             voice_input_enabled,
@@ -320,15 +317,16 @@ impl UiController {
             let mut s = self.view_state.write().unwrap();
             s.selected_preset = Some(name.to_string());
         }
-        let schemas_loaded = outcome.schemas_loaded;
-        if let Ok(mut cfg) = self.settings.active_snapshot() {
-            cfg.active_preset_id = Some(name.to_string());
-            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-                tracing::error!(error = %e, "failed to persist preset selection");
+        if outcome.preset_ready() {
+            if let Ok(mut cfg) = self.settings.active_snapshot() {
+                cfg.active_preset_id = Some(name.to_string());
+                if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                    tracing::error!(error = %e, "failed to persist preset selection");
+                }
             }
         }
 
-        if log_switch && selection_changed && schemas_loaded {
+        if log_switch && selection_changed && outcome.preset_ready() {
             tracing::info!(preset = %name, "preset changed");
             self.event_sink.emit(PipelineEvent::PresetChanged {
                 preset_id: name.to_string(),
@@ -458,7 +456,7 @@ impl UiController {
     }
 
     pub fn refresh_presets(&self) {
-        if let Ok(names) = self.preset_repo.list_presets() {
+        if let Ok(names) = self.load_preset_uc.list_presets() {
             let mut s = self.view_state.write().unwrap();
             s.presets = names;
         }
