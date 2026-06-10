@@ -2,17 +2,15 @@ use egui::{Align, Color32, FontFamily, Frame, Layout, Margin, RichText, ScrollAr
 
 use mech_comm_application::dto::PipelineEvent;
 
-use crate::app_view_state::SharedViewState;
-use crate::controller::UiController;
+use crate::app_view_state::{AppViewState, EventFilter};
 use crate::retro_theme;
 
-pub(crate) fn central_panel_events(
-    ui: &mut Ui,
-    controller: &UiController,
-    state: &SharedViewState,
-    now_secs: f64,
-) {
-    let filter = state.read().unwrap().event_filter.clone();
+pub(crate) struct CentralPanelActions {
+    pub filter: Option<EventFilter>,
+}
+
+pub(crate) fn central_panel_events(ui: &mut Ui, view: &AppViewState) -> CentralPanelActions {
+    let filter = view.event_filter.clone();
     let mut local = filter.clone();
     let mut do_copy = false;
 
@@ -48,27 +46,17 @@ pub(crate) fn central_panel_events(
             .fill(retro_theme::CONSOLE_BG)
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
-                if local != filter {
-                    {
-                        let mut s = state.write().unwrap();
-                        s.event_filter = local.clone();
-                    }
-                    controller.persist_event_log_filter(&local, now_secs);
-                }
-
                 if do_copy {
-                    let s = state.read().unwrap();
-                    let text: String = s
+                    let text: String = view
                         .events
                         .iter()
-                        .filter(|e| s.event_filter.matches(e))
+                        .filter(|e| local.matches(e))
                         .map(format_event)
                         .collect::<Vec<_>>()
                         .join("\n");
                     ui.ctx().copy_text(text);
                 }
 
-                let s = state.read().unwrap();
                 let space = ui.available_size();
                 ScrollArea::vertical()
                     .id_salt("event_log")
@@ -77,8 +65,8 @@ pub(crate) fn central_panel_events(
                     .max_width(space.x)
                     .max_height(space.y)
                     .show(ui, |ui| {
-                        for event in &s.events {
-                            if !s.event_filter.matches(event) {
+                        for event in &view.events {
+                            if !local.matches(event) {
                                 continue;
                             }
                             let text = format_event(event);
@@ -104,6 +92,10 @@ pub(crate) fn central_panel_events(
         &ui.painter_at(event_log_panel.response.rect),
         event_log_panel.response.rect,
     );
+
+    CentralPanelActions {
+        filter: if local != filter { Some(local) } else { None },
+    }
 }
 
 fn format_event(event: &PipelineEvent) -> String {

@@ -4,7 +4,7 @@ use mech_comm_application::dto::{
     ConfigSaveState, KeyInputMode, SherpaHotwordsMode, SherpaMode, SttEngineKind,
 };
 
-use crate::app_view_state::SharedViewState;
+use crate::app_view_state::AppViewState;
 use crate::controller::UiController;
 use crate::retro_theme;
 
@@ -20,7 +20,7 @@ pub(crate) const SIDE_PANEL_CONTENT_RIGHT_GUTTER: f32 = 8.0;
 pub(crate) fn show_side_panel(
     ctx: &egui::Context,
     controller: &UiController,
-    state: &SharedViewState,
+    view: &AppViewState,
     now: f64,
     side_panel_width: f32,
     collapsed: bool,
@@ -106,8 +106,8 @@ pub(crate) fn show_side_panel(
                             egui::Frame::new()
                                 .inner_margin(Margin::symmetric(8, 6))
                                 .show(ui, |ui| {
-                                    side_panel_settings(ui, controller, state, now);
-                                    side_panel_metrics(ui, state);
+                                    side_panel_settings(ui, controller, view, now);
+                                    side_panel_metrics(ui, view);
                                 });
                         },
                     );
@@ -134,19 +134,13 @@ fn apply_status_label(controller: &UiController) -> String {
     }
 }
 
-fn side_panel_settings(
-    ui: &mut Ui,
-    controller: &UiController,
-    state: &SharedViewState,
-    now_secs: f64,
-) {
+fn side_panel_settings(ui: &mut Ui, controller: &UiController, view: &AppViewState, now_secs: f64) {
     ui.label(retro_theme::panel_heading("SETTINGS"));
     retro_theme::top_bar_accent_strip(ui);
     ui.add_space(4.0);
 
     {
-        let s = state.read().unwrap();
-        let t = save_status_label(&s);
+        let t = save_status_label(view);
         if !t.is_empty() {
             ui.label(RichText::new(t).color(retro_theme::TEXT_DIM));
         }
@@ -185,10 +179,8 @@ fn side_panel_settings(
                 panel_state.sections.audio,
                 "section_audio",
                 |ui| {
-                    let (devices, selected_device) = {
-                        let s = state.read().unwrap();
-                        (s.devices.clone(), s.selected_device)
-                    };
+                    let devices = view.devices.clone();
+                    let selected_device = view.selected_device;
 
                     ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
                     let mut local_sel = selected_device.unwrap_or(0);
@@ -232,10 +224,8 @@ fn side_panel_settings(
                 panel_state.sections.presets,
                 "section_presets",
                 |ui| {
-                    let (presets, selected_preset) = {
-                        let s = state.read().unwrap();
-                        (s.presets.clone(), s.selected_preset.clone())
-                    };
+                    let presets = view.presets.clone();
+                    let selected_preset = view.selected_preset.clone();
 
                     let current_text = selected_preset.as_deref().unwrap_or("(none)");
                     let combo_width = (ui.available_width() - 6.0).max(80.0);
@@ -409,13 +399,12 @@ fn side_panel_settings(
     }
 }
 
-fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
+fn side_panel_metrics(ui: &mut Ui, view: &AppViewState) {
     ui.add_space(8.0);
     ui.label(retro_theme::panel_heading("METRICS"));
     ui.add_space(4.0);
 
-    let s = state.read().unwrap();
-    let avg_latency = s.metrics.avg_latency_ms();
+    let avg_latency = view.metrics.avg_latency_ms();
     retro_theme::metric_gauge(
         ui,
         "Avg latency",
@@ -426,22 +415,22 @@ fn side_panel_metrics(ui: &mut Ui, state: &SharedViewState) {
     retro_theme::metric_gauge(
         ui,
         "Commands",
-        (s.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
-        &s.metrics.command_count.to_string(),
+        (view.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
+        &view.metrics.command_count.to_string(),
         retro_theme::AMBER_DIM,
     );
     retro_theme::metric_gauge(
         ui,
         "Errors",
-        (s.metrics.error_count as f32 / 10.0).clamp(0.0, 1.0),
-        &s.metrics.error_count.to_string(),
+        (view.metrics.error_count as f32 / 10.0).clamp(0.0, 1.0),
+        &view.metrics.error_count.to_string(),
         retro_theme::RED_ALERT,
     );
     retro_theme::metric_gauge(
         ui,
         "Dropped",
-        (s.metrics.dropped_chunks as f32 / 10.0).clamp(0.0, 1.0),
-        &s.metrics.dropped_chunks.to_string(),
+        (view.metrics.dropped_chunks as f32 / 10.0).clamp(0.0, 1.0),
+        &view.metrics.dropped_chunks.to_string(),
         retro_theme::AMBER_DIM,
     );
 }

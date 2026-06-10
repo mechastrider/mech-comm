@@ -64,6 +64,9 @@ impl App for MechCommApp {
         self.controller.tick_settings_persist(now);
         self.controller.poll_apply_job();
 
+        let view_guard = self.state.read().unwrap();
+        let view = &*view_guard;
+
         egui::TopBottomPanel::top("top_panel")
             .frame(
                 egui::Frame::new()
@@ -87,7 +90,7 @@ impl App for MechCommApp {
                                 bottom: 8,
                             })
                             .show(ui, |ui| {
-                                top_panel_controls(ui, &self.controller, &self.state);
+                                top_panel_controls(ui, &self.controller, view);
                             });
                     });
                 retro_theme::paint_top_panel_edges(
@@ -117,7 +120,7 @@ impl App for MechCommApp {
                         bottom_status_bar(
                             ui,
                             &self.controller,
-                            &self.state,
+                            view,
                             now - self.session_started_secs,
                         );
                     });
@@ -149,36 +152,52 @@ impl App for MechCommApp {
         show_side_panel(
             ctx,
             &self.controller,
-            &self.state,
+            view,
             now,
             self.side_panel_width,
             collapsed,
         );
 
-        egui::CentralPanel::default()
+        let central_actions = egui::CentralPanel::default()
             .frame(Frame::new().fill(retro_theme::PANEL_BG))
-            .show(ctx, |ui| {
-                central_panel_events(ui, &self.controller, &self.state, now);
-            });
+            .show(ctx, |ui| central_panel_events(ui, view))
+            .inner;
 
-        let scan_models = {
-            let s = self.state.read().unwrap();
-            s.advanced_settings_open || s.first_run_wizard_open
+        let advanced_settings_open = view.advanced_settings_open;
+        let first_run_wizard_open = view.first_run_wizard_open;
+        let scan_models = advanced_settings_open || first_run_wizard_open;
+        let repaint_ms = if view.status == PipelineStatus::Idle {
+            100
+        } else {
+            33
         };
+
+        drop(view_guard);
+
+        if let Some(filter) = central_actions.filter {
+            self.state.write().unwrap().event_filter = filter.clone();
+            self.controller.persist_event_log_filter(&filter, now);
+        }
+
         let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));
 
-        advanced_settings_window(ctx, &self.controller, &self.state, model_suggestions);
-        first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);
+        advanced_settings_window(
+            ctx,
+            &self.controller,
+            &self.state,
+            model_suggestions,
+            advanced_settings_open,
+        );
+        first_run_wizard_window(
+            ctx,
+            &self.controller,
+            &self.state,
+            now,
+            model_suggestions,
+            first_run_wizard_open,
+        );
         window_resize_handles(ctx);
 
-        let repaint_ms = {
-            let s = self.state.read().unwrap();
-            if s.status == PipelineStatus::Idle {
-                100
-            } else {
-                33
-            }
-        };
         ctx.request_repaint_after(Duration::from_millis(repaint_ms));
     }
 

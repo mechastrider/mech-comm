@@ -3,7 +3,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
 use mech_comm_application::dto::{
-    settings_policy, AppConfig, PipelineEvent, SttConfig, SttEngineKind,
+    settings_policy, AppConfig, PipelineEvent, SttConfig, SttEngineKind, SttModelStatus,
 };
 use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
@@ -240,7 +240,7 @@ impl UiController {
         self.refresh_stt_model_status_for(&stt);
     }
 
-    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) {
+    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) -> SttModelStatus {
         let engine = stt.engine;
         let path = match stt.engine {
             SttEngineKind::Vosk => stt.model_path.clone(),
@@ -250,6 +250,7 @@ impl UiController {
         tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
         let mut s = self.view_state.write().unwrap();
         s.stt_model_status = status;
+        status
     }
 
     fn stt_draft_snapshot(&self) -> SttConfig {
