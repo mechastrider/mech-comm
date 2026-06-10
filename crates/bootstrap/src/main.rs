@@ -19,19 +19,20 @@ use mech_comm_application::ports::{
     VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
-    StopListeningUseCase,
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
     RecognitionResult, RecognizedCommand, VadResult,
 };
+use mech_comm_infrastructure::command::InfrastructurePresetComposition;
 use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::ApplyJobState;
 use mech_comm_presentation_desktop::app_view_state::SharedViewState;
 use mech_comm_presentation_desktop::controller::{
-    spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
+    spawn_event_processor, ChannelEventSink, UiController,
 };
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
 use mech_comm_presentation_desktop::window_options::native_options;
@@ -141,6 +142,12 @@ fn run_with_fake(
         schemas,
         command_nodes,
     };
+    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
+        Arc::new(FakePresetRepo),
+        Arc::new(InfrastructurePresetComposition),
+        preset_buffers,
+        stt.clone(),
+    ));
 
     let settings = Arc::new(SettingsUseCase::new(
         repo,
@@ -155,9 +162,8 @@ fn run_with_fake(
         execute_uc,
         sink,
         audio,
-        stt.clone(),
         Arc::new(FakePresetRepo),
-        preset_buffers,
+        load_preset_uc,
         view_state,
         voice_input_enabled,
         settings,
@@ -253,6 +259,12 @@ fn run_with_real(
         schemas,
         command_nodes,
     };
+    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
+        preset_repo.clone(),
+        Arc::new(InfrastructurePresetComposition),
+        preset_buffers,
+        stt.clone(),
+    ));
 
     let risky: Arc<dyn mech_comm_application::ports::RiskySettingsExecutor> =
         Arc::new(risky_executor::BootstrapRiskyExecutor {
@@ -268,9 +280,8 @@ fn run_with_real(
         execute_uc,
         sink,
         audio,
-        stt.clone(),
         preset_repo,
-        preset_buffers,
+        load_preset_uc,
         view_state,
         voice_input_enabled,
         settings,
