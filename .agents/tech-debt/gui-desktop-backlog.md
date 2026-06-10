@@ -135,8 +135,9 @@ presentation_desktop/src/
 
 ### TD-GUI-004 — Background model directory scan
 
-- **Status:** `in_progress`
+- **Status:** `done`
 - **Started:** 2026-06-10
+- **Completed:** 2026-06-10
 - **Priority:** P1
 - **Effort:** medium
 - **Depends on:** —
@@ -148,10 +149,10 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] No `fs::read_dir` / recursive scan on UI thread during `App::update`.
-- [ ] Suggestions still refresh ~every 2s while modal active.
-- [ ] Unit tests for cache/state transitions (idle → running → done).
-- [ ] `cargo test --workspace` pass.
+- [x] No `fs::read_dir` / recursive scan on UI thread during `App::update`.
+- [x] Suggestions still refresh ~every 2s while modal active.
+- [x] Unit tests for cache/state transitions (idle → running → done).
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development` (background work pattern).
 
