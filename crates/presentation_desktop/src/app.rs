@@ -6,7 +6,7 @@ use egui::{Frame, Margin, Stroke};
 
 use crate::app_view_state::{PipelineStatus, SharedViewState};
 use crate::controller::UiController;
-use crate::model_picker::ModelScanCache;
+use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
 use crate::ui::central_events::central_panel_events;
 use crate::ui::chrome::window_resize_handles;
@@ -165,8 +165,7 @@ impl App for MechCommApp {
             let s = self.state.read().unwrap();
             s.advanced_settings_open || s.first_run_wizard_open
         };
-        self.model_scan.tick(now, scan_models);
-        let model_suggestions = self.model_scan.suggestions();
+        let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));
 
         advanced_settings_window(ctx, &self.controller, &self.state, model_suggestions);
         first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);
