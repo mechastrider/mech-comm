@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "rust-desktop-applications": {
+      "source": "bobmatnyc/claude-mpm-skills",
+      "sourceType": "github",
+      "skillPath": "toolchains/rust/desktop-applications/SKILL.md",
+      "computedHash": "0d9e1124e40748541037884a8d26ce00c78eee42f103c7ff12ce8f3010e2332f"
+    }
+  }
+}
