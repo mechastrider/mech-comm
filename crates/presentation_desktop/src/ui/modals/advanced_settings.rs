@@ -26,11 +26,14 @@ pub(crate) fn advanced_settings_window(
         ui.set_min_width(520.0);
         retro_theme::panel_frame()
             .show(ui, |ui| {
+                let mut store_draft = true;
+
                 Frame::new()
                     .fill(retro_theme::SURFACE)
                     .inner_margin(Margin::symmetric(12, 8))
                     .show(ui, |ui| {
                         modal_header(ui, "ADVANCED SETTINGS", "CLOSE", || {
+                            store_draft = false;
                             controller.close_advanced_settings();
                         });
                         ui.label(
@@ -47,7 +50,12 @@ pub(crate) fn advanced_settings_window(
                     .fill(retro_theme::PANEL_BG)
                     .inner_margin(Margin::symmetric(12, 10))
                     .show(ui, |ui| {
-                        let mut draft = state.read().unwrap().settings_draft.clone();
+                        let mut draft = {
+                            let mut s = state.write().unwrap();
+                            s.advanced_settings_draft.take().expect(
+                                "advanced_settings_draft must exist while modal is open",
+                            )
+                        };
 
                         ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
                             section_box(ui, |ui| {
@@ -225,8 +233,6 @@ pub(crate) fn advanced_settings_window(
                             });
                         });
 
-                        state.write().unwrap().settings_draft = draft.clone();
-
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if retro_theme::physical_button(
@@ -236,7 +242,7 @@ pub(crate) fn advanced_settings_window(
                             )
                             .clicked()
                             {
-                                controller.on_apply_risky_clicked();
+                                controller.on_apply_risky_clicked(draft.clone());
                             }
                             if retro_theme::physical_button(
                                 ui,
@@ -245,17 +251,22 @@ pub(crate) fn advanced_settings_window(
                             )
                             .clicked()
                             {
+                                store_draft = false;
                                 controller.on_discard_risky_clicked();
                                 controller.close_advanced_settings();
                             }
                         });
 
-                        if let Ok(true) = controller.settings().draft_risky_differs_from_active() {
+                        if controller.draft_risky_differs_from_active(&draft) {
                             ui.add_space(6.0);
                             ui.label(
                                 RichText::new("Unsaved risky changes")
                                     .color(retro_theme::YELLOW_BRIGHT),
                             );
+                        }
+
+                        if store_draft {
+                            state.write().unwrap().advanced_settings_draft = Some(draft);
                         }
                     });
             });

@@ -194,6 +194,10 @@ pub struct AppViewState {
     pub selected_preset: Option<String>,
     pub advanced_settings_open: bool,
     pub first_run_wizard_open: bool,
+    /// Edited only while Advanced Settings modal is open (see TD-GUI-003).
+    pub advanced_settings_draft: Option<AppConfig>,
+    /// Edited only while first-run wizard is open (see TD-GUI-003).
+    pub first_run_draft: Option<AppConfig>,
     pub settings_draft: AppConfig,
     pub config_save_state: ConfigSaveState,
     pub stt_model_status: SttModelStatus,
@@ -214,6 +218,8 @@ impl Default for AppViewState {
             selected_preset: None,
             advanced_settings_open: false,
             first_run_wizard_open: false,
+            advanced_settings_draft: None,
+            first_run_draft: None,
             settings_draft: AppConfig::default(),
             config_save_state: ConfigSaveState::Idle,
             stt_model_status: SttModelStatus::Unknown,

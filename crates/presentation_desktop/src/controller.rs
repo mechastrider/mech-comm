@@ -2,7 +2,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
-use mech_comm_application::dto::{PipelineEvent, SttEngineKind};
+use mech_comm_application::dto::{
+    settings_policy, AppConfig, PipelineEvent, SttConfig, SttEngineKind,
+};
 use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, LoadPresetUseCase, SettingsUseCase, StartListeningUseCase,
@@ -149,7 +151,8 @@ impl UiController {
         if let Ok(d) = self.settings.draft_snapshot() {
             let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d;
+            s.settings_draft = d.clone();
+            s.advanced_settings_draft = Some(d);
             s.event_filter = event_filter;
             s.advanced_settings_open = true;
         }
@@ -158,6 +161,15 @@ impl UiController {
     pub fn close_advanced_settings(&self) {
         let mut s = self.view_state.write().unwrap();
         s.advanced_settings_open = false;
+        s.advanced_settings_draft = None;
+    }
+
+    pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
+        self.settings
+            .active_snapshot()
+            .ok()
+            .map(|active| settings_policy::risky_parts_differ(&active, draft))
+            .unwrap_or(false)
     }
 
     pub fn begin_first_run_if_needed(&self) {
@@ -172,7 +184,8 @@ impl UiController {
         let _ = self.settings.sync_draft_from_active();
         if let Ok(d) = self.settings.draft_snapshot() {
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d;
+            s.settings_draft = d.clone();
+            s.first_run_draft = Some(d);
             s.first_run_wizard_open = true;
         }
     }
@@ -187,6 +200,7 @@ impl UiController {
         let _ = self.settings.set_ui_preferences(ui, now_secs);
         let mut s = self.view_state.write().unwrap();
         s.first_run_wizard_open = false;
+        s.first_run_draft = None;
         if let Ok(d) = self.settings.draft_snapshot() {
             s.settings_draft = d;
         } else {
@@ -235,25 +249,24 @@ impl UiController {
     }
 
     pub fn refresh_stt_model_status(&self) {
-        let (engine, path) = {
-            let s = self.view_state.read().unwrap();
-            let stt = &s.settings_draft.stt;
-            let path = match stt.engine {
-                SttEngineKind::Vosk => stt.model_path.clone(),
-                SttEngineKind::Sherpa => stt.sherpa.model_dir.clone(),
-            };
-            (stt.engine, path)
+        let stt = self.stt_draft_snapshot();
+        self.refresh_stt_model_status_for(&stt);
+    }
+
+    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) {
+        let engine = stt.engine;
+        let path = match stt.engine {
+            SttEngineKind::Vosk => stt.model_path.clone(),
+            SttEngineKind::Sherpa => stt.sherpa.model_dir.clone(),
         };
-        let status = if path.trim().is_empty() {
-            mech_comm_application::dto::SttModelStatus::NotInstalled
-        } else if std::path::Path::new(&path).exists() {
-            mech_comm_application::dto::SttModelStatus::Ready
-        } else {
-            mech_comm_application::dto::SttModelStatus::Broken
-        };
+        let status = stt_model_status_for_path(&path);
         tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
         let mut s = self.view_state.write().unwrap();
         s.stt_model_status = status;
+    }
+
+    fn stt_draft_snapshot(&self) -> SttConfig {
+        stt_config_for_status_snapshot(&self.view_state.read().unwrap())
     }
 
     pub fn execute_text(&self, text: &str) {
@@ -345,7 +358,7 @@ impl UiController {
         }
     }
 
-    pub fn on_apply_risky_clicked(&self) {
+    pub fn on_apply_risky_clicked(&self, draft: AppConfig) {
         {
             let s = self.view_state.read().unwrap();
             if s.status == PipelineStatus::Running {
@@ -354,10 +367,6 @@ impl UiController {
             }
         }
 
-        let draft = {
-            let s = self.view_state.read().unwrap();
-            s.settings_draft.clone()
-        };
         if let Err(e) = self.settings.set_draft(draft) {
             tracing::error!(error = %e, "failed to set draft before apply");
             return;
@@ -393,8 +402,14 @@ impl UiController {
         if let Ok(d) = self.settings.draft_snapshot() {
             let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d;
+            s.settings_draft = d.clone();
             s.event_filter = event_filter;
+            if s.advanced_settings_open {
+                s.advanced_settings_draft = Some(d.clone());
+            }
+            if s.first_run_wizard_open {
+                s.first_run_draft = Some(d);
+            }
         }
     }
 
@@ -524,6 +539,30 @@ pub fn spawn_event_processor(
         .expect("failed to spawn event processor thread");
 }
 
+fn stt_config_for_status_snapshot(s: &AppViewState) -> SttConfig {
+    if s.advanced_settings_open {
+        if let Some(d) = &s.advanced_settings_draft {
+            return d.stt.clone();
+        }
+    }
+    if s.first_run_wizard_open {
+        if let Some(d) = &s.first_run_draft {
+            return d.stt.clone();
+        }
+    }
+    s.settings_draft.stt.clone()
+}
+
+fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModelStatus {
+    if path.trim().is_empty() {
+        mech_comm_application::dto::SttModelStatus::NotInstalled
+    } else if std::path::Path::new(path).exists() {
+        mech_comm_application::dto::SttModelStatus::Ready
+    } else {
+        mech_comm_application::dto::SttModelStatus::Broken
+    }
+}
+
 fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
     match event {
         PipelineEvent::AudioStarted { .. } => {
@@ -564,5 +603,35 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
             }
         }
         PipelineEvent::PresetChanged { .. } => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mech_comm_application::dto::AppConfig;
+
+    #[test]
+    fn stt_config_for_status_ignores_closed_modal_draft() {
+        let mut s = AppViewState::default();
+        s.settings_draft.stt.model_path = "active-path".into();
+        let mut modal_draft = AppConfig::default();
+        modal_draft.stt.model_path = "stale-modal-path".into();
+        s.advanced_settings_draft = Some(modal_draft);
+        s.advanced_settings_open = false;
+
+        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "active-path");
+    }
+
+    #[test]
+    fn stt_config_for_status_uses_open_modal_draft() {
+        let mut s = AppViewState::default();
+        s.settings_draft.stt.model_path = "active-path".into();
+        let mut modal_draft = AppConfig::default();
+        modal_draft.stt.model_path = "modal-path".into();
+        s.advanced_settings_draft = Some(modal_draft);
+        s.advanced_settings_open = true;
+
+        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
     }
 }
