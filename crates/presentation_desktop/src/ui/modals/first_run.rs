@@ -24,11 +24,14 @@ pub(crate) fn first_run_wizard_window(
     let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
         ui.set_min_width(520.0);
         retro_theme::panel_frame().show(ui, |ui| {
+            let mut store_draft = true;
+
             Frame::new()
                 .fill(retro_theme::SURFACE)
                 .inner_margin(Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
+                        store_draft = false;
                         controller.dismiss_first_run(now_secs);
                     });
                     ui.label(
@@ -111,7 +114,7 @@ pub(crate) fn first_run_wizard_window(
                         };
                     });
 
-                    controller.refresh_stt_model_status_for(draft.stt.clone());
+                    controller.refresh_stt_model_status_for(&draft.stt);
                     let status = state.read().unwrap().stt_model_status;
                     ui.add_space(8.0);
                     section_box(ui, |ui| {
@@ -132,11 +135,13 @@ pub(crate) fn first_run_wizard_window(
                     });
 
                     if finish_clicked {
+                        store_draft = false;
                         controller.on_apply_risky_clicked(draft);
                         controller.finish_first_run(now_secs);
                     } else if skip_clicked {
+                        store_draft = false;
                         controller.dismiss_first_run(now_secs);
-                    } else {
+                    } else if store_draft {
                         state.write().unwrap().first_run_draft = Some(draft);
                     }
                 });

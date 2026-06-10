@@ -26,11 +26,14 @@ pub(crate) fn advanced_settings_window(
         ui.set_min_width(520.0);
         retro_theme::panel_frame()
             .show(ui, |ui| {
+                let mut store_draft = true;
+
                 Frame::new()
                     .fill(retro_theme::SURFACE)
                     .inner_margin(Margin::symmetric(12, 8))
                     .show(ui, |ui| {
                         modal_header(ui, "ADVANCED SETTINGS", "CLOSE", || {
+                            store_draft = false;
                             controller.close_advanced_settings();
                         });
                         ui.label(
@@ -248,6 +251,7 @@ pub(crate) fn advanced_settings_window(
                             )
                             .clicked()
                             {
+                                store_draft = false;
                                 controller.on_discard_risky_clicked();
                                 controller.close_advanced_settings();
                             }
@@ -261,7 +265,9 @@ pub(crate) fn advanced_settings_window(
                             );
                         }
 
-                        state.write().unwrap().advanced_settings_draft = Some(draft);
+                        if store_draft {
+                            state.write().unwrap().advanced_settings_draft = Some(draft);
+                        }
                     });
             });
     });

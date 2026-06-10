@@ -2,7 +2,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
-use mech_comm_application::dto::{settings_policy, AppConfig, PipelineEvent, SttEngineKind};
+use mech_comm_application::dto::{
+    settings_policy, AppConfig, PipelineEvent, SttConfig, SttEngineKind,
+};
 use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, LoadPresetUseCase, SettingsUseCase, StartListeningUseCase,
@@ -247,14 +249,15 @@ impl UiController {
     }
 
     pub fn refresh_stt_model_status(&self) {
-        self.refresh_stt_model_status_for(self.stt_draft_snapshot());
+        let stt = self.stt_draft_snapshot();
+        self.refresh_stt_model_status_for(&stt);
     }
 
-    pub fn refresh_stt_model_status_for(&self, stt: mech_comm_application::dto::SttConfig) {
+    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) {
         let engine = stt.engine;
         let path = match stt.engine {
-            SttEngineKind::Vosk => stt.model_path,
-            SttEngineKind::Sherpa => stt.sherpa.model_dir,
+            SttEngineKind::Vosk => stt.model_path.clone(),
+            SttEngineKind::Sherpa => stt.sherpa.model_dir.clone(),
         };
         let status = stt_model_status_for_path(&path);
         tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
@@ -262,16 +265,8 @@ impl UiController {
         s.stt_model_status = status;
     }
 
-    fn stt_draft_snapshot(&self) -> mech_comm_application::dto::SttConfig {
-        let s = self.view_state.read().unwrap();
-        if let Some(d) = s
-            .advanced_settings_draft
-            .as_ref()
-            .or(s.first_run_draft.as_ref())
-        {
-            return d.stt.clone();
-        }
-        s.settings_draft.stt.clone()
+    fn stt_draft_snapshot(&self) -> SttConfig {
+        stt_config_for_status_snapshot(&self.view_state.read().unwrap())
     }
 
     pub fn execute_text(&self, text: &str) {
@@ -544,6 +539,20 @@ pub fn spawn_event_processor(
         .expect("failed to spawn event processor thread");
 }
 
+fn stt_config_for_status_snapshot(s: &AppViewState) -> SttConfig {
+    if s.advanced_settings_open {
+        if let Some(d) = &s.advanced_settings_draft {
+            return d.stt.clone();
+        }
+    }
+    if s.first_run_wizard_open {
+        if let Some(d) = &s.first_run_draft {
+            return d.stt.clone();
+        }
+    }
+    s.settings_draft.stt.clone()
+}
+
 fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModelStatus {
     if path.trim().is_empty() {
         mech_comm_application::dto::SttModelStatus::NotInstalled
@@ -594,5 +603,41 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
             }
         }
         PipelineEvent::PresetChanged { .. } => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mech_comm_application::dto::AppConfig;
+
+    #[test]
+    fn stt_config_for_status_ignores_closed_modal_draft() {
+        let mut s = AppViewState::default();
+        s.settings_draft.stt.model_path = "active-path".into();
+        let mut modal_draft = AppConfig::default();
+        modal_draft.stt.model_path = "stale-modal-path".into();
+        s.advanced_settings_draft = Some(modal_draft);
+        s.advanced_settings_open = false;
+
+        assert_eq!(
+            stt_config_for_status_snapshot(&s).model_path,
+            "active-path"
+        );
+    }
+
+    #[test]
+    fn stt_config_for_status_uses_open_modal_draft() {
+        let mut s = AppViewState::default();
+        s.settings_draft.stt.model_path = "active-path".into();
+        let mut modal_draft = AppConfig::default();
+        modal_draft.stt.model_path = "modal-path".into();
+        s.advanced_settings_draft = Some(modal_draft);
+        s.advanced_settings_open = true;
+
+        assert_eq!(
+            stt_config_for_status_snapshot(&s).model_path,
+            "modal-path"
+        );
     }
 }
