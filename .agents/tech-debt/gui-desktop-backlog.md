@@ -30,7 +30,9 @@ Tracked technical debt for `crates/presentation_desktop` and related bootstrap w
 
 ### TD-GUI-001 — Decompose `app.rs` into UI modules
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-10
+- **Completed:** 2026-06-10
 - **Priority:** P0
 - **Effort:** medium (mechanical refactor)
 - **Depends on:** —
@@ -62,11 +64,11 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] `app.rs` under ~200 lines (orchestration only).
-- [ ] No new public API surface unless required for module boundaries.
-- [ ] `cargo fmt --check`, `cargo test --workspace` pass.
-- [ ] `mw5_integration_v3` unchanged (no command-pipeline impact expected).
-- [ ] Visual behavior unchanged (manual smoke: `cargo run -p mech-comm-bootstrap -- --fake`).
+- [x] `app.rs` under ~200 lines (orchestration only).
+- [x] No new public API surface unless required for module boundaries.
+- [x] `cargo fmt --check`, `cargo test --workspace` pass.
+- [x] `mw5_integration_v3` unchanged (no command-pipeline impact expected).
+- [x] Visual behavior unchanged (manual smoke: `cargo run -p mech-comm-bootstrap -- --fake`).
 
 **Skills:** `rust-egui-desktop-development`, `rust-skills`.
 
@@ -378,3 +380,4 @@ P3:  any order after P2 items that matter to the task
 | Date | Change |
 |------|--------|
 | 2026-06-10 | Initial backlog from GUI thermo-nuclear review |
+| 2026-06-10 | TD-GUI-001 done: `app.rs` → `ui/` modules (top_panel, side_panel, central_events, chrome, modals, widgets) |
