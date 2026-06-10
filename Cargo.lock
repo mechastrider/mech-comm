@@ -2604,7 +2604,6 @@ dependencies = [
  "egui 0.31.1",
  "mech-comm-application",
  "mech-comm-domain",
- "mech-comm-infrastructure",
  "tempfile",
  "tracing",
 ]

@@ -76,7 +76,9 @@ presentation_desktop/src/
 
 ### TD-GUI-002 — Move preset orchestration out of presentation
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-10
+- **Completed:** 2026-06-10
 - **Priority:** P0
 - **Effort:** medium
 - **Depends on:** —
@@ -94,10 +96,10 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] `presentation_desktop` has no `mech_comm_infrastructure` dependency.
-- [ ] `on_preset_changed` / `reload_selected_preset` delegate to application layer.
-- [ ] Preset switch + grammar update behavior unchanged.
-- [ ] `cargo test --workspace` pass; `mw5_integration_v3` pass.
+- [x] `presentation_desktop` has no `mech_comm_infrastructure` dependency.
+- [x] `on_preset_changed` / `reload_selected_preset` delegate to application layer.
+- [x] Preset switch + grammar update behavior unchanged.
+- [x] `cargo test --workspace` pass; `mw5_integration_v3` pass.
 
 **Skills:** `rust-skills`, architecture draft in `docs/RUST_ARCHITECTURE_DRAFT.md`.
 
@@ -381,3 +383,4 @@ P3:  any order after P2 items that matter to the task
 |------|--------|
 | 2026-06-10 | Initial backlog from GUI thermo-nuclear review |
 | 2026-06-10 | TD-GUI-001 done: `app.rs` → `ui/` modules (top_panel, side_panel, central_events, chrome, modals, widgets) |
+| 2026-06-10 | TD-GUI-002 done: `LoadPresetUseCase` + `PresetComposition` port; removed infrastructure dep from presentation |

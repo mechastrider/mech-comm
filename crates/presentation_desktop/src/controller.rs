@@ -1,15 +1,12 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 use mech_comm_application::dto::{PipelineEvent, SttEngineKind};
-use mech_comm_application::ports::{AudioCapture, EventSink, PresetRepository, SttEngine};
+use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
-};
-use mech_comm_domain::{CommandNode, CommandSchema};
-use mech_comm_infrastructure::command::{
-    merge_nodes_with_system, merge_schemas_with_system, whole_command_phrases,
+    ExecuteCommandUseCase, LoadPresetUseCase, SettingsUseCase, StartListeningUseCase,
+    StopListeningUseCase,
 };
 
 use crate::app_view_state::{
@@ -18,13 +15,6 @@ use crate::app_view_state::{
 use crate::muted_command_cue;
 
 const CHANNEL_BOUND: usize = 500;
-
-/// Shared preset data: flat leaf schemas for execution lookup and command tree for compound matching.
-#[derive(Clone)]
-pub struct PresetBuffers {
-    pub schemas: Arc<RwLock<Vec<CommandSchema>>>,
-    pub command_nodes: Arc<RwLock<Vec<CommandNode>>>,
-}
 const MAX_BATCH: usize = 100;
 
 pub struct ChannelEventSink {
@@ -52,9 +42,7 @@ pub struct UiController {
     execute_uc: Arc<ExecuteCommandUseCase>,
     event_sink: Arc<dyn EventSink>,
     audio: Arc<Mutex<dyn AudioCapture>>,
-    stt: Arc<Mutex<Box<dyn SttEngine>>>,
-    preset_repo: Arc<dyn PresetRepository>,
-    preset_buffers: PresetBuffers,
+    load_preset_uc: Arc<LoadPresetUseCase>,
     view_state: Arc<SharedViewState>,
     /// Voice-to-keyboard gate (system commands `mute comms` / `unmute comms`).
     voice_input_enabled: Arc<AtomicBool>,
@@ -70,9 +58,7 @@ impl UiController {
         execute_uc: Arc<ExecuteCommandUseCase>,
         event_sink: Arc<dyn EventSink>,
         audio: Arc<Mutex<dyn AudioCapture>>,
-        stt: Arc<Mutex<Box<dyn SttEngine>>>,
-        preset_repo: Arc<dyn PresetRepository>,
-        preset_buffers: PresetBuffers,
+        load_preset_uc: Arc<LoadPresetUseCase>,
         view_state: Arc<SharedViewState>,
         voice_input_enabled: Arc<AtomicBool>,
         settings: Arc<SettingsUseCase>,
@@ -84,9 +70,7 @@ impl UiController {
             execute_uc,
             event_sink,
             audio,
-            stt,
-            preset_repo,
-            preset_buffers,
+            load_preset_uc,
             view_state,
             voice_input_enabled,
             settings,
@@ -328,49 +312,21 @@ impl UiController {
         };
         let selection_changed = prev_preset.as_deref() != Some(name);
 
-        let mut schemas_loaded = false;
-        match self.preset_repo.load_preset(name) {
-            Ok(new_schemas) => {
-                let merged = merge_schemas_with_system(new_schemas);
-                if let Ok(mut guard) = self.preset_buffers.schemas.write() {
-                    *guard = merged;
-                }
-                let mut s = self.view_state.write().unwrap();
-                s.selected_preset = Some(name.to_string());
-                schemas_loaded = true;
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "failed to load preset");
-            }
+        let outcome = self.load_preset_uc.execute(name);
+        if outcome.schemas_loaded {
+            let mut s = self.view_state.write().unwrap();
+            s.selected_preset = Some(name.to_string());
         }
-        match self.preset_repo.load_preset_nodes(name) {
-            Ok(nodes) => {
-                let merged = merge_nodes_with_system(nodes);
-                let grammar_phrases = whole_command_phrases(&merged);
-                if let Ok(mut stt) = self.stt.lock() {
-                    if let Err(e) = stt.set_command_grammar_phrases(grammar_phrases) {
-                        tracing::warn!(error = %e, "failed to update STT command grammar");
-                    }
+        if outcome.preset_ready() {
+            if let Ok(mut cfg) = self.settings.active_snapshot() {
+                cfg.active_preset_id = Some(name.to_string());
+                if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                    tracing::error!(error = %e, "failed to persist preset selection");
                 }
-                if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
-                    *guard = merged;
-                }
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "failed to load preset command tree");
-                if let Ok(mut guard) = self.preset_buffers.command_nodes.write() {
-                    guard.clear();
-                }
-            }
-        }
-        if let Ok(mut cfg) = self.settings.active_snapshot() {
-            cfg.active_preset_id = Some(name.to_string());
-            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-                tracing::error!(error = %e, "failed to persist preset selection");
             }
         }
 
-        if log_switch && selection_changed && schemas_loaded {
+        if log_switch && selection_changed && outcome.preset_ready() {
             tracing::info!(preset = %name, "preset changed");
             self.event_sink.emit(PipelineEvent::PresetChanged {
                 preset_id: name.to_string(),
@@ -500,7 +456,7 @@ impl UiController {
     }
 
     pub fn refresh_presets(&self) {
-        if let Ok(names) = self.preset_repo.list_presets() {
+        if let Ok(names) = self.load_preset_uc.list_presets() {
             let mut s = self.view_state.write().unwrap();
             s.presets = names;
         }

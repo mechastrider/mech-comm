@@ -5,23 +5,22 @@ use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
-    KeyboardController, PresetRepository, SttEngine, SystemClock, SystemCommandEffects,
-    VoiceActivityDetector,
+    IdentityPresetComposition, KeyboardController, MemoryConfigRepository, PresetRepository,
+    SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandOptions, ExecuteCommandUseCase, SettingsUseCase, StartListeningUseCase,
-    StopListeningUseCase,
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
     RecognitionResult, RecognizedCommand, VadResult,
 };
-use mech_comm_infrastructure::config::MemoryConfigRepository;
 
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::{ApplyJobState, SharedViewState};
 use mech_comm_presentation_desktop::controller::{
-    spawn_event_processor, ChannelEventSink, PresetBuffers, UiController,
+    spawn_event_processor, ChannelEventSink, UiController,
 };
 
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
@@ -157,6 +156,8 @@ fn main() -> eframe::Result<()> {
         stop_listening: stop_uc.clone(),
         view_state: view_state.clone(),
     });
+    let schemas = Arc::new(RwLock::new(vec![]));
+    let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
         Arc::new(NoopAnalyzer),
         AppConfig::default().command_analyzer.execution_gate,
@@ -165,23 +166,28 @@ fn main() -> eframe::Result<()> {
         Arc::new(NoopKeyboard),
         analyzer,
         sink.clone(),
-        Arc::new(RwLock::new(vec![])),
+        schemas.clone(),
         ExecuteCommandOptions::new(AppConfig::default().command_analyzer.min_confidence),
         voice_input_enabled.clone(),
         system_effects,
     ));
 
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
-
     let preset_buffers = PresetBuffers {
-        schemas: Arc::new(RwLock::new(vec![])),
-        command_nodes: Arc::new(RwLock::new(Vec::<CommandNode>::new())),
+        schemas: schemas.clone(),
+        command_nodes: command_nodes.clone(),
     };
+    let preset_repo: Arc<dyn PresetRepository> = Arc::new(NoopPresetRepo);
+    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
+        preset_repo,
+        Arc::new(IdentityPresetComposition),
+        preset_buffers,
+        stt.clone(),
+    ));
 
     let mut demo_config = AppConfig::default();
     demo_config.ui.first_run_completed = true;
-    let repo: Arc<dyn ConfigRepository> =
-        Arc::new(MemoryConfigRepository::new(demo_config.clone()));
+    let repo = Arc::new(MemoryConfigRepository::new(demo_config.clone()));
     let initial = repo.load().unwrap_or(demo_config);
     let settings = Arc::new(SettingsUseCase::new(
         repo,
@@ -196,9 +202,7 @@ fn main() -> eframe::Result<()> {
         execute_uc,
         sink,
         audio,
-        stt.clone(),
-        Arc::new(NoopPresetRepo),
-        preset_buffers,
+        load_preset_uc,
         view_state,
         voice_input_enabled,
         settings,
