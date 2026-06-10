@@ -118,3 +118,27 @@ For Vosk manually: `cargo test -p mech-comm-infrastructure --features vosk`.
 
 - Documentation: [`docs/README.md`](docs/README.md)
 - Architecture: [`docs/RUST_ARCHITECTURE_DRAFT.md`](docs/RUST_ARCHITECTURE_DRAFT.md)
+
+## Cursor Cloud specific instructions
+
+Linux cloud VMs need one-time system packages (see `.github/workflows/ci.yml` plus `libssl-dev`, `pkg-config`, `libxkbcommon-x11-0`). These are not installed by the update script.
+
+**Linking:** ONNX Runtime (`ort`) links against `libstdc++`. If linking fails with `unable to find library -lstdc++`, export before build/test/run:
+
+```bash
+export LIBRARY_PATH="/usr/lib/gcc/x86_64-linux-gnu/13:/usr/lib/x86_64-linux-gnu:${LIBRARY_PATH:-}"
+```
+
+**Lint:** CI runs `cargo fmt --check` and `cargo test --workspace` only. `cargo clippy --workspace --all-targets -- -D warnings` currently fails on Linux because Windows-only keyboard code in `infrastructure` is compiled but unused; use the CI commands above on Linux unless that is fixed.
+
+**Run the desktop app (no models/mic):** from repo root with `DISPLAY` set (e.g. `:1`):
+
+```bash
+cargo run -p mech-comm-bootstrap -- --fake
+```
+
+`--fake` uses in-memory config and noop audio/VAD/STT/keyboard adapters. For the UI-only binary: `cargo run -p mech-comm-presentation-desktop --bin mech-comm-ui`.
+
+**Background GUI:** use tmux (`tmux -f /exec-daemon/tmux.portal.conf`) for long-running `mech-comm` processes.
+
+**Full voice pipeline:** requires downloaded models under `./models/` and optional Cargo features (`vosk`, `sherpa`, `whisper`); see `README.md` and `config.example.yaml`. Real keyboard output needs Windows.
