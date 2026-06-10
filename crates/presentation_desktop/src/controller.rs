@@ -620,10 +620,7 @@ mod tests {
         s.advanced_settings_draft = Some(modal_draft);
         s.advanced_settings_open = false;
 
-        assert_eq!(
-            stt_config_for_status_snapshot(&s).model_path,
-            "active-path"
-        );
+        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "active-path");
     }
 
     #[test]
@@ -635,9 +632,6 @@ mod tests {
         s.advanced_settings_draft = Some(modal_draft);
         s.advanced_settings_open = true;
 
-        assert_eq!(
-            stt_config_for_status_snapshot(&s).model_path,
-            "modal-path"
-        );
+        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
     }
 }
