@@ -48,7 +48,14 @@ pub(crate) fn first_run_wizard_window(
                         (s.devices.clone(), s.selected_device)
                     };
 
-                    let mut draft = state.read().unwrap().settings_draft.clone();
+                    let mut draft = {
+                        let mut s = state.write().unwrap();
+                        s.first_run_draft
+                            .take()
+                            .expect("first_run_draft must exist while wizard is open")
+                    };
+                    let mut finish_clicked = false;
+                    let mut skip_clicked = false;
 
                     section_box(ui, |ui| {
                         modal_section_heading(ui, "MICROPHONE");
@@ -104,8 +111,7 @@ pub(crate) fn first_run_wizard_window(
                         };
                     });
 
-                    state.write().unwrap().settings_draft = draft.clone();
-                    controller.refresh_stt_model_status();
+                    controller.refresh_stt_model_status_for(draft.stt.clone());
                     let status = state.read().unwrap().stt_model_status;
                     ui.add_space(8.0);
                     section_box(ui, |ui| {
@@ -118,15 +124,21 @@ pub(crate) fn first_run_wizard_window(
                         if retro_theme::physical_button(ui, "FINISH", Some(retro_theme::GREEN_OK))
                             .clicked()
                         {
-                            let d = state.read().unwrap().settings_draft.clone();
-                            let _ = controller.settings().set_draft(d);
-                            controller.on_apply_risky_clicked();
-                            controller.finish_first_run(now_secs);
+                            finish_clicked = true;
                         }
                         if retro_theme::physical_button(ui, "SKIP", None).clicked() {
-                            controller.dismiss_first_run(now_secs);
+                            skip_clicked = true;
                         }
                     });
+
+                    if finish_clicked {
+                        controller.on_apply_risky_clicked(draft);
+                        controller.finish_first_run(now_secs);
+                    } else if skip_clicked {
+                        controller.dismiss_first_run(now_secs);
+                    } else {
+                        state.write().unwrap().first_run_draft = Some(draft);
+                    }
                 });
         });
     });

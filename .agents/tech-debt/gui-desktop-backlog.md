@@ -107,7 +107,8 @@ presentation_desktop/src/
 
 ### TD-GUI-003 — Local modal draft editing (stop per-frame `AppConfig` clone)
 
-- **Status:** `todo`
+- **Status:** `in_progress`
+- **Started:** 2026-06-10
 - **Priority:** P0
 - **Effort:** small–medium
 - **Depends on:** TD-GUI-001 (recommended; modals in separate files)
@@ -384,3 +385,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-10 | Initial backlog from GUI thermo-nuclear review |
 | 2026-06-10 | TD-GUI-001 done: `app.rs` → `ui/` modules (top_panel, side_panel, central_events, chrome, modals, widgets) |
 | 2026-06-10 | TD-GUI-002 done: `LoadPresetUseCase` + `PresetComposition` port; removed infrastructure dep from presentation |
+| 2026-06-10 | TD-GUI-003 done: modal-owned drafts (`advanced_settings_draft`, `first_run_draft`) with take/put; `on_apply_risky_clicked(draft)` |
