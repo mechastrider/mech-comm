@@ -165,7 +165,8 @@ impl App for MechCommApp {
             let s = self.state.read().unwrap();
             s.advanced_settings_open || s.first_run_wizard_open
         };
-        let model_suggestions = self.model_scan.suggestions(now, scan_models);
+        self.model_scan.tick(now, scan_models);
+        let model_suggestions = self.model_scan.suggestions();
 
         advanced_settings_window(ctx, &self.controller, &self.state, model_suggestions);
         first_run_wizard_window(ctx, &self.controller, &self.state, now, model_suggestions);

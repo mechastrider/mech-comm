@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Default)]
 pub struct ModelSuggestions {
@@ -11,24 +12,101 @@ pub struct ModelSuggestions {
     pub vad_onnx: Vec<String>,
 }
 
-#[derive(Debug, Default, Clone)]
+/// Background model-directory scan lifecycle (idle → running → done).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelScanStatus {
+    Idle,
+    Running,
+    Done,
+}
+
+#[derive(Debug)]
+enum ModelScanJobState {
+    Idle,
+    Running,
+    Done(ModelSuggestions),
+}
+
+#[derive(Debug)]
 pub struct ModelScanCache {
     last_scan_s: f64,
     suggestions: ModelSuggestions,
+    job: Arc<Mutex<ModelScanJobState>>,
+}
+
+impl Default for ModelScanCache {
+    fn default() -> Self {
+        Self {
+            last_scan_s: 0.0,
+            suggestions: ModelSuggestions::default(),
+            job: Arc::new(Mutex::new(ModelScanJobState::Idle)),
+        }
+    }
 }
 
 impl ModelScanCache {
-    /// When `active` is false, returns the last scan without rescanning the filesystem.
-    pub fn suggestions(&mut self, now_secs: f64, active: bool) -> &ModelSuggestions {
+    pub fn status(&self) -> ModelScanStatus {
+        match self.job.lock() {
+            Ok(g) => match &*g {
+                ModelScanJobState::Idle => ModelScanStatus::Idle,
+                ModelScanJobState::Running => ModelScanStatus::Running,
+                ModelScanJobState::Done(_) => ModelScanStatus::Done,
+            },
+            Err(_) => ModelScanStatus::Idle,
+        }
+    }
+
+    pub fn suggestions(&self) -> &ModelSuggestions {
+        &self.suggestions
+    }
+
+    /// Poll worker completion and, when `active`, schedule scans at most every 2s.
+    pub fn tick(&mut self, now_secs: f64, active: bool) {
+        self.poll();
         if !active {
-            return &self.suggestions;
+            return;
         }
         let due = self.last_scan_s == 0.0 || now_secs - self.last_scan_s >= 2.0;
-        if due {
-            self.suggestions = scan_model_suggestions();
-            self.last_scan_s = now_secs;
+        if !due {
+            return;
         }
-        &self.suggestions
+        let mut j = match self.job.lock() {
+            Ok(x) => x,
+            Err(_) => return,
+        };
+        if matches!(*j, ModelScanJobState::Running) {
+            return;
+        }
+        *j = ModelScanJobState::Running;
+        drop(j);
+
+        self.last_scan_s = now_secs;
+        let job = Arc::clone(&self.job);
+        std::thread::spawn(move || {
+            let suggestions = scan_model_suggestions();
+            if let Ok(mut j) = job.lock() {
+                *j = ModelScanJobState::Done(suggestions);
+            }
+        });
+    }
+
+    fn poll(&mut self) {
+        let done = {
+            let mut g = match self.job.lock() {
+                Ok(x) => x,
+                Err(_) => return,
+            };
+            match std::mem::replace(&mut *g, ModelScanJobState::Idle) {
+                ModelScanJobState::Done(suggestions) => Some(suggestions),
+                other => {
+                    *g = other;
+                    None
+                }
+            }
+        };
+        if let Some(suggestions) = done {
+            self.suggestions = suggestions;
+        }
     }
 }
 
@@ -272,6 +350,11 @@ pub fn silero_onnx_row(
 mod tests {
     use super::*;
 
+    fn inject_done(cache: &mut ModelScanCache, suggestions: ModelSuggestions) {
+        let mut g = cache.job.lock().unwrap();
+        *g = ModelScanJobState::Done(suggestions);
+    }
+
     #[test]
     fn normalize_path_str_trims_and_slashes() {
         assert_eq!(normalize_path_str(r"  a\b  "), "a/b");
@@ -293,5 +376,56 @@ mod tests {
         fs::write(dir.join("joiner.onnx"), []).unwrap();
 
         assert!(looks_like_sherpa_model_dir(&dir));
+    }
+
+    #[test]
+    fn poll_applies_done_suggestions_and_returns_idle() {
+        let mut cache = ModelScanCache::default();
+        let expected = ModelSuggestions {
+            vosk_folders: vec!["./models/vosk".into()],
+            ..ModelSuggestions::default()
+        };
+        inject_done(&mut cache, expected.clone());
+        assert_eq!(cache.status(), ModelScanStatus::Done);
+
+        cache.tick(1.0, false);
+
+        assert_eq!(cache.status(), ModelScanStatus::Idle);
+        assert_eq!(cache.suggestions().vosk_folders, expected.vosk_folders);
+    }
+
+    #[test]
+    fn tick_starts_background_scan_when_active_and_due() {
+        let mut cache = ModelScanCache::default();
+        cache.tick(1.0, true);
+        assert_eq!(cache.status(), ModelScanStatus::Running);
+    }
+
+    #[test]
+    fn tick_skips_new_scan_while_running() {
+        let mut cache = ModelScanCache::default();
+        cache.tick(1.0, true);
+        cache.tick(3.0, true);
+        assert_eq!(cache.status(), ModelScanStatus::Running);
+    }
+
+    #[test]
+    fn tick_does_not_schedule_when_inactive() {
+        let mut cache = ModelScanCache::default();
+        cache.tick(1.0, false);
+        assert_eq!(cache.status(), ModelScanStatus::Idle);
+    }
+
+    #[test]
+    fn tick_respects_two_second_interval() {
+        let mut cache = ModelScanCache::default();
+        cache.tick(1.0, true);
+        inject_done(&mut cache, ModelSuggestions::default());
+        cache.tick(2.0, true);
+        assert_eq!(cache.status(), ModelScanStatus::Idle);
+        cache.tick(2.5, true);
+        assert_eq!(cache.status(), ModelScanStatus::Idle);
+        cache.tick(3.0, true);
+        assert_eq!(cache.status(), ModelScanStatus::Running);
     }
 }
