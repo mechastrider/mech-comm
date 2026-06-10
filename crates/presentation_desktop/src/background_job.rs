@@ -93,11 +93,20 @@ mod tests {
     }
 
     #[test]
-    fn try_spawn_sets_running_until_polled() {
+    fn try_spawn_rejects_second_spawn_while_running() {
         let job = BackgroundJob::<()>::new();
-        assert!(job.try_spawn(|| ()));
+        let (started_tx, started_rx) = std::sync::mpsc::sync_channel(0);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(0);
+        assert!(job.try_spawn(move || {
+            started_tx.send(()).unwrap();
+            let _ = release_rx.recv();
+        }));
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
         assert!(job.is_running());
         assert!(!job.try_spawn(|| ()));
+        release_tx.send(()).unwrap();
     }
 
     #[test]
