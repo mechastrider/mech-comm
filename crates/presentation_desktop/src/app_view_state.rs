@@ -240,6 +240,43 @@ impl AppViewState {
 
 pub type SharedViewState = RwLock<AppViewState>;
 
+/// Immutable UI fields captured in a single `read()` per frame (TD-GUI-005).
+#[derive(Debug, Clone)]
+pub struct UiFrameSnapshot {
+    pub status: PipelineStatus,
+    pub stages: StageStates,
+    pub metrics: PipelineMetrics,
+    pub events: Vec<PipelineEvent>,
+    pub event_filter: EventFilter,
+    pub devices: Vec<String>,
+    pub selected_device: Option<usize>,
+    pub presets: Vec<String>,
+    pub selected_preset: Option<String>,
+    pub advanced_settings_open: bool,
+    pub first_run_wizard_open: bool,
+    pub config_save_state: ConfigSaveState,
+}
+
+impl UiFrameSnapshot {
+    pub fn capture(state: &SharedViewState) -> Self {
+        let view = state.read().unwrap();
+        Self {
+            status: view.status.clone(),
+            stages: view.stages.clone(),
+            metrics: view.metrics.clone(),
+            events: view.events.clone(),
+            event_filter: view.event_filter.clone(),
+            devices: view.devices.clone(),
+            selected_device: view.selected_device,
+            presets: view.presets.clone(),
+            selected_preset: view.selected_preset.clone(),
+            advanced_settings_open: view.advanced_settings_open,
+            first_run_wizard_open: view.first_run_wizard_open,
+            config_save_state: view.config_save_state.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

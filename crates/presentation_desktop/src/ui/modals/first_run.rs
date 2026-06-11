@@ -16,8 +16,11 @@ pub(crate) fn first_run_wizard_window(
     state: &SharedViewState,
     now_secs: f64,
     models: &ModelSuggestions,
+    devices: &[String],
+    selected_device: Option<usize>,
+    open: bool,
 ) {
-    if !state.read().unwrap().first_run_wizard_open {
+    if !open {
         return;
     }
 
@@ -46,11 +49,6 @@ pub(crate) fn first_run_wizard_window(
                 .fill(retro_theme::PANEL_BG)
                 .inner_margin(Margin::symmetric(12, 10))
                 .show(ui, |ui| {
-                    let (devices, selected_device) = {
-                        let s = state.read().unwrap();
-                        (s.devices.clone(), s.selected_device)
-                    };
-
                     let mut draft = {
                         let mut s = state.write().unwrap();
                         s.first_run_draft
@@ -114,8 +112,7 @@ pub(crate) fn first_run_wizard_window(
                         };
                     });
 
-                    controller.refresh_stt_model_status_for(&draft.stt);
-                    let status = state.read().unwrap().stt_model_status;
+                    let status = controller.refresh_stt_model_status_for(&draft.stt);
                     ui.add_space(8.0);
                     section_box(ui, |ui| {
                         modal_section_heading(ui, "STATUS");

@@ -17,8 +17,9 @@ pub(crate) fn advanced_settings_window(
     controller: &UiController,
     state: &SharedViewState,
     models: &ModelSuggestions,
+    open: bool,
 ) {
-    if !state.read().unwrap().advanced_settings_open {
+    if !open {
         return;
     }
 

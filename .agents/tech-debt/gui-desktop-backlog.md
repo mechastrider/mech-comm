@@ -160,7 +160,9 @@ presentation_desktop/src/
 
 ### TD-GUI-005 — Single snapshot read per frame in `update()`
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-10
+- **Completed:** 2026-06-10
 - **Priority:** P1
 - **Effort:** small–medium
 - **Depends on:** TD-GUI-001 (recommended)
@@ -172,9 +174,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] `update()` and panel entry points do not call `state.read()` more than once per frame (except intentional writes on interaction).
-- [ ] No functional regression in pipeline status, metrics, or event log.
-- [ ] `cargo test --workspace` pass.
+- [x] `update()` and panel entry points do not call `state.read()` more than once per frame (except intentional writes on interaction).
+- [x] No functional regression in pipeline status, metrics, or event log.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`.
 
@@ -390,3 +392,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-10 | TD-GUI-002 done: `LoadPresetUseCase` + `PresetComposition` port; removed infrastructure dep from presentation |
 | 2026-06-10 | TD-GUI-003 done: modal-owned drafts (`advanced_settings_draft`, `first_run_draft`) with take/put; `on_apply_risky_clicked(draft)` |
 | 2026-06-10 | TD-GUI-004 done: `ModelScanCache` background worker (`ModelScanStatus` idle/running/done), `tick`/`poll` API |
+| 2026-06-10 | TD-GUI-005 done: `UiFrameSnapshot::capture` (one read, no lock during render); filter persist via `apply_event_filter_change` |
