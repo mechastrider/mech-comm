@@ -4,6 +4,7 @@ use std::sync::RwLock;
 use mech_comm_application::dto::{
     AppConfig, ConfigSaveState, EventLogFilter, PipelineEvent, SttModelStatus,
 };
+use mech_comm_domain::AudioDevice;
 
 use crate::event_log::LoggedPipelineEvent;
 
@@ -187,10 +188,9 @@ pub struct AppViewState {
     pub metrics: PipelineMetrics,
     pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
-    /// Input devices from the last refresh (names for UI, ids for config).
-    pub devices: Vec<String>,
-    pub device_ids: Vec<String>,
-    pub selected_device: Option<usize>,
+    /// Input devices from the last refresh.
+    pub devices: Vec<AudioDevice>,
+    pub selected_device_id: Option<String>,
     pub presets: Vec<String>,
     pub selected_preset: Option<String>,
     pub advanced_settings_open: bool,
@@ -215,8 +215,7 @@ impl Default for AppViewState {
             events: Vec::new(),
             event_filter: EventFilter::default(),
             devices: Vec::new(),
-            device_ids: Vec::new(),
-            selected_device: None,
+            selected_device_id: None,
             presets: Vec::new(),
             selected_preset: None,
             advanced_settings_open: false,
@@ -259,9 +258,8 @@ pub struct UiFrameSnapshot {
     pub metrics: PipelineMetrics,
     pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
-    pub devices: Vec<String>,
-    pub device_ids: Vec<String>,
-    pub selected_device: Option<usize>,
+    pub devices: Vec<AudioDevice>,
+    pub selected_device_id: Option<String>,
     pub presets: Vec<String>,
     pub selected_preset: Option<String>,
     pub advanced_settings_open: bool,
@@ -280,8 +278,7 @@ impl UiFrameSnapshot {
             events: view.events.clone(),
             event_filter: view.event_filter.clone(),
             devices: view.devices.clone(),
-            device_ids: view.device_ids.clone(),
-            selected_device: view.selected_device,
+            selected_device_id: view.selected_device_id.clone(),
             presets: view.presets.clone(),
             selected_preset: view.selected_preset.clone(),
             advanced_settings_open: view.advanced_settings_open,
@@ -295,6 +292,26 @@ impl UiFrameSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_snapshot_captures_devices_and_selected_id() {
+        let state = RwLock::new(AppViewState::default());
+        {
+            let mut view = state.write().unwrap();
+            view.devices = vec![AudioDevice {
+                id: "mic-a".into(),
+                name: "Mic A".into(),
+                is_default: true,
+            }];
+            view.selected_device_id = Some("mic-a".into());
+        }
+
+        let snap = UiFrameSnapshot::capture(&state);
+
+        assert_eq!(snap.devices.len(), 1);
+        assert_eq!(snap.devices[0].id, "mic-a");
+        assert_eq!(snap.selected_device_id.as_deref(), Some("mic-a"));
+    }
 
     #[test]
     fn push_event_skips_consecutive_duplicate_partials() {

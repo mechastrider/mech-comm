@@ -205,7 +205,7 @@ impl App for MechCommApp {
             now,
             model_suggestions,
             &frame.devices,
-            frame.selected_device,
+            frame.selected_device_id.as_deref(),
             frame.first_run_wizard_open,
         );
         window_resize_handles(ctx);

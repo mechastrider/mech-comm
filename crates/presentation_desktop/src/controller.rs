@@ -118,7 +118,10 @@ impl UiController {
             AppUiCommand::ReloadSelectedPreset { now_secs } => {
                 self.reload_selected_preset(now_secs)
             }
-            AppUiCommand::DeviceChanged { idx, now_secs } => self.change_device(idx, now_secs),
+            AppUiCommand::DeviceChanged {
+                device_id,
+                now_secs,
+            } => self.change_device(&device_id, now_secs),
             AppUiCommand::PersistEventLogFilter { filter, now_secs } => {
                 self.persist_event_log_filter(filter, now_secs)
             }
@@ -196,8 +199,7 @@ impl UiController {
         if let Ok(audio) = self.deps.audio.lock() {
             if let Ok(devs) = audio.list_devices() {
                 let mut s = self.deps.view_state.write().unwrap();
-                s.devices = devs.iter().map(|d| d.name.clone()).collect();
-                s.device_ids = devs.iter().map(|d| d.id.clone()).collect();
+                s.devices = devs;
             }
         }
     }
@@ -218,7 +220,7 @@ impl UiController {
             if let Some(ref saved_id) = cfg.audio.device_id {
                 let idx = {
                     let s = self.deps.view_state.read().unwrap();
-                    s.device_ids.iter().position(|id| id == saved_id)
+                    s.devices.iter().position(|d| d.id == saved_id.as_str())
                 };
                 if let Some(idx) = idx {
                     if let Ok(mut audio) = self.deps.audio.lock() {
@@ -226,7 +228,7 @@ impl UiController {
                             tracing::warn!(error = %e, "failed to restore saved audio device");
                         } else {
                             let mut s = self.deps.view_state.write().unwrap();
-                            s.selected_device = Some(idx);
+                            s.selected_device_id = Some(saved_id.clone());
                         }
                     }
                 } else {
@@ -382,7 +384,19 @@ impl UiController {
         }
     }
 
-    fn change_device(&self, idx: usize, now_secs: f64) {
+    fn change_device(&self, device_id: &str, now_secs: f64) {
+        let idx = {
+            let s = self.deps.view_state.read().unwrap();
+            s.devices.iter().position(|d| d.id == device_id)
+        };
+        let Some(idx) = idx else {
+            tracing::error!(device_id, "device id not found in current device list");
+            self.report_error(RecoverableError::DeviceChange(format!(
+                "device {device_id} not found"
+            )));
+            return;
+        };
+
         let set_result = if let Ok(mut audio) = self.deps.audio.lock() {
             audio
                 .set_device(Some(idx as u32))
@@ -396,12 +410,8 @@ impl UiController {
             return;
         }
 
-        let device_id = {
-            let s = self.deps.view_state.read().unwrap();
-            s.device_ids.get(idx).cloned()
-        };
         if let Ok(mut cfg) = self.deps.settings.active_snapshot() {
-            cfg.audio.device_id = device_id;
+            cfg.audio.device_id = Some(device_id.to_string());
             if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
                 tracing::error!(error = %e, "failed to persist device selection");
                 self.report_error(RecoverableError::DevicePersist(e.to_string()));
@@ -409,7 +419,7 @@ impl UiController {
             }
         }
         let mut s = self.deps.view_state.write().unwrap();
-        s.selected_device = Some(idx);
+        s.selected_device_id = Some(device_id.to_string());
         drop(s);
         self.clear_recoverable_error();
     }
@@ -725,20 +735,24 @@ mod tests {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         {
             let mut s = view_state.write().unwrap();
-            s.selected_device = Some(0);
-            s.device_ids = vec!["mic-a".into()];
+            s.selected_device_id = Some("mic-a".into());
+            s.devices = vec![AudioDevice {
+                id: "mic-a".into(),
+                name: "Mic A".into(),
+                is_default: true,
+            }];
         }
         let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FailingAudio));
         let controller =
             crate::controller_test_support::test_controller_with_audio(view_state.clone(), audio);
 
         controller.handle(AppUiCommand::DeviceChanged {
-            idx: 0,
+            device_id: "mic-a".into(),
             now_secs: 1.0,
         });
 
         let s = view_state.read().unwrap();
-        assert_eq!(s.selected_device, Some(0));
+        assert_eq!(s.selected_device_id.as_deref(), Some("mic-a"));
         assert_eq!(
             s.last_error.as_deref(),
             Some("Failed to change audio device: audio error: device busy")
