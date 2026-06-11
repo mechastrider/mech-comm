@@ -192,6 +192,33 @@ fn stage_indicator_light(status: &StageStatus) -> IndicatorLight {
     }
 }
 
+pub(crate) fn error_banner(ui: &mut Ui, controller: &UiController, message: &str) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("⚠")
+                .color(retro_theme::RED_ALERT)
+                .family(FontFamily::Monospace),
+        );
+        ui.label(
+            RichText::new(message)
+                .color(retro_theme::RED_BRIGHT)
+                .family(FontFamily::Monospace),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if retro_theme::physical_button_sized(
+                ui,
+                "DISMISS",
+                Some(retro_theme::TEXT_DIM),
+                egui::vec2(72.0, 22.0),
+            )
+            .clicked()
+            {
+                controller.handle(AppUiCommand::DismissLastError);
+            }
+        });
+    });
+}
+
 pub(crate) fn bottom_status_bar(
     ui: &mut Ui,
     controller: &UiController,

@@ -202,6 +202,8 @@ pub struct AppViewState {
     pub settings_draft: AppConfig,
     pub config_save_state: ConfigSaveState,
     pub stt_model_status: SttModelStatus,
+    /// Last recoverable user-facing error (dismissible banner).
+    pub last_error: Option<String>,
 }
 
 impl Default for AppViewState {
@@ -224,6 +226,7 @@ impl Default for AppViewState {
             settings_draft: AppConfig::default(),
             config_save_state: ConfigSaveState::Idle,
             stt_model_status: SttModelStatus::Unknown,
+            last_error: None,
         }
     }
 }
@@ -263,6 +266,7 @@ pub struct UiFrameSnapshot {
     pub advanced_settings_open: bool,
     pub first_run_wizard_open: bool,
     pub config_save_state: ConfigSaveState,
+    pub last_error: Option<String>,
 }
 
 impl UiFrameSnapshot {
@@ -281,6 +285,7 @@ impl UiFrameSnapshot {
             advanced_settings_open: view.advanced_settings_open,
             first_run_wizard_open: view.first_run_wizard_open,
             config_save_state: view.config_save_state.clone(),
+            last_error: view.last_error.clone(),
         }
     }
 }

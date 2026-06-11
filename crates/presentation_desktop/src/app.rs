@@ -13,7 +13,7 @@ use crate::ui::central_events::central_panel_events;
 use crate::ui::chrome::window_resize_handles;
 use crate::ui::modals::{advanced_settings_window, first_run_wizard_window};
 use crate::ui::side_panel::{show_side_panel, SIDE_PANEL_COLLAPSED, SIDE_PANEL_EXPANDED};
-use crate::ui::top_panel::{bottom_status_bar, top_panel_controls, window_title_bar};
+use crate::ui::top_panel::{bottom_status_bar, error_banner, top_panel_controls, window_title_bar};
 
 pub struct MechCommApp {
     controller: Arc<UiController>,
@@ -109,6 +109,23 @@ impl App for MechCommApp {
                     top_panel.response.rect,
                 );
             });
+
+        if let Some(ref err) = frame.last_error {
+            egui::TopBottomPanel::bottom("error_banner")
+                .frame(
+                    egui::Frame::new()
+                        .fill(retro_theme::SURFACE_RAISED)
+                        .stroke(Stroke::new(
+                            1.0,
+                            retro_theme::RED_ALERT.linear_multiply(0.6),
+                        ))
+                        .inner_margin(Margin::symmetric(8, 4))
+                        .outer_margin(Margin::ZERO),
+                )
+                .show(ctx, |ui| {
+                    error_banner(ui, &self.controller, err);
+                });
+        }
 
         egui::TopBottomPanel::bottom("status_bar")
             .frame(
