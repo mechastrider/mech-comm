@@ -91,6 +91,37 @@ mod tests {
     }
 
     #[test]
+    fn format_pipeline_event_command_and_error_variants() {
+        assert_eq!(
+            format_pipeline_event(&PipelineEvent::CommandBlocked {
+                schema_id: "mute".into(),
+                confidence: 0.876,
+            }),
+            "[Blocked] mute (conf=0.88) — channel muted"
+        );
+        assert_eq!(
+            format_pipeline_event(&PipelineEvent::CommandExecuted {
+                schema_id: "fire".into(),
+                action: "tap F".into(),
+            }),
+            "[Executed] fire \u{2192} tap F"
+        );
+        assert_eq!(
+            format_pipeline_event(&PipelineEvent::Error {
+                source: "vad".into(),
+                context: "timeout".into(),
+            }),
+            "[Error] vad: timeout"
+        );
+        assert_eq!(
+            format_pipeline_event(&PipelineEvent::PresetChanged {
+                preset_id: "mw5".into(),
+            }),
+            "[Preset] active=mw5"
+        );
+    }
+
+    #[test]
     fn logged_event_stores_formatted_and_category_at_creation() {
         let event = PipelineEvent::Error {
             source: "stt".into(),

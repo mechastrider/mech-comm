@@ -138,6 +138,13 @@ impl EventSink for RecordingSink {
 }
 
 pub(crate) fn test_controller(view_state: Arc<SharedViewState>) -> UiController {
+    test_controller_with_apply_job(view_state, ApplyJob::default())
+}
+
+pub(crate) fn test_controller_with_apply_job(
+    view_state: Arc<SharedViewState>,
+    apply_job: ApplyJob,
+) -> UiController {
     let sink = Arc::new(RecordingSink);
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(IdleAudio));
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
@@ -189,6 +196,6 @@ pub(crate) fn test_controller(view_state: Arc<SharedViewState>) -> UiController 
         view_state,
         voice_input_enabled,
         settings,
-        ApplyJob::default(),
+        apply_job,
     )
 }

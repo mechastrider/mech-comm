@@ -328,4 +328,52 @@ mod tests {
         s.push_event(PipelineEvent::PartialText { text: "x".into() });
         assert_eq!(s.events.len(), 3);
     }
+
+    #[test]
+    fn event_filter_matches_category_flags() {
+        let filter = EventFilter {
+            audio: false,
+            speech: true,
+            stt: false,
+            command: true,
+            error: false,
+        };
+        assert!(!filter.matches(&PipelineEvent::AudioStopped));
+        assert!(filter.matches(&PipelineEvent::SpeechEnd { at_ms: 0 }));
+        assert!(!filter.matches(&PipelineEvent::FinalText {
+            text: "x".into(),
+            latency_ms: 1,
+        }));
+        assert!(filter.matches(&PipelineEvent::CommandBlocked {
+            schema_id: "mute".into(),
+            confidence: 1.0,
+        }));
+        assert!(filter.matches(&PipelineEvent::PresetChanged {
+            preset_id: "mw5".into(),
+        }));
+    }
+
+    #[test]
+    fn event_filter_default_matches_all_categories() {
+        let filter = EventFilter::default();
+        let events = [
+            PipelineEvent::AudioStopped,
+            PipelineEvent::SpeechEnd { at_ms: 0 },
+            PipelineEvent::PartialText { text: "x".into() },
+            PipelineEvent::CommandRecognized {
+                schema_id: "fire".into(),
+                confidence: 1.0,
+            },
+            PipelineEvent::Error {
+                source: "stt".into(),
+                context: "x".into(),
+            },
+        ];
+        for event in events {
+            assert!(
+                filter.matches(&event),
+                "default filter should match {event:?}"
+            );
+        }
+    }
 }

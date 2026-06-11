@@ -13,13 +13,11 @@ use mech_comm_application::use_cases::{
 
 use crate::app_ui_command::{
     apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
-    apply_close_advanced_settings, apply_event_log_filter, apply_finish_first_run,
-    apply_open_advanced_settings, apply_start_error, apply_start_running, apply_stop,
-    sync_discard_draft_to_view, AppUiCommand,
+    apply_close_advanced_settings, apply_event_log_filter, apply_event_to_stages,
+    apply_finish_first_run, apply_open_advanced_settings, apply_start_error, apply_start_running,
+    apply_stop, sync_discard_draft_to_view, AppUiCommand,
 };
-use crate::app_view_state::{
-    AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState, StageStatus,
-};
+use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
 use crate::muted_command_cue;
 
 const CHANNEL_BOUND: usize = 500;
@@ -556,56 +554,13 @@ fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModel
     }
 }
 
-fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
-    match event {
-        PipelineEvent::AudioStarted { .. } => {
-            s.stages.mic = StageStatus::Ok;
-        }
-        PipelineEvent::AudioStopped => {
-            s.stages.reset_all();
-        }
-        PipelineEvent::SpeechStart { .. } => {
-            s.stages.vad = StageStatus::Ok;
-        }
-        PipelineEvent::SpeechEnd { .. } => {
-            s.stages.vad = StageStatus::Idle;
-        }
-        PipelineEvent::PartialText { .. } => {
-            s.stages.stt = StageStatus::Ok;
-        }
-        PipelineEvent::FinalText { latency_ms, .. } => {
-            s.stages.stt = StageStatus::Ok;
-            s.metrics.push_latency(*latency_ms);
-        }
-        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandBlocked { .. } => {
-            s.stages.input = StageStatus::Ok;
-        }
-        PipelineEvent::CommandExecuted { .. } => {
-            s.stages.input = StageStatus::Ok;
-            s.metrics.command_count += 1;
-        }
-        PipelineEvent::Error { source, context } => {
-            s.metrics.error_count += 1;
-            let msg = context.clone();
-            match source.as_str() {
-                "audio" => s.stages.mic = StageStatus::Error(msg),
-                "vad" => s.stages.vad = StageStatus::Error(msg),
-                "stt" => s.stages.stt = StageStatus::Error(msg),
-                "keyboard" => s.stages.input = StageStatus::Error(msg),
-                _ => {}
-            }
-        }
-        PipelineEvent::PresetChanged { .. } => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, RwLock};
 
     use mech_comm_application::dto::AppConfig;
 
-    use crate::controller_test_support::test_controller;
+    use crate::controller_test_support::{test_controller, test_controller_with_apply_job};
 
     use super::*;
 
@@ -689,5 +644,29 @@ mod tests {
         s.advanced_settings_open = true;
 
         assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
+    }
+
+    #[test]
+    fn poll_apply_job_success_updates_view_and_resets_apply_state() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let apply_job = ApplyJob::default();
+        let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
+        let mut draft = AppConfig::default();
+        draft.keyboard.default_delay_ms = 55;
+        controller.settings().set_draft(draft.clone()).unwrap();
+        apply_job.inject_done_for_test(None);
+
+        controller.poll_apply_job();
+
+        let s = view_state.read().unwrap();
+        assert_eq!(
+            s.config_save_state,
+            mech_comm_application::dto::ConfigSaveState::Saved
+        );
+        assert_eq!(s.settings_draft.keyboard.default_delay_ms, 55);
+        assert_eq!(
+            controller.settings().apply_state_snapshot().unwrap(),
+            mech_comm_application::dto::SettingsApplyState::Idle
+        );
     }
 }
