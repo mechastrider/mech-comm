@@ -314,7 +314,9 @@ presentation_desktop/src/
 
 ### TD-GUI-011 — Surface recoverable errors in UI
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P3
 - **Effort:** small–medium
 - **Depends on:** TD-GUI-001 (status area in UI modules)
@@ -326,9 +328,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] User-visible message for preset load failure, device set failure, apply failure (some already via `ConfigSaveState`).
-- [ ] No new panics; errors clear on successful action or dismiss.
-- [ ] `cargo test --workspace` pass.
+- [x] User-visible message for preset load failure, device set failure, apply failure (some already via `ConfigSaveState`).
+- [x] No new panics; errors clear on successful action or dismiss.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development` (error visibility).
 
@@ -409,3 +411,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-009 done: `RUST_ARCHITECTURE_DRAFT.md` — актуальное дерево `presentation_desktop`, раздел Presentation с правилами зависимостей |
 | 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
 | 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
+| 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for preset/device/apply/command |

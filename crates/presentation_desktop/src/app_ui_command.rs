@@ -1,6 +1,7 @@
 use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SidePanelState};
 
 use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus, StageStatus};
+use crate::recoverable_error::RecoverableError;
 
 /// User-driven UI transitions dispatched through [`crate::controller::UiController::handle`].
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +46,19 @@ pub enum AppUiCommand {
         state: SidePanelState,
         now_secs: f64,
     },
+    DismissLastError,
+}
+
+pub fn set_last_error(state: &mut AppViewState, message: String) {
+    state.last_error = Some(message);
+}
+
+pub fn clear_last_error(state: &mut AppViewState) {
+    state.last_error = None;
+}
+
+pub fn report_recoverable_error(state: &mut AppViewState, error: RecoverableError) {
+    set_last_error(state, error.user_message());
 }
 
 pub fn apply_start_running(state: &mut AppViewState) {
@@ -52,7 +66,15 @@ pub fn apply_start_running(state: &mut AppViewState) {
 }
 
 pub fn apply_start_error(state: &mut AppViewState, message: String) {
-    state.status = PipelineStatus::Error(message);
+    state.status = PipelineStatus::Error(message.clone());
+    set_last_error(
+        state,
+        RecoverableError::StartPipeline(message).user_message(),
+    );
+}
+
+pub fn apply_dismiss_last_error(state: &mut AppViewState) {
+    clear_last_error(state);
 }
 
 pub fn apply_stop(state: &mut AppViewState) {
@@ -101,10 +123,15 @@ pub fn apply_apply_job_success(state: &mut AppViewState, draft: AppConfig) {
     state.config_save_state = ConfigSaveState::Saved;
     state.event_filter = EventFilter::from(draft.ui.event_log_filter);
     state.settings_draft = draft;
+    clear_last_error(state);
 }
 
 pub fn apply_apply_job_failure(state: &mut AppViewState, message: String) {
-    state.config_save_state = ConfigSaveState::Failed(message);
+    state.config_save_state = ConfigSaveState::Failed(message.clone());
+    set_last_error(
+        state,
+        RecoverableError::ApplySettings(message).user_message(),
+    );
 }
 
 pub fn apply_event_log_filter(state: &mut AppViewState, filter: EventFilter) {
@@ -246,6 +273,47 @@ mod tests {
             state.config_save_state,
             ConfigSaveState::Failed("disk full".into())
         );
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("Failed to apply settings: disk full")
+        );
+    }
+
+    #[test]
+    fn clear_last_error_removes_banner_message() {
+        let mut state = AppViewState::default();
+        set_last_error(&mut state, "oops".into());
+
+        clear_last_error(&mut state);
+
+        assert!(state.last_error.is_none());
+    }
+
+    #[test]
+    fn apply_start_error_sets_banner_message() {
+        let mut state = AppViewState::default();
+
+        apply_start_error(&mut state, "mic unavailable".into());
+
+        assert_eq!(
+            state.status,
+            PipelineStatus::Error("mic unavailable".into())
+        );
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("Failed to start pipeline: mic unavailable")
+        );
+    }
+
+    #[test]
+    fn apply_start_running_does_not_clear_unrelated_error() {
+        let mut state = AppViewState::default();
+        set_last_error(&mut state, "prior preset failure".into());
+
+        apply_start_running(&mut state);
+
+        assert_eq!(state.last_error.as_deref(), Some("prior preset failure"));
+        assert_eq!(state.status, PipelineStatus::Running);
     }
 
     #[test]

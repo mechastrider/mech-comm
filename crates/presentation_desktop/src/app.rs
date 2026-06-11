@@ -10,7 +10,7 @@ use crate::controller::UiController;
 use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
 use crate::ui::central_events::central_panel_events;
-use crate::ui::chrome::window_resize_handles;
+use crate::ui::chrome::{show_error_banner_panel, window_resize_handles};
 use crate::ui::modals::{advanced_settings_window, first_run_wizard_window};
 use crate::ui::side_panel::{show_side_panel, SIDE_PANEL_COLLAPSED, SIDE_PANEL_EXPANDED};
 use crate::ui::top_panel::{bottom_status_bar, top_panel_controls, window_title_bar};
@@ -109,6 +109,10 @@ impl App for MechCommApp {
                     top_panel.response.rect,
                 );
             });
+
+        if let Some(ref err) = frame.last_error {
+            show_error_banner_panel(ctx, &self.controller, err);
+        }
 
         egui::TopBottomPanel::bottom("status_bar")
             .frame(

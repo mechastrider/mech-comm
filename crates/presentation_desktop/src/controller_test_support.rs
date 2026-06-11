@@ -141,12 +141,27 @@ pub(crate) fn test_controller(view_state: Arc<SharedViewState>) -> UiController 
     test_controller_with_apply_job(view_state, ApplyJob::default())
 }
 
+pub(crate) fn test_controller_with_audio(
+    view_state: Arc<SharedViewState>,
+    audio: Arc<Mutex<dyn AudioCapture>>,
+) -> UiController {
+    test_controller_with_parts(view_state, ApplyJob::default(), audio)
+}
+
 pub(crate) fn test_controller_with_apply_job(
     view_state: Arc<SharedViewState>,
     apply_job: ApplyJob,
 ) -> UiController {
-    let sink = Arc::new(RecordingSink);
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(IdleAudio));
+    test_controller_with_parts(view_state, apply_job, audio)
+}
+
+fn test_controller_with_parts(
+    view_state: Arc<SharedViewState>,
+    apply_job: ApplyJob,
+    audio: Arc<Mutex<dyn AudioCapture>>,
+) -> UiController {
+    let sink = Arc::new(RecordingSink);
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
     let settings = Arc::new(SettingsUseCase::new(
         Arc::new(MemoryConfigRepository::new(AppConfig::default())),

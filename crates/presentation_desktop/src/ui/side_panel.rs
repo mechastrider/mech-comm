@@ -126,7 +126,7 @@ fn save_status_label(s: &UiFrameSnapshot) -> String {
         ConfigSaveState::Idle => String::new(),
         ConfigSaveState::Saving => "Config: saving…".into(),
         ConfigSaveState::Saved => "Config: saved".into(),
-        ConfigSaveState::Failed(e) => format!("Config: save failed ({e})"),
+        ConfigSaveState::Failed(_) => String::new(),
     }
 }
 

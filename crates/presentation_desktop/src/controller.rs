@@ -13,12 +13,14 @@ use mech_comm_application::use_cases::{
 
 use crate::app_ui_command::{
     apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
-    apply_close_advanced_settings, apply_event_log_filter, apply_event_to_stages,
-    apply_finish_first_run, apply_open_advanced_settings, apply_start_error, apply_start_running,
-    apply_stop, sync_discard_draft_to_view, AppUiCommand,
+    apply_close_advanced_settings, apply_dismiss_last_error, apply_event_log_filter,
+    apply_event_to_stages, apply_finish_first_run, apply_open_advanced_settings, apply_start_error,
+    apply_start_running, apply_stop, clear_last_error, report_recoverable_error,
+    sync_discard_draft_to_view, AppUiCommand,
 };
 use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
 use crate::muted_command_cue;
+use crate::recoverable_error::RecoverableError;
 
 const CHANNEL_BOUND: usize = 500;
 const MAX_BATCH: usize = 100;
@@ -80,6 +82,16 @@ impl UiController {
         &self.deps.voice_input_enabled
     }
 
+    fn report_error(&self, error: RecoverableError) {
+        let mut s = self.deps.view_state.write().unwrap();
+        report_recoverable_error(&mut s, error);
+    }
+
+    fn clear_recoverable_error(&self) {
+        let mut s = self.deps.view_state.write().unwrap();
+        clear_last_error(&mut s);
+    }
+
     pub fn handle(&self, command: AppUiCommand) {
         match command {
             AppUiCommand::StartListening => self.start_listening(),
@@ -113,12 +125,17 @@ impl UiController {
             AppUiCommand::PersistSidePanelState { state, now_secs } => {
                 self.persist_side_panel_state(state, now_secs)
             }
+            AppUiCommand::DismissLastError => {
+                let mut s = self.deps.view_state.write().unwrap();
+                apply_dismiss_last_error(&mut s);
+            }
         }
     }
 
     pub fn tick_settings_persist(&self, now_secs: f64) {
         if let Err(e) = self.deps.settings.tick_persist(now_secs) {
             tracing::error!(error = %e, "settings persist tick failed");
+            self.report_error(RecoverableError::PersistSettings(e.to_string()));
         }
         if let Ok(snap) = self.deps.settings.save_state_snapshot() {
             let mut s = self.deps.view_state.write().unwrap();
@@ -335,6 +352,7 @@ impl UiController {
         cfg.ui.event_log_filter = (&filter).into();
         if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
             tracing::error!(error = %e, "failed to persist event log filter");
+            self.report_error(RecoverableError::EventFilterPersist(e.to_string()));
             return;
         }
         let mut s = self.deps.view_state.write().unwrap();
@@ -355,6 +373,7 @@ impl UiController {
         cfg.ui.side_panel = state;
         if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
             tracing::error!(error = %e, "failed to persist side panel state");
+            self.report_error(RecoverableError::SidePanelPersist(e.to_string()));
             return;
         }
         if let Ok(d) = self.deps.settings.draft_snapshot() {
@@ -364,11 +383,19 @@ impl UiController {
     }
 
     fn change_device(&self, idx: usize, now_secs: f64) {
-        if let Ok(mut audio) = self.deps.audio.lock() {
-            if let Err(e) = audio.set_device(Some(idx as u32)) {
-                tracing::error!(error = %e, "failed to change audio device");
-            }
+        let set_result = if let Ok(mut audio) = self.deps.audio.lock() {
+            audio
+                .set_device(Some(idx as u32))
+                .map_err(|e| e.to_string())
+        } else {
+            Err("audio subsystem unavailable".into())
+        };
+        if let Err(e) = set_result {
+            tracing::error!(error = %e, "failed to change audio device");
+            self.report_error(RecoverableError::DeviceChange(e));
+            return;
         }
+
         let device_id = {
             let s = self.deps.view_state.read().unwrap();
             s.device_ids.get(idx).cloned()
@@ -377,10 +404,14 @@ impl UiController {
             cfg.audio.device_id = device_id;
             if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
                 tracing::error!(error = %e, "failed to persist device selection");
+                self.report_error(RecoverableError::DevicePersist(e.to_string()));
+                return;
             }
         }
         let mut s = self.deps.view_state.write().unwrap();
         s.selected_device = Some(idx);
+        drop(s);
+        self.clear_recoverable_error();
     }
 
     fn change_preset(&self, name: &str, now_secs: f64, log_switch: bool) {
@@ -391,20 +422,35 @@ impl UiController {
         let selection_changed = prev_preset.as_deref() != Some(name);
 
         let outcome = self.deps.load_preset_uc.execute(name);
-        if outcome.schemas_loaded {
+        if !outcome.preset_ready() {
+            let detail = outcome.error.unwrap_or_else(|| "unknown error".into());
+            self.report_error(RecoverableError::PresetLoad {
+                name: name.to_string(),
+                detail,
+            });
+            return;
+        }
+
+        {
             let mut s = self.deps.view_state.write().unwrap();
             s.selected_preset = Some(name.to_string());
         }
-        if outcome.preset_ready() {
-            if let Ok(mut cfg) = self.deps.settings.active_snapshot() {
-                cfg.active_preset_id = Some(name.to_string());
-                if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
-                    tracing::error!(error = %e, "failed to persist preset selection");
-                }
+
+        if let Ok(mut cfg) = self.deps.settings.active_snapshot() {
+            cfg.active_preset_id = Some(name.to_string());
+            if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
+                tracing::error!(error = %e, "failed to persist preset selection");
+                let mut s = self.deps.view_state.write().unwrap();
+                s.selected_preset = prev_preset;
+                drop(s);
+                self.report_error(RecoverableError::PresetPersist(e.to_string()));
+                return;
             }
         }
 
-        if log_switch && selection_changed && outcome.preset_ready() {
+        self.clear_recoverable_error();
+
+        if log_switch && selection_changed {
             tracing::info!(preset = %name, "preset changed");
             self.deps.event_sink.emit(PipelineEvent::PresetChanged {
                 preset_id: name.to_string(),
@@ -434,6 +480,7 @@ impl UiController {
 
         if let Err(e) = self.deps.settings.set_draft(draft) {
             tracing::error!(error = %e, "failed to set draft before apply");
+            self.report_error(RecoverableError::ApplySettings(e.to_string()));
             return;
         }
 
@@ -450,6 +497,7 @@ impl UiController {
                     .map(|e| e.to_string())
             }
         }) {
+            self.report_error(RecoverableError::ApplyBusy);
             return;
         }
     }
@@ -506,6 +554,14 @@ pub fn spawn_event_processor(
                 for text in texts {
                     if let Err(e) = execute_uc.execute(&text) {
                         tracing::error!(error = %e, "execute command failed");
+                        let mut s = view_state.write().unwrap();
+                        report_recoverable_error(
+                            &mut s,
+                            RecoverableError::CommandExecution {
+                                text: text.clone(),
+                                detail: e.to_string(),
+                            },
+                        );
                     }
                 }
             }
@@ -628,6 +684,79 @@ mod tests {
         s.advanced_settings_open = true;
 
         assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
+    }
+
+    #[test]
+    fn change_device_failure_keeps_selection_and_reports_error() {
+        use mech_comm_domain::{AppError, AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice};
+
+        struct FailingAudio;
+
+        impl AudioCapture for FailingAudio {
+            fn start(
+                &mut self,
+                _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>,
+            ) -> AppResult<()> {
+                Ok(())
+            }
+            fn stop(&mut self) -> AppResult<()> {
+                Ok(())
+            }
+            fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
+                Err(AppError::Audio {
+                    msg: "device busy".into(),
+                })
+            }
+            fn list_devices(&self) -> AppResult<Vec<AudioDevice>> {
+                Ok(vec![AudioDevice {
+                    id: "mic-a".into(),
+                    name: "Mic A".into(),
+                    is_default: true,
+                }])
+            }
+            fn is_listening(&self) -> bool {
+                false
+            }
+            fn metrics(&self) -> AudioCaptureMetrics {
+                AudioCaptureMetrics::default()
+            }
+        }
+
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        {
+            let mut s = view_state.write().unwrap();
+            s.selected_device = Some(0);
+            s.device_ids = vec!["mic-a".into()];
+        }
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FailingAudio));
+        let controller =
+            crate::controller_test_support::test_controller_with_audio(view_state.clone(), audio);
+
+        controller.handle(AppUiCommand::DeviceChanged {
+            idx: 0,
+            now_secs: 1.0,
+        });
+
+        let s = view_state.read().unwrap();
+        assert_eq!(s.selected_device, Some(0));
+        assert_eq!(
+            s.last_error.as_deref(),
+            Some("Failed to change audio device: audio error: device busy")
+        );
+    }
+
+    #[test]
+    fn handle_dismiss_last_error_clears_banner() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        {
+            let mut s = view_state.write().unwrap();
+            s.last_error = Some("test error".into());
+        }
+        let controller = test_controller(view_state.clone());
+
+        controller.handle(AppUiCommand::DismissLastError);
+
+        assert!(view_state.read().unwrap().last_error.is_none());
     }
 
     #[test]
