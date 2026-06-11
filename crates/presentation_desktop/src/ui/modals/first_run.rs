@@ -1,6 +1,7 @@
 use egui::{Frame, Key, Margin, Modal, Modifiers, RichText};
 
 use mech_comm_application::dto::SttEngineKind;
+use mech_comm_domain::AudioDevice;
 
 use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::SharedViewState;
@@ -9,6 +10,7 @@ use crate::model_picker::{sherpa_folder_row, silero_onnx_row, vosk_folder_row, M
 use crate::retro_theme;
 
 use super::super::chrome::{modal_header, modal_section_heading, section_box};
+use super::super::widgets::device_combo::device_combo_box;
 use super::super::widgets::settings_rows::{settings_value_row, sherpa_mode_row, stt_engine_row};
 
 pub(crate) fn first_run_wizard_window(
@@ -17,8 +19,8 @@ pub(crate) fn first_run_wizard_window(
     state: &SharedViewState,
     now_secs: f64,
     models: &ModelSuggestions,
-    devices: &[String],
-    selected_device: Option<usize>,
+    devices: &[AudioDevice],
+    selected_device_id: Option<&str>,
     open: bool,
 ) {
     if !open {
@@ -61,20 +63,16 @@ pub(crate) fn first_run_wizard_window(
 
                     section_box(ui, |ui| {
                         modal_section_heading(ui, "MICROPHONE");
-                        let mut local_sel = selected_device.unwrap_or(0);
-                        let combo = egui::ComboBox::from_id_salt("first_run_mic")
-                            .selected_text(
-                                devices
-                                    .get(local_sel)
-                                    .cloned()
-                                    .unwrap_or_else(|| "No device".into()),
-                            )
-                            .show_index(ui, &mut local_sel, devices.len().max(1), |i| {
-                                devices.get(i).cloned().unwrap_or_default()
-                            });
-                        if combo.changed() && !devices.is_empty() {
+                        let combo_width = (ui.available_width() - 6.0).max(80.0);
+                        if let Some(device_id) = device_combo_box(
+                            ui,
+                            "first_run_mic",
+                            devices,
+                            selected_device_id,
+                            combo_width,
+                        ) {
                             controller.handle(AppUiCommand::DeviceChanged {
-                                idx: local_sel,
+                                device_id,
                                 now_secs,
                             });
                         }

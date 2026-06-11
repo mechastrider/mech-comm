@@ -35,7 +35,7 @@ pub enum AppUiCommand {
         now_secs: f64,
     },
     DeviceChanged {
-        idx: usize,
+        device_id: String,
         now_secs: f64,
     },
     PersistEventLogFilter {

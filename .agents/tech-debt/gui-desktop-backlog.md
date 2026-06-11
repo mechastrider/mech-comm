@@ -338,7 +338,9 @@ presentation_desktop/src/
 
 ### TD-GUI-012 — Stable `push_id` for device and preset lists
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P3
 - **Effort:** small
 - **Depends on:** TD-GUI-001 (side panel module)
@@ -350,9 +352,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] Device and preset combo rows use stable domain ids.
-- [ ] Selection behavior unchanged when list refreshes.
-- [ ] `cargo test --workspace` pass.
+- [x] Device and preset combo rows use stable domain ids.
+- [x] Selection behavior unchanged when list refreshes.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`.
 
@@ -412,3 +414,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
 | 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
 | 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for preset/device/apply/command |
+| 2026-06-11 | TD-GUI-012 done: `push_id(device_id)` / `push_id(preset_name)` in side panel combos; `device_ids` on `UiFrameSnapshot` |

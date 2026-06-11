@@ -10,6 +10,7 @@ use crate::controller::UiController;
 use crate::retro_theme;
 
 use super::chrome::{fixed_width_ui, section_box, side_panel_inset_block};
+use super::widgets::device_combo::device_combo_box;
 use super::widgets::settings_rows::{
     combo_selected_text_fit, settings_value_row, settings_value_row_colored,
 };
@@ -188,40 +189,22 @@ fn side_panel_settings(
                 panel_state.sections.audio,
                 "section_audio",
                 |ui| {
-                    let devices = frame.devices.clone();
-                    let selected_device = frame.selected_device;
-
                     ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
-                    let mut local_sel = selected_device.unwrap_or(0);
                     let combo_width = (ui.available_width() - 6.0).max(80.0);
-                    let selected_device_text_full = devices
-                        .get(local_sel)
-                        .cloned()
-                        .unwrap_or_else(|| "No device".into());
-                    let selected_device_text =
-                        combo_selected_text_fit(ui, &selected_device_text_full, combo_width - 26.0);
-                    let mut changed = false;
                     fixed_width_ui(ui, combo_width, |ui| {
-                        egui::ComboBox::from_id_salt("device_select")
-                            .width(combo_width)
-                            .selected_text(selected_device_text)
-                            .show_ui(ui, |ui| {
-                                for (idx, name) in devices.iter().enumerate() {
-                                    let response = ui.selectable_label(local_sel == idx, name);
-                                    let response = response.on_hover_text(name);
-                                    if response.clicked() {
-                                        local_sel = idx;
-                                        changed = true;
-                                    }
-                                }
+                        if let Some(device_id) = device_combo_box(
+                            ui,
+                            "device_select",
+                            &frame.devices,
+                            frame.selected_device_id.as_deref(),
+                            combo_width,
+                        ) {
+                            controller.handle(AppUiCommand::DeviceChanged {
+                                device_id,
+                                now_secs,
                             });
+                        }
                     });
-                    if changed && !devices.is_empty() {
-                        controller.handle(AppUiCommand::DeviceChanged {
-                            idx: local_sel,
-                            now_secs,
-                        });
-                    }
                 },
             );
             panel_state.sections.audio = open;
@@ -250,7 +233,11 @@ fn side_panel_settings(
                             .show_ui(ui, |ui| {
                                 for name in &presets {
                                     let sel = selected_preset.as_deref() == Some(name.as_str());
-                                    if ui.selectable_label(sel, name).clicked() {
+                                    if ui
+                                        .push_id(name.as_str(), |ui| ui.selectable_label(sel, name))
+                                        .inner
+                                        .clicked()
+                                    {
                                         controller.handle(AppUiCommand::PresetChanged {
                                             name: name.clone(),
                                             now_secs,
