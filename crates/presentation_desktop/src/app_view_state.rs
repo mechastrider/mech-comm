@@ -5,6 +5,8 @@ use mech_comm_application::dto::{
     AppConfig, ConfigSaveState, EventLogFilter, PipelineEvent, SttModelStatus,
 };
 
+use crate::event_log::LoggedPipelineEvent;
+
 const MAX_EVENTS: usize = 1000;
 const LATENCY_WINDOW: usize = 32;
 
@@ -137,7 +139,11 @@ impl Default for EventFilter {
 
 impl EventFilter {
     pub fn matches(&self, event: &PipelineEvent) -> bool {
-        match EventCategory::from(event) {
+        self.matches_category(EventCategory::from(event))
+    }
+
+    pub fn matches_category(&self, category: EventCategory) -> bool {
+        match category {
             EventCategory::Audio => self.audio,
             EventCategory::Speech => self.speech,
             EventCategory::Stt => self.stt,
@@ -179,7 +185,7 @@ pub struct AppViewState {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub events: Vec<PipelineEvent>,
+    pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
     /// Input devices from the last refresh (names for UI, ids for config).
     pub devices: Vec<String>,
@@ -225,16 +231,18 @@ impl Default for AppViewState {
 impl AppViewState {
     pub fn push_event(&mut self, event: PipelineEvent) {
         if let PipelineEvent::PartialText { text } = &event {
-            if let Some(PipelineEvent::PartialText { text: prev }) = self.events.last() {
-                if prev == text {
-                    return;
+            if let Some(prev) = self.events.last() {
+                if let PipelineEvent::PartialText { text: prev_text } = &prev.event {
+                    if prev_text == text {
+                        return;
+                    }
                 }
             }
         }
         if self.events.len() >= MAX_EVENTS {
             self.events.remove(0);
         }
-        self.events.push(event);
+        self.events.push(LoggedPipelineEvent::new(event));
     }
 }
 
@@ -246,7 +254,7 @@ pub struct UiFrameSnapshot {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub events: Vec<PipelineEvent>,
+    pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
     pub devices: Vec<String>,
     pub selected_device: Option<usize>,
@@ -300,6 +308,16 @@ mod tests {
         s.push_event(PipelineEvent::PartialText { text: "ab".into() });
         s.push_event(PipelineEvent::PartialText { text: "ab".into() });
         assert_eq!(s.events.len(), 2);
+    }
+
+    #[test]
+    fn push_event_preformats_display_line() {
+        let mut s = AppViewState::default();
+        s.push_event(PipelineEvent::FinalText {
+            text: "go".into(),
+            latency_ms: 9,
+        });
+        assert_eq!(s.events[0].formatted, "[Final] go  (9ms)");
     }
 
     #[test]

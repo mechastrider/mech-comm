@@ -3,6 +3,7 @@ use egui::{Align, Color32, FontFamily, Frame, Layout, Margin, RichText, ScrollAr
 use mech_comm_application::dto::PipelineEvent;
 
 use crate::app_view_state::{EventFilter, UiFrameSnapshot};
+use crate::event_log::filtered_lines_for_copy;
 use crate::retro_theme;
 
 pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Option<EventFilter> {
@@ -42,14 +43,8 @@ pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Opti
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 if do_copy {
-                    let text: String = frame
-                        .events
-                        .iter()
-                        .filter(|e| local.matches(e))
-                        .map(format_event)
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    ui.ctx().copy_text(text);
+                    ui.ctx()
+                        .copy_text(filtered_lines_for_copy(&frame.events, &local));
                 }
 
                 let space = ui.available_size();
@@ -60,15 +55,17 @@ pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Opti
                     .max_width(space.x)
                     .max_height(space.y)
                     .show(ui, |ui| {
-                        for event in &frame.events {
-                            if !local.matches(event) {
+                        for entry in &frame.events {
+                            if !local.matches_category(entry.category) {
                                 continue;
                             }
-                            let text = format_event(event);
-                            let line = RichText::new(text)
+                            let line = RichText::new(entry.formatted.as_str())
                                 .family(FontFamily::Monospace)
                                 .size(12.0)
-                                .color(event_color(event).unwrap_or(retro_theme::TEXT_PRIMARY));
+                                .color(
+                                    event_display_color(&entry.event)
+                                        .unwrap_or(retro_theme::TEXT_PRIMARY),
+                                );
                             ui.label(line);
                         }
                         ui.add_space(3.0);
@@ -95,49 +92,7 @@ pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Opti
     }
 }
 
-fn format_event(event: &PipelineEvent) -> String {
-    match event {
-        PipelineEvent::AudioStarted { device } => {
-            format!("[AudioStarted] device={device}")
-        }
-        PipelineEvent::AudioStopped => "[AudioStopped]".into(),
-        PipelineEvent::SpeechStart { at_ms } => {
-            format!("[SpeechStart] at={at_ms}ms")
-        }
-        PipelineEvent::SpeechEnd { at_ms } => {
-            format!("[SpeechEnd] at={at_ms}ms")
-        }
-        PipelineEvent::PartialText { text } => {
-            format!("[Partial] {text}")
-        }
-        PipelineEvent::FinalText { text, latency_ms } => {
-            format!("[Final] {text}  ({latency_ms}ms)")
-        }
-        PipelineEvent::CommandRecognized {
-            schema_id,
-            confidence,
-        } => {
-            format!("[Command] {schema_id} (conf={confidence:.2})")
-        }
-        PipelineEvent::CommandBlocked {
-            schema_id,
-            confidence,
-        } => {
-            format!("[Blocked] {schema_id} (conf={confidence:.2}) — channel muted")
-        }
-        PipelineEvent::CommandExecuted { schema_id, action } => {
-            format!("[Executed] {schema_id} \u{2192} {action}")
-        }
-        PipelineEvent::PresetChanged { preset_id } => {
-            format!("[Preset] active={preset_id}")
-        }
-        PipelineEvent::Error { source, context } => {
-            format!("[Error] {source}: {context}")
-        }
-    }
-}
-
-fn event_color(event: &PipelineEvent) -> Option<Color32> {
+fn event_display_color(event: &PipelineEvent) -> Option<Color32> {
     match event {
         PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
         PipelineEvent::CommandBlocked { .. } => Some(retro_theme::YELLOW_BRIGHT),

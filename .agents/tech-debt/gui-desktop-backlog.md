@@ -184,7 +184,9 @@ presentation_desktop/src/
 
 ### TD-GUI-006 — Event log rendering cache or virtualization
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P1
 - **Effort:** medium
 - **Depends on:** TD-GUI-001 (recommended)
@@ -196,10 +198,10 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] `format_event` not called for every visible line every frame while idle.
-- [ ] Filter toggles still work; copy-to-clipboard unchanged.
-- [ ] Tests for cache invalidation on new events / filter change.
-- [ ] `cargo test --workspace` pass.
+- [x] `format_event` not called for every visible line every frame while idle.
+- [x] Filter toggles still work; copy-to-clipboard unchanged.
+- [x] Tests for cache invalidation on new events / filter change.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`.
 
@@ -393,3 +395,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-10 | TD-GUI-003 done: modal-owned drafts (`advanced_settings_draft`, `first_run_draft`) with take/put; `on_apply_risky_clicked(draft)` |
 | 2026-06-10 | TD-GUI-004 done: `ModelScanCache` background worker (`ModelScanStatus` idle/running/done), `tick`/`poll` API |
 | 2026-06-10 | TD-GUI-005 done: `UiFrameSnapshot::capture` (one read, no lock during render); filter persist via `apply_event_filter_change` |
+| 2026-06-11 | TD-GUI-006 done: `LoggedPipelineEvent` preformats at `push_event`; `FilteredEventLogCache` for copy; `event_log` module |
