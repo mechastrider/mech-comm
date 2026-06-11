@@ -184,7 +184,9 @@ presentation_desktop/src/
 
 ### TD-GUI-006 — Event log rendering cache or virtualization
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P1
 - **Effort:** medium
 - **Depends on:** TD-GUI-001 (recommended)

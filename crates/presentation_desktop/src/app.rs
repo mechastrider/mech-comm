@@ -6,6 +6,7 @@ use egui::{Frame, Margin, Stroke};
 
 use crate::app_view_state::{EventFilter, PipelineStatus, SharedViewState, UiFrameSnapshot};
 use crate::controller::UiController;
+use crate::event_log::FilteredEventLogCache;
 use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
 use crate::ui::central_events::central_panel_events;
@@ -19,6 +20,7 @@ pub struct MechCommApp {
     state: Arc<SharedViewState>,
     first_frame: bool,
     model_scan: ModelScanCache,
+    event_log_cache: FilteredEventLogCache,
     session_started_secs: f64,
     side_panel_width: f32,
 }
@@ -36,6 +38,7 @@ impl MechCommApp {
             state,
             first_frame: true,
             model_scan: ModelScanCache::default(),
+            event_log_cache: FilteredEventLogCache::default(),
             session_started_secs: 0.0,
             side_panel_width: if collapsed {
                 SIDE_PANEL_COLLAPSED
@@ -169,7 +172,9 @@ impl App for MechCommApp {
 
         let filter_change = egui::CentralPanel::default()
             .frame(Frame::new().fill(retro_theme::PANEL_BG))
-            .show(ctx, |ui| central_panel_events(ui, &frame))
+            .show(ctx, |ui| {
+                central_panel_events(ui, &frame, &mut self.event_log_cache)
+            })
             .inner;
 
         let scan_models = frame.advanced_settings_open || frame.first_run_wizard_open;
