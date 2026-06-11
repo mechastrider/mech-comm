@@ -7,6 +7,8 @@
 - эмуляция клавиш для управления играми;
 - GUI для мониторинга и настройки.
 
+> **Актуальность:** дерево модулей ниже синхронизировано с репозиторием (2026-06). Сигнатуры trait в разделе «Контракты» — упрощённые примеры, не исчерпывающий список портов.
+
 ## Цели архитектуры
 
 1. Сохранить Clean Architecture и направленность зависимостей внутрь.
@@ -25,63 +27,109 @@
 │   │   └── src/
 │   │       ├── lib.rs
 │   │       ├── entities/
+│   │       │   ├── mod.rs
+│   │       │   ├── audio.rs
 │   │       │   ├── command.rs
 │   │       │   ├── recognition_result.rs
-│   │       │   └── audio.rs
+│   │       │   └── vad.rs
 │   │       └── errors.rs
 │   │
 │   ├── application/
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── lib.rs
+│   │       ├── command_grammar.rs
 │   │       ├── ports/                  # trait-контракты
 │   │       │   ├── audio_capture.rs
-│   │       │   ├── stt_engine.rs
-│   │       │   ├── vad.rs
+│   │       │   ├── clock.rs
 │   │       │   ├── command_analyzer.rs
+│   │       │   ├── config_repository.rs
+│   │       │   ├── event_sink.rs
+│   │       │   ├── gated_command_analyzer.rs
 │   │       │   ├── keyboard_controller.rs
-│   │       │   └── config_repository.rs
+│   │       │   ├── memory_config_repository.rs
+│   │       │   ├── preset_composition.rs
+│   │       │   ├── preset_repository.rs
+│   │       │   ├── risky_settings_executor.rs
+│   │       │   ├── stt_engine.rs
+│   │       │   ├── system_command_effects.rs
+│   │       │   └── vad.rs
 │   │       ├── dto/
 │   │       │   ├── app_config.rs
-│   │       │   └── events.rs
+│   │       │   ├── command_execution.rs
+│   │       │   ├── events.rs
+│   │       │   ├── settings_policy.rs
+│   │       │   └── settings_state.rs
 │   │       └── use_cases/
+│   │           ├── execute_command.rs
+│   │           ├── load_preset.rs
+│   │           ├── manage_settings.rs
 │   │           ├── start_listening.rs
-│   │           ├── stop_listening.rs
-│   │           └── execute_command.rs
+│   │           └── stop_listening.rs
 │   │
 │   ├── infrastructure/
-│   │   ├── Cargo.toml
+│   │   ├── Cargo.toml                  # опциональные features: vosk, sherpa, whisper
 │   │   └── src/
 │   │       ├── lib.rs
 │   │       ├── audio/
 │   │       │   └── cpal_capture.rs
-│   │       ├── stt/
+│   │       ├── stt/                    # за feature-флагами
 │   │       │   ├── vosk_adapter.rs
-│   │       │   └── faster_whisper_adapter.rs
+│   │       │   ├── sherpa_adapter.rs
+│   │       │   └── whisper_adapter.rs
 │   │       ├── vad/
 │   │       │   └── silero_vad.rs
 │   │       ├── keyboard/
 │   │       │   ├── windows_send_input.rs
-│   │       │   └── noop_keyboard.rs
+│   │       │   ├── noop_keyboard.rs
+│   │       │   └── logging_keyboard.rs
 │   │       ├── command/
-│   │       │   ├── phonetic_analyzer_v3.rs
-│   │       │   └── preset_repository.rs
-│   │       ├── config/
-│   │       │   └── yaml_config_repository.rs
-│   │       └── metrics/
-│   │           └── recognition_metrics.rs
+│   │       │   ├── phonetic_analyzer_v3/   # анализатор + подмодули
+│   │       │   ├── preset_composition.rs
+│   │       │   ├── preset_repository.rs
+│   │       │   └── system_commands.rs
+│   │       └── config/
+│   │           ├── yaml_config_repository.rs
+│   │           └── memory_config_repository.rs
 │   │
 │   ├── presentation_desktop/
-│   │   ├── Cargo.toml
+│   │   ├── Cargo.toml                  # только domain + application (без infrastructure)
 │   │   └── src/
 │   │       ├── lib.rs
-│   │       ├── app_state.rs
-│   │       ├── controller.rs
-│   │       └── ui/                     # egui (eframe)
+│   │       ├── main.rs                 # бинарник mech-comm-ui (демо / UI-only)
+│   │       ├── app.rs                  # MechCommApp + тонкий update() (orchestration)
+│   │       ├── app_view_state.rs       # AppViewState, SharedViewState, метрики, журнал
+│   │       ├── app_ui_command.rs       # AppUiCommand + чистые переходы состояния
+│   │       ├── controller.rs           # UiController, EventSink, обработка команд UI
+│   │       ├── event_log.rs            # кэш отформатированных строк журнала
+│   │       ├── background_job.rs       # общий паттерн фоновых задач
+│   │       ├── model_scan.rs           # фоновое сканирование каталога моделей
+│   │       ├── model_picker.rs         # виджеты выбора STT-модели
+│   │       ├── retro_theme.rs          # тема egui (цвета, виджеты, отрисовка)
+│   │       ├── muted_command_cue.rs    # визуальная подсказка mute/unmute
+│   │       ├── desktop_system_command_effects.rs
+│   │       ├── window_options.rs       # native_options для eframe
+│   │       ├── controller_test_support.rs  # #[cfg(test)] — хелперы для unit-тестов
+│   │       └── ui/                     # egui-модули экрана (без бизнес-логики)
+│   │           ├── mod.rs
+│   │           ├── top_panel.rs        # title bar, controls, status bar
+│   │           ├── side_panel.rs       # настройки, метрики
+│   │           ├── central_events.rs   # журнал событий пайплайна
+│   │           ├── chrome.rs           # resize handles, modal header, section_box
+│   │           ├── modals/
+│   │           │   ├── mod.rs
+│   │           │   ├── advanced_settings.rs
+│   │           │   └── first_run.rs
+│   │           └── widgets/
+│   │               ├── mod.rs
+│   │               └── settings_rows.rs
 │   │
 │   └── bootstrap/
 │       ├── Cargo.toml
-│       └── src/main.rs                 # composition root + DI wiring
+│       └── src/
+│           ├── main.rs                 # production composition root + DI wiring
+│           ├── dev_diagnostics.rs
+│           └── risky_executor.rs       # RiskySettingsExecutor для apply из UI
 ├── presets/                            # JSON-пресеты (в т.ч. *.default.json в репозитории)
 ├── tests/                              # интеграционные и parity-тесты workspace
 └── docs/                               # markdown-документация проекта
@@ -110,7 +158,9 @@ domain
 
 ## Контракты (ports) в `application`
 
-Ниже пример сигнатур, на которые ориентироваться.
+Полный список модулей — в дереве workspace выше. Помимо примеров ниже, в `ports/` также: `Clock`, `EventSink`, `GatedCommandAnalyzer`, `PresetRepository`, `PresetComposition`, `RiskySettingsExecutor`, `SystemCommandEffects`, `MemoryConfigRepository`.
+
+Ниже пример сигнатур ключевых портов пайплайна.
 
 ```rust
 pub trait AudioCapture: Send {
@@ -160,20 +210,15 @@ pub trait ConfigRepository: Send + Sync {
 
 ## Use case слой
 
-Минимальный набор use case:
+Актуальные use case в `application/src/use_cases/`:
 
-1. `StartListeningUseCase`
-  - запускает `AudioCapture`;
-  - прогоняет аудио через `VAD`;
-  - передает speech-сегменты в `SttEngine`;
-  - на `SPEECH_END` вызывает `finalize_utterance()`.
-2. `StopListeningUseCase`
-  - останавливает захват и STT;
-  - очищает состояние пайплайна.
-3. `ExecuteCommandUseCase`
-  - переводит `RecognizedCommand.action` в вызов `KeyboardController`.
+1. `StartListeningUseCase` — `AudioCapture` → `VAD` → `SttEngine`; на `SPEECH_END` вызывает `finalize_utterance()`.
+2. `StopListeningUseCase` — останавливает захват и STT, очищает состояние пайплайна.
+3. `ExecuteCommandUseCase` — `RecognizedCommand.action` → `KeyboardController` (+ gate, system commands).
+4. `LoadPresetUseCase` — загрузка пресета, merge с system commands, обновление STT grammar через порты.
+5. `SettingsUseCase` (`manage_settings.rs`) — черновик/активный конфиг, debounced persist, apply risky settings.
 
-Рекомендуемый стиль: use case не держит GUI-ссылки, только callbacks/события.
+Рекомендуемый стиль: use case не держит GUI-ссылки, только callbacks/события (`EventSink`).
 
 ## Потоки и очереди
 
@@ -203,8 +248,13 @@ pub trait ConfigRepository: Send + Sync {
 
 ### STT
 
-- `vosk_adapter.rs`: обертка над Vosk API (FFI или subprocess adapter).
-- `faster_whisper_adapter.rs`: отдельная реализация с единым интерфейсом `SttEngine`.
+За Cargo features (`vosk`, `sherpa`, `whisper`):
+
+- `vosk_adapter.rs` — Vosk API (FFI);
+- `sherpa_adapter.rs` — Sherpa-ONNX;
+- `whisper_adapter.rs` — Whisper/ONNX.
+
+Все реализуют единый порт `SttEngine`.
 
 ### Keyboard (Windows)
 
@@ -218,23 +268,64 @@ pub trait ConfigRepository: Send + Sync {
 
 ## Presentation слой
 
-`presentation_desktop` должен содержать:
+`presentation_desktop` — egui/eframe GUI. Зависит только от `domain` и `application`; **не** импортирует `infrastructure` (оркестрация пресетов, merge схем и т.п. — в `LoadPresetUseCase` и портах application).
 
-- `AppState` (read-only view model для UI);
-- `Controller` (реакция на UI events, вызовы use case);
-- адаптер событий распознавания в UI-модель (лог, индикаторы, метрики).
+### Разделение ответственности
 
-Важно: никакой прямой WinAPI/STT логики в UI crate.
+| Модуль | Роль |
+|--------|------|
+| `app.rs` | `MechCommApp`: один кадр `update()` — snapshot состояния, вызов панелей, модалок, делегирование в `UiController` |
+| `app_view_state.rs` | View model: `AppViewState`, `SharedViewState` (`RwLock`), метрики, стадии пайплайна, черновики модалок |
+| `app_ui_command.rs` | `AppUiCommand` + чистые функции переходов (открытие модалок, persist фильтра, apply/discard) |
+| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadPreset`/`Settings`), `EventSink`, фоновый процессор событий |
+| `ui/*` | Отрисовка egui: панели, модалки, виджеты; без прямых вызовов infrastructure |
+| `event_log.rs` | Предформатирование строк журнала, кэш для copy/filter |
+| `model_scan.rs`, `background_job.rs` | Фоновое сканирование `./models` (worker thread, не UI thread) |
+| `model_picker.rs` | Виджеты выбора STT/VAD модели в модалках |
+| `retro_theme.rs` | Тема egui: цвета, кастомные виджеты, отрисовка |
+| `muted_command_cue.rs` | Визуальная подсказка mute/unmute |
+| `desktop_system_command_effects.rs` | Реализация `SystemCommandEffects` для desktop |
+| `window_options.rs` | `native_options` для eframe |
+| `main.rs` | Standalone binary `mech-comm-ui` (см. Composition Root) |
 
-## Composition Root (`bootstrap`)
+### Поток данных (GUI)
 
-`main.rs` отвечает за сборку зависимостей:
+```text
+composition root (bootstrap или presentation_desktop/main.rs)
+    → UiController + SharedViewState
+    → MechCommApp::update()
+        → UiFrameSnapshot::capture (одно чтение RwLock за кадр)
+        → ui::* (рендер по snapshot)
+        → UiController::handle(AppUiCommand) на действия пользователя
+    → spawn_event_processor: PipelineEvent → push_event / execute
+```
 
-1. загрузка конфига;
-2. создание инфраструктурных адаптеров;
-3. создание use case;
-4. запуск GUI + wiring событий;
+### Правила зависимостей presentation
+
+1. **Разрешено:** `mech-comm-domain`, `mech-comm-application` (dto, ports, use_cases).
+2. **Запрещено:** `mech-comm-infrastructure`; прямые вызовы WinAPI, cpal, vosk, STT FFI; загрузка/merge пресетов и обновление grammar вне use case.
+3. **Допустимый UI-only I/O** (не preset pipeline): проверка `Path::exists` для индикатора статуса модели (`controller.rs`); сканирование `./models` для подсказок в picker (`model_scan.rs` на фоновом воркере, не в `App::update`). Это presentation-level discovery, не бизнес-логика пресетов.
+4. Пресеты и STT grammar: только через `LoadPresetUseCase` и порты (`PresetRepository`, `PresetComposition` в application; реализация — в infrastructure, wiring — в bootstrap).
+5. Платформенные эффекты системных команд (mute cue и т.д.): trait `SystemCommandEffects` из application; desktop-реализация в `desktop_system_command_effects.rs`, без infrastructure.
+
+## Composition Root
+
+Два entry point; production path — **bootstrap**.
+
+| Binary | Crate | Назначение |
+|--------|-------|------------|
+| `mech-comm` | `bootstrap` | Production: реальные/ fake адаптеры, YAML config, `--fake` для CI/dev |
+| `mech-comm-ui` | `presentation_desktop` | Standalone demo: inline noop-адаптеры в `main.rs`, in-memory config |
+
+`bootstrap/src/main.rs` отвечает за сборку зависимостей:
+
+1. загрузка конфига (`YamlConfigRepository` или `MemoryConfigRepository` при `--fake`);
+2. создание инфраструктурных адаптеров (`InfrastructurePresetComposition`, STT/VAD/audio/keyboard);
+3. создание use case и `UiController`;
+4. запуск GUI (`MechCommApp`) + wiring событий (`ChannelEventSink`, `spawn_event_processor`);
 5. настройка логирования (`tracing_subscriber`) и panic hook.
+
+`presentation_desktop/src/main.rs` дублирует wiring с noop-реализациями портов — удобно для UI-only smoke без полного bootstrap; при изменении DI синхронизировать оба пути или вынести shared builder (см. backlog TD-GUI-010).
 
 ## Маппинг Python -> Rust (ориентир)
 

@@ -266,7 +266,9 @@ presentation_desktop/src/
 
 ### TD-GUI-009 — Align architecture doc with actual GUI layout
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P2
 - **Effort:** small
 - **Depends on:** TD-GUI-001
@@ -278,9 +280,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] Module tree in doc matches repository.
-- [ ] Layer dependency rules for presentation documented (no infrastructure import).
-- [ ] No stale file names.
+- [x] Module tree in doc matches repository.
+- [x] Layer dependency rules for presentation documented (no infrastructure import).
+- [x] No stale file names.
 
 **Skills:** — (docs only, Russian per language policy).
 
@@ -402,3 +404,5 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-006 done: `LoggedPipelineEvent` preformats at `push_event`; `FilteredEventLogCache` for copy; `event_log` module |
 | 2026-06-11 | TD-GUI-007 done: `AppUiCommand` + `UiController::handle`; pure transitions in `app_ui_command.rs`; UI call sites routed through handle |
 | 2026-06-11 | TD-GUI-008 done: unit tests for `apply_event_to_stages`, `poll_apply_job`, `format_pipeline_event`, `EventFilter::matches`; `test_controller_with_apply_job` helper |
+| 2026-06-11 | TD-GUI-009 done: `RUST_ARCHITECTURE_DRAFT.md` — актуальное дерево `presentation_desktop`, раздел Presentation с правилами зависимостей |
+| 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
