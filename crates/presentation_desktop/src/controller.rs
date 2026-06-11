@@ -42,6 +42,19 @@ impl EventSink for ChannelEventSink {
     }
 }
 
+pub struct UiDependencies {
+    pub start_uc: Arc<StartListeningUseCase>,
+    pub stop_uc: Arc<StopListeningUseCase>,
+    pub execute_uc: Arc<ExecuteCommandUseCase>,
+    pub event_sink: Arc<dyn EventSink>,
+    pub audio: Arc<Mutex<dyn AudioCapture>>,
+    pub load_preset_uc: Arc<LoadPresetUseCase>,
+    pub view_state: Arc<SharedViewState>,
+    pub voice_input_enabled: Arc<AtomicBool>,
+    pub settings: Arc<SettingsUseCase>,
+    pub apply_job: ApplyJob,
+}
+
 pub struct UiController {
     start_uc: Arc<StartListeningUseCase>,
     stop_uc: Arc<StopListeningUseCase>,
@@ -57,30 +70,18 @@ pub struct UiController {
 }
 
 impl UiController {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        start_uc: Arc<StartListeningUseCase>,
-        stop_uc: Arc<StopListeningUseCase>,
-        execute_uc: Arc<ExecuteCommandUseCase>,
-        event_sink: Arc<dyn EventSink>,
-        audio: Arc<Mutex<dyn AudioCapture>>,
-        load_preset_uc: Arc<LoadPresetUseCase>,
-        view_state: Arc<SharedViewState>,
-        voice_input_enabled: Arc<AtomicBool>,
-        settings: Arc<SettingsUseCase>,
-        apply_job: ApplyJob,
-    ) -> Self {
+    pub fn new(deps: UiDependencies) -> Self {
         Self {
-            start_uc,
-            stop_uc,
-            execute_uc,
-            event_sink,
-            audio,
-            load_preset_uc,
-            view_state,
-            voice_input_enabled,
-            settings,
-            apply_job,
+            start_uc: deps.start_uc,
+            stop_uc: deps.stop_uc,
+            execute_uc: deps.execute_uc,
+            event_sink: deps.event_sink,
+            audio: deps.audio,
+            load_preset_uc: deps.load_preset_uc,
+            view_state: deps.view_state,
+            voice_input_enabled: deps.voice_input_enabled,
+            settings: deps.settings,
+            apply_job: deps.apply_job,
         }
     }
 

@@ -292,7 +292,9 @@ presentation_desktop/src/
 
 ### TD-GUI-010 — `UiDependencies` struct for controller construction
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P3
 - **Effort:** small
 - **Depends on:** TD-GUI-002 (if constructor signature changes again)
@@ -304,9 +306,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] No `too_many_arguments` allow on constructor.
-- [ ] Bootstrap and `mech-comm-ui` binary compile and run with `--fake`.
-- [ ] `cargo test --workspace` pass.
+- [x] No `too_many_arguments` allow on constructor.
+- [x] Bootstrap and `mech-comm-ui` binary compile and run with `--fake`.
+- [x] `cargo test --workspace` pass.
 
 ---
 
