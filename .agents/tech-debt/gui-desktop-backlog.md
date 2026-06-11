@@ -338,7 +338,9 @@ presentation_desktop/src/
 
 ### TD-GUI-012 — Stable `push_id` for device and preset lists
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P3
 - **Effort:** small
 - **Depends on:** TD-GUI-001 (side panel module)
@@ -350,9 +352,9 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] Device and preset combo rows use stable domain ids.
-- [ ] Selection behavior unchanged when list refreshes.
-- [ ] `cargo test --workspace` pass.
+- [x] Device and preset combo rows use stable domain ids.
+- [x] Selection behavior unchanged when list refreshes.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`.
 

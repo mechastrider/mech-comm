@@ -207,8 +207,17 @@ fn side_panel_settings(
                             .selected_text(selected_device_text)
                             .show_ui(ui, |ui| {
                                 for (idx, name) in devices.iter().enumerate() {
-                                    let response = ui.selectable_label(local_sel == idx, name);
-                                    let response = response.on_hover_text(name);
+                                    let stable_id = frame
+                                        .device_ids
+                                        .get(idx)
+                                        .map(String::as_str)
+                                        .unwrap_or(name.as_str());
+                                    let response = ui
+                                        .push_id(stable_id, |ui| {
+                                            ui.selectable_label(local_sel == idx, name)
+                                        })
+                                        .inner
+                                        .on_hover_text(name);
                                     if response.clicked() {
                                         local_sel = idx;
                                         changed = true;
@@ -250,7 +259,11 @@ fn side_panel_settings(
                             .show_ui(ui, |ui| {
                                 for name in &presets {
                                     let sel = selected_preset.as_deref() == Some(name.as_str());
-                                    if ui.selectable_label(sel, name).clicked() {
+                                    if ui
+                                        .push_id(name.as_str(), |ui| ui.selectable_label(sel, name))
+                                        .inner
+                                        .clicked()
+                                    {
                                         controller.handle(AppUiCommand::PresetChanged {
                                             name: name.clone(),
                                             now_secs,
