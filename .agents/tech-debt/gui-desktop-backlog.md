@@ -250,15 +250,15 @@ presentation_desktop/src/
 
 **Minimum test list:**
 
-- [ ] `apply_event_to_stages` — stage transitions per event type
-- [ ] `poll_apply_job` — success / failure updates `config_save_state`
-- [ ] `format_event` / `EventFilter::matches` edge cases
-- [ ] `push_event` duplicate partial (already covered; keep green)
+- [x] `apply_event_to_stages` — stage transitions per event type
+- [x] `poll_apply_job` — success / failure updates `config_save_state`
+- [x] `format_event` / `EventFilter::matches` edge cases
+- [x] `push_event` duplicate partial (already covered; keep green)
 
 **Acceptance criteria:**
 
-- [ ] New tests in `presentation_desktop` (no egui harness required).
-- [ ] `cargo test -p mech-comm-presentation-desktop` pass.
+- [x] New tests in `presentation_desktop` (no egui harness required).
+- [x] `cargo test -p mech-comm-presentation-desktop` pass.
 
 **Skills:** `rust-skills`.
 
@@ -401,3 +401,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-10 | TD-GUI-005 done: `UiFrameSnapshot::capture` (one read, no lock during render); filter persist via `apply_event_filter_change` |
 | 2026-06-11 | TD-GUI-006 done: `LoggedPipelineEvent` preformats at `push_event`; `FilteredEventLogCache` for copy; `event_log` module |
 | 2026-06-11 | TD-GUI-007 done: `AppUiCommand` + `UiController::handle`; pure transitions in `app_ui_command.rs`; UI call sites routed through handle |
+| 2026-06-11 | TD-GUI-008 done: unit tests for `apply_event_to_stages`, `poll_apply_job`, `format_pipeline_event`, `EventFilter::matches`; `test_controller_with_apply_job` helper |
