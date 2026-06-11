@@ -1,38 +1,30 @@
-use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Stroke, StrokeKind, Ui,
-};
+use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Stroke, StrokeKind};
 
 use super::theme::{
-    AMBER, AMBER_DIM, BEZEL_GRAY, BORDER, CONSOLE_BG, GREEN_BRIGHT, GREEN_OK, RED_ALERT,
-    RED_BRIGHT, SURFACE_RAISED, TEXT_DIM, TEXT_PRIMARY,
+    ButtonAccent, AMBER, AMBER_DIM, BEZEL_GRAY, BORDER, CONSOLE_BG, GREEN_BRIGHT,
+    PHYSICAL_BTN_FILL, SURFACE_RAISED, TEXT_DIM, TEXT_PRIMARY,
 };
 
-pub fn paint_physical_button(
-    ui: &mut Ui,
+pub(crate) fn paint_physical_button(
+    painter: &Painter,
     rect: egui::Rect,
     label: &str,
-    accent: Option<Color32>,
+    accent: Option<ButtonAccent>,
     is_pressed: bool,
 ) {
-    let border = accent.unwrap_or(BORDER);
-    let text_color = match accent {
-        Some(c) if c == GREEN_OK || c == GREEN_BRIGHT => GREEN_BRIGHT,
-        Some(c) if c == RED_ALERT || c == RED_BRIGHT => RED_BRIGHT,
-        _ => TEXT_PRIMARY,
-    };
+    let border = accent.map(ButtonAccent::border_color).unwrap_or(BORDER);
+    let text_color = accent.map(ButtonAccent::text_color).unwrap_or(TEXT_PRIMARY);
 
     const LIGHT_EDGE: Color32 = Color32::from_rgb(0x66, 0x66, 0x66);
     const DARK_EDGE: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
     const GRAD_TOP: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x3e);
-    const GRAD_BOT: Color32 = Color32::from_rgb(0x28, 0x28, 0x2c);
 
     let (top_light, bot_dark, grad_top, grad_bot) = if is_pressed {
-        (DARK_EDGE, LIGHT_EDGE, GRAD_BOT, GRAD_TOP)
+        (DARK_EDGE, LIGHT_EDGE, PHYSICAL_BTN_FILL, GRAD_TOP)
     } else {
-        (LIGHT_EDGE, DARK_EDGE, GRAD_TOP, GRAD_BOT)
+        (LIGHT_EDGE, DARK_EDGE, GRAD_TOP, PHYSICAL_BTN_FILL)
     };
 
-    let painter = ui.painter_at(rect);
     let bw = 2.0_f32;
 
     let inner = rect.shrink(bw);
@@ -95,19 +87,18 @@ pub fn paint_physical_button(
     );
 }
 
-pub fn paint_voice_carrier_scope(
-    ui: &mut Ui,
+pub(crate) fn paint_voice_carrier_scope(
+    painter: &Painter,
     rect: egui::Rect,
     audio_level: f32,
     is_listening: bool,
     is_muted: bool,
+    time: f32,
 ) {
     const WAVE_SAMPLES: usize = 72;
     const BAR_COUNT: usize = 22;
 
-    let painter = ui.painter_at(rect);
     let level = audio_level.clamp(0.0, 1.0);
-    let time = ui.input(|i| i.time) as f32;
     let active_level = if is_listening { level } else { 0.0 };
 
     painter.rect_filled(rect, 2.0, SURFACE_RAISED);
@@ -174,8 +165,8 @@ pub fn paint_voice_carrier_scope(
     }
 
     let amp = scope.height() * (0.08 + active_level * 0.44);
-    let mut points = Vec::with_capacity(WAVE_SAMPLES);
-    for i in 0..WAVE_SAMPLES {
+    let mut points = [egui::Pos2::ZERO; WAVE_SAMPLES];
+    for (i, point) in points.iter_mut().enumerate() {
         let t = i as f32 / (WAVE_SAMPLES - 1) as f32;
         let x = egui::lerp(scope.left()..=scope.right(), t);
         let carrier = (t * 42.0 + time * 7.0).sin() * 0.55
@@ -183,14 +174,19 @@ pub fn paint_voice_carrier_scope(
             + (t * 131.0 + time * 2.1).cos() * 0.15;
         let envelope = 0.55 + 0.45 * (t * std::f32::consts::TAU).sin().abs();
         let y = center_y - carrier * envelope * amp;
-        points.push(egui::pos2(x, y));
+        *point = egui::pos2(x, y);
     }
 
-    painter.line(
-        points.clone(),
-        Stroke::new(4.0, signal.linear_multiply(0.18 + active_level * 0.18)),
-    );
-    painter.line(points, Stroke::new(1.4, signal));
+    let glow_stroke = Stroke::new(4.0, signal.linear_multiply(0.18 + active_level * 0.18));
+    let core_stroke = Stroke::new(1.4, signal);
+    for window in points.windows(2) {
+        let segment = [window[0], window[1]];
+        painter.line_segment(segment, glow_stroke);
+    }
+    for window in points.windows(2) {
+        let segment = [window[0], window[1]];
+        painter.line_segment(segment, core_stroke);
+    }
 
     painter.text(
         screen.left_top() + egui::vec2(5.0, 1.0),
@@ -208,7 +204,7 @@ pub fn paint_voice_carrier_scope(
             AMBER.linear_multiply(0.85),
         );
     }
-    scanline_overlay(&painter, screen);
+    scanline_overlay(painter, screen);
 }
 
 pub fn paint_top_panel_edges(painter: &Painter, rect: Rect) {
@@ -249,7 +245,7 @@ pub fn paint_right_outer_edge(painter: &Painter, rect: Rect) {
 
 /// Paint CRT scanline overlay over `rect` — repeating 2 px transparent / 2 px darkened bands,
 /// matching the HTML mockup's `repeating-linear-gradient(0deg, transparent 2px, rgba(0,0,0,0.15) 4px)`.
-pub fn scanline_overlay(painter: &egui::Painter, rect: egui::Rect) {
+pub fn scanline_overlay(painter: &Painter, rect: egui::Rect) {
     let scanline_color = Color32::from_rgba_premultiplied(0, 0, 0, 38);
     let step = 4.0_f32;
     let y_start = rect.top();

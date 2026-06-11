@@ -21,6 +21,34 @@ pub const CONSOLE_BG: Color32 = Color32::from_rgb(0x0d, 0x0d, 0x10);
 pub const PHYSICAL_BTN_FILL: Color32 = Color32::from_rgb(0x28, 0x28, 0x2c);
 pub const BEZEL_GRAY: Color32 = Color32::from_rgb(0x58, 0x58, 0x5c);
 
+/// Border and label colors for [`super::widgets::physical_button`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonAccent {
+    Amber,
+    Green,
+    Red,
+    Dim,
+}
+
+impl ButtonAccent {
+    pub fn border_color(self) -> Color32 {
+        match self {
+            Self::Amber => AMBER,
+            Self::Green => GREEN_OK,
+            Self::Red => RED_ALERT,
+            Self::Dim => TEXT_DIM,
+        }
+    }
+
+    pub fn text_color(self) -> Color32 {
+        match self {
+            Self::Green => GREEN_BRIGHT,
+            Self::Red => RED_BRIGHT,
+            Self::Amber | Self::Dim => TEXT_PRIMARY,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum IndicatorLight {
     Green,

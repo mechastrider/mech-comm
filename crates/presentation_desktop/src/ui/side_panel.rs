@@ -7,7 +7,7 @@ use mech_comm_application::dto::{
 use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::UiFrameSnapshot;
 use crate::controller::UiController;
-use crate::retro_theme;
+use crate::retro_theme::{self, ButtonAccent};
 
 use super::chrome::{fixed_width_ui, section_box, side_panel_inset_block};
 use super::widgets::device_combo::device_combo_box;
@@ -255,7 +255,7 @@ fn side_panel_settings(
                             retro_theme::physical_button_sized(
                                 ui,
                                 "RELOAD PRESET",
-                                Some(retro_theme::AMBER),
+                                Some(ButtonAccent::Amber),
                                 egui::vec2(button_width, 24.0),
                             )
                         })
