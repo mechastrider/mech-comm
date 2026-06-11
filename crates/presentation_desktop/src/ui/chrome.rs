@@ -1,5 +1,10 @@
-use egui::{Align, CursorIcon, Layout, ResizeDirection, Ui, ViewportCommand};
+use egui::{
+    Align, CursorIcon, FontFamily, Layout, Margin, ResizeDirection, RichText, Stroke, Ui,
+    ViewportCommand,
+};
 
+use crate::app_ui_command::AppUiCommand;
+use crate::controller::UiController;
 use crate::retro_theme;
 
 pub(crate) const WINDOW_RESIZE_BORDER: f32 = 6.0;
@@ -102,5 +107,53 @@ pub(crate) fn fixed_width_ui(ui: &mut Ui, width: f32, add_contents: impl FnOnce(
         ui.set_max_width(width);
         ui.spacing_mut().combo_width = width;
         add_contents(ui);
+    });
+}
+
+pub(crate) fn show_error_banner_panel(
+    ctx: &egui::Context,
+    controller: &UiController,
+    message: &str,
+) {
+    egui::TopBottomPanel::bottom("error_banner")
+        .frame(
+            egui::Frame::new()
+                .fill(retro_theme::SURFACE_RAISED)
+                .stroke(Stroke::new(
+                    1.0,
+                    retro_theme::RED_ALERT.linear_multiply(0.6),
+                ))
+                .inner_margin(Margin::symmetric(8, 4))
+                .outer_margin(Margin::ZERO),
+        )
+        .show(ctx, |ui| {
+            error_banner(ui, controller, message);
+        });
+}
+
+fn error_banner(ui: &mut Ui, controller: &UiController, message: &str) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("⚠")
+                .color(retro_theme::RED_ALERT)
+                .family(FontFamily::Monospace),
+        );
+        ui.label(
+            RichText::new(message)
+                .color(retro_theme::RED_BRIGHT)
+                .family(FontFamily::Monospace),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if retro_theme::physical_button_sized(
+                ui,
+                "DISMISS",
+                Some(retro_theme::TEXT_DIM),
+                egui::vec2(72.0, 22.0),
+            )
+            .clicked()
+            {
+                controller.handle(AppUiCommand::DismissLastError);
+            }
+        });
     });
 }

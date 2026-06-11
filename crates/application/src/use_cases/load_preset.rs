@@ -12,15 +12,23 @@ pub struct PresetBuffers {
     pub command_nodes: Arc<RwLock<Vec<CommandNode>>>,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct LoadPresetOutcome {
     pub schemas_loaded: bool,
     pub nodes_loaded: bool,
+    /// First load failure encountered (schemas or command tree).
+    pub error: Option<String>,
 }
 
 impl LoadPresetOutcome {
     pub fn preset_ready(&self) -> bool {
         self.schemas_loaded && self.nodes_loaded
+    }
+
+    fn record_error(&mut self, err: impl ToString) {
+        if self.error.is_none() {
+            self.error = Some(err.to_string());
+        }
     }
 }
 
@@ -63,6 +71,7 @@ impl LoadPresetUseCase {
             }
             Err(e) => {
                 error!(error = %e, preset = %name, "failed to load preset");
+                outcome.record_error(e);
             }
         }
 
@@ -82,6 +91,7 @@ impl LoadPresetUseCase {
             }
             Err(e) => {
                 error!(error = %e, preset = %name, "failed to load preset command tree");
+                outcome.record_error(e);
                 if let Ok(mut guard) = self.buffers.command_nodes.write() {
                     guard.clear();
                 }
@@ -200,6 +210,47 @@ mod tests {
         assert_eq!(command_nodes.read().unwrap().len(), 1);
         assert_eq!(*last_grammar.lock().unwrap(), vec!["огонь".to_string()]);
         assert!(outcome.preset_ready());
+        assert!(outcome.error.is_none());
+    }
+
+    #[test]
+    fn execute_records_schema_load_failure() {
+        struct FailingRepo;
+
+        impl PresetRepository for FailingRepo {
+            fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+                Err(mech_comm_domain::AppError::Preset {
+                    msg: "missing file".into(),
+                })
+            }
+            fn list_presets(&self) -> AppResult<Vec<String>> {
+                Ok(vec![])
+            }
+            fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+                Ok(())
+            }
+            fn load_preset_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
+                Err(mech_comm_domain::AppError::Preset {
+                    msg: "missing tree".into(),
+                })
+            }
+        }
+
+        let uc = LoadPresetUseCase::new(
+            Arc::new(FailingRepo),
+            Arc::new(crate::ports::IdentityPresetComposition),
+            PresetBuffers {
+                schemas: Arc::new(RwLock::new(vec![])),
+                command_nodes: Arc::new(RwLock::new(vec![])),
+            },
+            Arc::new(Mutex::new(Box::new(RecordingStt {
+                last_grammar: Arc::new(Mutex::new(vec![])),
+            }) as Box<dyn SttEngine>)),
+        );
+
+        let outcome = uc.execute("mw5");
+        assert!(!outcome.preset_ready());
+        assert_eq!(outcome.error.as_deref(), Some("preset error: missing file"));
     }
 
     #[test]
@@ -227,11 +278,13 @@ mod tests {
         assert!(LoadPresetOutcome {
             schemas_loaded: true,
             nodes_loaded: true,
+            error: None,
         }
         .preset_ready());
         assert!(!LoadPresetOutcome {
             schemas_loaded: true,
             nodes_loaded: false,
+            error: None,
         }
         .preset_ready());
     }

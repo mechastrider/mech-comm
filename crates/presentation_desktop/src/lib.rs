@@ -10,6 +10,7 @@ mod event_log;
 pub mod model_picker;
 pub mod model_scan;
 pub mod muted_command_cue;
+mod recoverable_error;
 pub mod retro_theme;
 mod ui;
 pub mod window_options;

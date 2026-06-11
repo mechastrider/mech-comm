@@ -1,6 +1,7 @@
 use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SidePanelState};
 
 use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus, StageStatus};
+use crate::recoverable_error::RecoverableError;
 
 /// User-driven UI transitions dispatched through [`crate::controller::UiController::handle`].
 #[derive(Debug, Clone, PartialEq)]
@@ -56,13 +57,24 @@ pub fn clear_last_error(state: &mut AppViewState) {
     state.last_error = None;
 }
 
+pub fn report_recoverable_error(state: &mut AppViewState, error: RecoverableError) {
+    set_last_error(state, error.user_message());
+}
+
 pub fn apply_start_running(state: &mut AppViewState) {
     state.status = PipelineStatus::Running;
-    clear_last_error(state);
 }
 
 pub fn apply_start_error(state: &mut AppViewState, message: String) {
-    state.status = PipelineStatus::Error(message);
+    state.status = PipelineStatus::Error(message.clone());
+    set_last_error(
+        state,
+        RecoverableError::StartPipeline(message).user_message(),
+    );
+}
+
+pub fn apply_dismiss_last_error(state: &mut AppViewState) {
+    clear_last_error(state);
 }
 
 pub fn apply_stop(state: &mut AppViewState) {
@@ -116,17 +128,10 @@ pub fn apply_apply_job_success(state: &mut AppViewState, draft: AppConfig) {
 
 pub fn apply_apply_job_failure(state: &mut AppViewState, message: String) {
     state.config_save_state = ConfigSaveState::Failed(message.clone());
-    set_last_error(state, format!("Failed to apply settings: {message}"));
-}
-
-pub fn preset_load_error_message(name: &str, schemas_loaded: bool, nodes_loaded: bool) -> String {
-    if !schemas_loaded && !nodes_loaded {
-        format!("Failed to load preset \"{name}\"")
-    } else if !nodes_loaded {
-        format!("Failed to load command tree for preset \"{name}\"")
-    } else {
-        format!("Failed to load preset schemas for \"{name}\"")
-    }
+    set_last_error(
+        state,
+        RecoverableError::ApplySettings(message).user_message(),
+    );
 }
 
 pub fn apply_event_log_filter(state: &mut AppViewState, filter: EventFilter) {
@@ -285,26 +290,30 @@ mod tests {
     }
 
     #[test]
-    fn apply_start_running_clears_last_error() {
+    fn apply_start_error_sets_banner_message() {
         let mut state = AppViewState::default();
-        set_last_error(&mut state, "prior".into());
 
-        apply_start_running(&mut state);
+        apply_start_error(&mut state, "mic unavailable".into());
 
-        assert!(state.last_error.is_none());
-        assert_eq!(state.status, PipelineStatus::Running);
+        assert_eq!(
+            state.status,
+            PipelineStatus::Error("mic unavailable".into())
+        );
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("Failed to start pipeline: mic unavailable")
+        );
     }
 
     #[test]
-    fn preset_load_error_message_describes_failure_part() {
-        assert_eq!(
-            preset_load_error_message("mw5", false, false),
-            "Failed to load preset \"mw5\""
-        );
-        assert_eq!(
-            preset_load_error_message("mw5", true, false),
-            "Failed to load command tree for preset \"mw5\""
-        );
+    fn apply_start_running_does_not_clear_unrelated_error() {
+        let mut state = AppViewState::default();
+        set_last_error(&mut state, "prior preset failure".into());
+
+        apply_start_running(&mut state);
+
+        assert_eq!(state.last_error.as_deref(), Some("prior preset failure"));
+        assert_eq!(state.status, PipelineStatus::Running);
     }
 
     #[test]
