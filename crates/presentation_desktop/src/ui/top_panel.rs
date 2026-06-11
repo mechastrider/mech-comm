@@ -8,7 +8,7 @@ use egui::{
 use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::{PipelineStatus, StageStatus, UiFrameSnapshot};
 use crate::controller::UiController;
-use crate::retro_theme::{self, IndicatorLight};
+use crate::retro_theme::{self, ButtonAccent, IndicatorLight};
 
 pub(crate) const TITLE_BAR_HEIGHT: f32 = 24.0;
 pub(crate) const TITLE_BAR_BUTTON_W: f32 = 26.0;
@@ -47,7 +47,7 @@ pub(crate) fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
             if retro_theme::physical_button_sized(
                 ui,
                 "_",
-                Some(retro_theme::AMBER),
+                Some(ButtonAccent::Amber),
                 egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
             )
             .clicked()
@@ -60,7 +60,7 @@ pub(crate) fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
             if retro_theme::physical_button_sized(
                 ui,
                 maximize_label,
-                Some(retro_theme::AMBER),
+                Some(ButtonAccent::Amber),
                 egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
             )
             .clicked()
@@ -71,7 +71,7 @@ pub(crate) fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
             if retro_theme::physical_button_sized(
                 ui,
                 "X",
-                Some(retro_theme::RED_ALERT),
+                Some(ButtonAccent::Red),
                 egui::vec2(TITLE_BAR_BUTTON_W, TITLE_BAR_HEIGHT),
             )
             .clicked()
@@ -114,9 +114,9 @@ pub(crate) fn top_panel_controls(ui: &mut Ui, controller: &UiController, frame: 
             let pipeline_running = matches!(pipeline_status, PipelineStatus::Running);
             let power_label = if is_idle { "START COMMS" } else { "STOP COMMS" };
             let power_accent = if is_idle {
-                retro_theme::GREEN_OK
+                ButtonAccent::Green
             } else {
-                retro_theme::RED_ALERT
+                ButtonAccent::Red
             };
             if retro_theme::physical_button_sized(
                 ui,

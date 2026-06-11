@@ -6,7 +6,7 @@ use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::SharedViewState;
 use crate::controller::UiController;
 use crate::model_picker::{sherpa_folder_row, silero_onnx_row, vosk_folder_row, ModelSuggestions};
-use crate::retro_theme;
+use crate::retro_theme::{self, ButtonAccent};
 
 use super::super::chrome::{modal_header, modal_section_heading, section_box};
 use super::super::widgets::settings_rows::{
@@ -240,7 +240,7 @@ pub(crate) fn advanced_settings_window(
                             if retro_theme::physical_button(
                                 ui,
                                 "APPLY",
-                                Some(retro_theme::GREEN_OK),
+                                Some(ButtonAccent::Green),
                             )
                             .clicked()
                             {
@@ -251,7 +251,7 @@ pub(crate) fn advanced_settings_window(
                             if retro_theme::physical_button(
                                 ui,
                                 "CANCEL",
-                                Some(retro_theme::RED_ALERT),
+                                Some(ButtonAccent::Red),
                             )
                             .clicked()
                             {

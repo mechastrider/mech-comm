@@ -105,7 +105,11 @@
 │   │       ├── background_job.rs       # общий паттерн фоновых задач
 │   │       ├── model_scan.rs           # фоновое сканирование каталога моделей
 │   │       ├── model_picker.rs         # виджеты выбора STT-модели
-│   │       ├── retro_theme.rs          # тема egui (цвета, виджеты, отрисовка)
+│   │       ├── retro_theme/            # тема egui (цвета, виджеты, отрисовка)
+│   │       │   ├── mod.rs
+│   │       │   ├── theme.rs            # палитра, init, ButtonAccent
+│   │       │   ├── widgets.rs          # кастомные виджеты egui
+│   │       │   └── paint.rs            # отрисовка краёв, scanlines, paint-хелперы
 │   │       ├── muted_command_cue.rs    # визуальная подсказка mute/unmute
 │   │       ├── desktop_system_command_effects.rs
 │   │       ├── window_options.rs       # native_options для eframe
@@ -282,7 +286,7 @@ pub trait ConfigRepository: Send + Sync {
 | `event_log.rs` | Предформатирование строк журнала, кэш для copy/filter |
 | `model_scan.rs`, `background_job.rs` | Фоновое сканирование `./models` (worker thread, не UI thread) |
 | `model_picker.rs` | Виджеты выбора STT/VAD модели в модалках |
-| `retro_theme.rs` | Тема egui: цвета, кастомные виджеты, отрисовка |
+| `retro_theme/` | Тема egui: `theme.rs` (палитра), `widgets.rs` (виджеты), `paint.rs` (отрисовка) |
 | `muted_command_cue.rs` | Визуальная подсказка mute/unmute |
 | `desktop_system_command_effects.rs` | Реализация `SystemCommandEffects` для desktop |
 | `window_options.rs` | `native_options` для eframe |

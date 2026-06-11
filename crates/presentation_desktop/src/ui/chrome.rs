@@ -5,7 +5,7 @@ use egui::{
 
 use crate::app_ui_command::AppUiCommand;
 use crate::controller::UiController;
-use crate::retro_theme;
+use crate::retro_theme::{self, ButtonAccent};
 
 pub(crate) const WINDOW_RESIZE_BORDER: f32 = 6.0;
 
@@ -147,7 +147,7 @@ fn error_banner(ui: &mut Ui, controller: &UiController, message: &str) {
             if retro_theme::physical_button_sized(
                 ui,
                 "DISMISS",
-                Some(retro_theme::TEXT_DIM),
+                Some(ButtonAccent::Dim),
                 egui::vec2(72.0, 22.0),
             )
             .clicked()
