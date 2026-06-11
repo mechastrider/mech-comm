@@ -72,12 +72,35 @@
 │   │           └── recognition_metrics.rs
 │   │
 │   ├── presentation_desktop/
-│   │   ├── Cargo.toml
+│   │   ├── Cargo.toml                  # только domain + application (без infrastructure)
 │   │   └── src/
 │   │       ├── lib.rs
-│   │       ├── app_state.rs
-│   │       ├── controller.rs
-│   │       └── ui/                     # egui (eframe)
+│   │       ├── main.rs                 # бинарник mech-comm-ui (демо / UI-only)
+│   │       ├── app.rs                  # MechCommApp + тонкий update() (orchestration)
+│   │       ├── app_view_state.rs       # AppViewState, SharedViewState, метрики, журнал
+│   │       ├── app_ui_command.rs       # AppUiCommand + чистые переходы состояния
+│   │       ├── controller.rs           # UiController, EventSink, обработка команд UI
+│   │       ├── event_log.rs            # кэш отформатированных строк журнала
+│   │       ├── background_job.rs       # общий паттерн фоновых задач
+│   │       ├── model_scan.rs           # фоновое сканирование каталога моделей
+│   │       ├── model_picker.rs         # виджеты выбора STT-модели
+│   │       ├── retro_theme.rs          # тема egui (цвета, виджеты, отрисовка)
+│   │       ├── muted_command_cue.rs    # визуальная подсказка mute/unmute
+│   │       ├── desktop_system_command_effects.rs
+│   │       ├── window_options.rs       # native_options для eframe
+│   │       └── ui/                     # egui-модули экрана (без бизнес-логики)
+│   │           ├── mod.rs
+│   │           ├── top_panel.rs        # title bar, controls, status bar
+│   │           ├── side_panel.rs       # настройки, метрики
+│   │           ├── central_events.rs   # журнал событий пайплайна
+│   │           ├── chrome.rs           # resize handles, modal header, section_box
+│   │           ├── modals/
+│   │           │   ├── mod.rs
+│   │           │   ├── advanced_settings.rs
+│   │           │   └── first_run.rs
+│   │           └── widgets/
+│   │               ├── mod.rs
+│   │               └── settings_rows.rs
 │   │
 │   └── bootstrap/
 │       ├── Cargo.toml
@@ -218,13 +241,39 @@ pub trait ConfigRepository: Send + Sync {
 
 ## Presentation слой
 
-`presentation_desktop` должен содержать:
+`presentation_desktop` — egui/eframe GUI. Зависит только от `domain` и `application`; **не** импортирует `infrastructure` (оркестрация пресетов, merge схем и т.п. — в `LoadPresetUseCase` и портах application).
 
-- `AppState` (read-only view model для UI);
-- `Controller` (реакция на UI events, вызовы use case);
-- адаптер событий распознавания в UI-модель (лог, индикаторы, метрики).
+### Разделение ответственности
 
-Важно: никакой прямой WinAPI/STT логики в UI crate.
+| Модуль | Роль |
+|--------|------|
+| `app.rs` | `MechCommApp`: один кадр `update()` — snapshot состояния, вызов панелей, модалок, делегирование в `UiController` |
+| `app_view_state.rs` | View model: `AppViewState`, `SharedViewState` (`RwLock`), метрики, стадии пайплайна, черновики модалок |
+| `app_ui_command.rs` | `AppUiCommand` + чистые функции переходов (открытие модалок, persist фильтра, apply/discard) |
+| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadPreset`/`Settings`), `EventSink`, фоновый процессор событий |
+| `ui/*` | Отрисовка egui: панели, модалки, виджеты; без прямых вызовов infrastructure |
+| `event_log.rs`, `model_scan.rs` | Кэши и фоновая работа, снижающие нагрузку на UI-поток |
+
+### Поток данных (GUI)
+
+```text
+bootstrap (composition root)
+    → UiController + SharedViewState
+    → MechCommApp::update()
+        → UiFrameSnapshot::capture (одно чтение RwLock за кадр)
+        → ui::* (рендер по snapshot)
+        → UiController::handle(AppUiCommand) на действия пользователя
+    → spawn_event_processor: PipelineEvent → push_event / execute
+```
+
+### Правила зависимостей presentation
+
+1. **Разрешено:** `mech-comm-domain`, `mech-comm-application` (dto, ports, use_cases).
+2. **Запрещено:** `mech-comm-infrastructure` и прямые вызовы WinAPI, cpal, vosk, STT FFI.
+3. Пресеты и STT grammar: только через `LoadPresetUseCase` и порты (`PresetRepository`, `PresetComposition` в application; реализация — в infrastructure, wiring — в bootstrap).
+4. Платформенные эффекты системных команд (mute cue и т.д.): trait `SystemCommandEffects` из application; desktop-реализация в `desktop_system_command_effects.rs`, без infrastructure.
+
+Важно: никакой прямой WinAPI/STT/файловой логики пресетов в UI crate.
 
 ## Composition Root (`bootstrap`)
 
