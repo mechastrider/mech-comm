@@ -362,7 +362,9 @@ presentation_desktop/src/
 
 ### TD-GUI-013 — Split `retro_theme.rs` into theme / widgets / paint
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P3
 - **Effort:** small (mechanical)
 - **Depends on:** TD-GUI-001 (optional ordering)
@@ -374,10 +376,10 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] No file in `retro_theme/` over ~400 lines.
-- [ ] Public API unchanged for call sites (or thin re-export layer).
-- [ ] Visual smoke unchanged (`--fake` run).
-- [ ] `cargo test --workspace` pass.
+- [x] No file in `retro_theme/` over ~400 lines.
+- [x] Public API unchanged for call sites (or thin re-export layer).
+- [x] Visual smoke unchanged (`--fake` run).
+- [x] `cargo test --workspace` pass.
 
 ---
 
@@ -415,3 +417,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
 | 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for preset/device/apply/command |
 | 2026-06-11 | TD-GUI-012 done: `push_id(device_id)` / `push_id(preset_name)` in side panel combos; `device_ids` on `UiFrameSnapshot` |
+| 2026-06-11 | TD-GUI-013 done: `retro_theme/` → `theme.rs`, `widgets.rs`, `paint.rs` + `mod.rs` re-exports; paint helpers extracted for physical button and voice scope |
