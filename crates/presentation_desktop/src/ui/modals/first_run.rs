@@ -36,7 +36,7 @@ pub(crate) fn first_run_wizard_window(
                 .show(ui, |ui| {
                     modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
                         store_draft = false;
-                        controller.handle(AppUiCommand::DismissFirstRun { now_secs });
+                        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
                     });
                     ui.label(
                         RichText::new("Quick setup: microphone, STT folder, and Silero VAD ONNX.")
@@ -137,11 +137,10 @@ pub(crate) fn first_run_wizard_window(
 
                     if finish_clicked {
                         store_draft = false;
-                        controller.handle(AppUiCommand::ApplyRiskySettings { draft });
-                        controller.handle(AppUiCommand::FinishFirstRun { now_secs });
+                        controller.handle(AppUiCommand::CompleteFirstRun { draft, now_secs });
                     } else if skip_clicked {
                         store_draft = false;
-                        controller.handle(AppUiCommand::DismissFirstRun { now_secs });
+                        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
                     } else if store_draft {
                         state.write().unwrap().first_run_draft = Some(draft);
                     }
@@ -152,6 +151,6 @@ pub(crate) fn first_run_wizard_window(
         && !modal_response.any_popup_open
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
     {
-        controller.handle(AppUiCommand::DismissFirstRun { now_secs });
+        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
     }
 }

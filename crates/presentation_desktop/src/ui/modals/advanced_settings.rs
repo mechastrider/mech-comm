@@ -256,8 +256,7 @@ pub(crate) fn advanced_settings_window(
                             .clicked()
                             {
                                 store_draft = false;
-                                controller.handle(AppUiCommand::DiscardRiskySettings);
-                                controller.handle(AppUiCommand::CloseAdvancedSettings);
+                                controller.handle(AppUiCommand::CancelAdvancedSettings);
                             }
                         });
 

@@ -1,0 +1,194 @@
+#![cfg(test)]
+
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, RwLock};
+
+use mech_comm_application::dto::AppConfig;
+use mech_comm_application::ports::{
+    AudioCapture, Clock, CommandAnalyzer, EventSink, IdentityPresetComposition, KeyboardController,
+    MemoryConfigRepository, NoopRiskySettingsExecutor, NoopSystemCommandEffects, PresetRepository,
+    SttEngine, VoiceActivityDetector,
+};
+use mech_comm_application::use_cases::{
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
+};
+use mech_comm_domain::VadResult;
+use mech_comm_domain::{AppResult, AudioCaptureMetrics, AudioChunk, RecognitionResult};
+
+use crate::app_view_state::{ApplyJob, SharedViewState};
+use crate::controller::UiController;
+
+struct NoopKeyboard;
+
+impl KeyboardController for NoopKeyboard {
+    fn tap(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn press(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn release(&self, _key: &str) -> AppResult<()> {
+        Ok(())
+    }
+    fn combo(&self, _keys: &[String]) -> AppResult<()> {
+        Ok(())
+    }
+    fn hold(&self, _key: &str, _duration_ms: u64) -> AppResult<()> {
+        Ok(())
+    }
+}
+
+struct NoopAnalyzer;
+
+impl CommandAnalyzer for NoopAnalyzer {
+    fn analyze(&self, _words: &[String]) -> Vec<mech_comm_domain::RecognizedCommand> {
+        vec![]
+    }
+}
+
+struct EmptyPresetRepo;
+
+impl PresetRepository for EmptyPresetRepo {
+    fn load_preset(&self, _name: &str) -> AppResult<Vec<mech_comm_domain::CommandSchema>> {
+        Ok(vec![])
+    }
+    fn list_presets(&self) -> AppResult<Vec<String>> {
+        Ok(vec![])
+    }
+    fn save_preset(
+        &self,
+        _name: &str,
+        _schemas: &[mech_comm_domain::CommandSchema],
+    ) -> AppResult<()> {
+        Ok(())
+    }
+}
+
+struct NoopStt;
+
+impl SttEngine for NoopStt {
+    fn start_streaming(
+        &mut self,
+        _on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
+    ) -> AppResult<()> {
+        Ok(())
+    }
+    fn process_audio(&mut self, _chunk: AudioChunk) -> AppResult<()> {
+        Ok(())
+    }
+    fn finalize_utterance(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn stop_streaming(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn is_streaming(&self) -> bool {
+        false
+    }
+    fn set_command_grammar_phrases(&mut self, _phrases: Vec<String>) -> AppResult<()> {
+        Ok(())
+    }
+}
+
+struct FixedClock(u64);
+
+impl Clock for FixedClock {
+    fn now_ms(&self) -> u64 {
+        self.0
+    }
+}
+
+struct IdleVad;
+
+impl VoiceActivityDetector for IdleVad {
+    fn process_chunk(&mut self, _chunk: &AudioChunk) -> Vec<VadResult> {
+        vec![]
+    }
+    fn reset(&mut self) {}
+}
+
+struct IdleAudio;
+
+impl AudioCapture for IdleAudio {
+    fn start(&mut self, _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>) -> AppResult<()> {
+        Ok(())
+    }
+    fn stop(&mut self) -> AppResult<()> {
+        Ok(())
+    }
+    fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
+        Ok(())
+    }
+    fn list_devices(&self) -> AppResult<Vec<mech_comm_domain::AudioDevice>> {
+        Ok(vec![])
+    }
+    fn is_listening(&self) -> bool {
+        false
+    }
+    fn metrics(&self) -> AudioCaptureMetrics {
+        AudioCaptureMetrics::default()
+    }
+}
+
+struct RecordingSink;
+
+impl EventSink for RecordingSink {
+    fn emit(&self, _event: mech_comm_application::dto::PipelineEvent) {}
+}
+
+pub(crate) fn test_controller(view_state: Arc<SharedViewState>) -> UiController {
+    let sink = Arc::new(RecordingSink);
+    let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(IdleAudio));
+    let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
+    let settings = Arc::new(SettingsUseCase::new(
+        Arc::new(MemoryConfigRepository::new(AppConfig::default())),
+        Arc::new(NoopRiskySettingsExecutor),
+        AppConfig::default(),
+    ));
+    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
+        Arc::new(EmptyPresetRepo),
+        Arc::new(IdentityPresetComposition),
+        PresetBuffers {
+            schemas: Arc::new(RwLock::new(vec![])),
+            command_nodes: Arc::new(RwLock::new(vec![])),
+        },
+        stt.clone(),
+    ));
+    let voice_input_enabled = Arc::new(AtomicBool::new(true));
+    let execute_uc = Arc::new(ExecuteCommandUseCase::new(
+        Arc::new(NoopKeyboard),
+        Arc::new(NoopAnalyzer),
+        sink.clone(),
+        Arc::new(RwLock::new(vec![])),
+        ExecuteCommandOptions::default(),
+        voice_input_enabled.clone(),
+        Arc::new(NoopSystemCommandEffects),
+    ));
+    let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(IdleVad)));
+    let stop_uc = Arc::new(StopListeningUseCase::new(
+        audio.clone(),
+        stt.clone(),
+        sink.clone(),
+    ));
+    let start_uc = Arc::new(StartListeningUseCase::new(
+        audio.clone(),
+        vad,
+        stt.clone(),
+        sink.clone(),
+        Arc::new(FixedClock(0)),
+    ));
+
+    UiController::new(
+        start_uc,
+        stop_uc,
+        execute_uc,
+        sink,
+        audio,
+        load_preset_uc,
+        view_state,
+        voice_input_enabled,
+        settings,
+        ApplyJob::default(),
+    )
+}

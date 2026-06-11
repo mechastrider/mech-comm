@@ -11,16 +11,20 @@ pub enum AppUiCommand {
     OpenAdvancedSettings,
     CloseAdvancedSettings,
     BeginFirstRunIfNeeded,
-    FinishFirstRun {
+    /// Apply risky draft from first-run wizard, then mark first-run completed.
+    CompleteFirstRun {
+        draft: AppConfig,
         now_secs: f64,
     },
-    DismissFirstRun {
+    /// Skip/close first-run wizard without applying draft; marks first-run completed.
+    CloseFirstRun {
         now_secs: f64,
     },
     ApplyRiskySettings {
         draft: AppConfig,
     },
-    DiscardRiskySettings,
+    /// Discard risky draft and close advanced settings modal.
+    CancelAdvancedSettings,
     PresetChanged {
         name: String,
         now_secs: f64,
@@ -40,9 +44,6 @@ pub enum AppUiCommand {
     PersistSidePanelState {
         state: SidePanelState,
         now_secs: f64,
-    },
-    ExecuteText {
-        text: String,
     },
 }
 

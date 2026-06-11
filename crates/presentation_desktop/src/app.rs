@@ -69,7 +69,7 @@ impl App for MechCommApp {
             self.controller.refresh_devices();
             self.controller.refresh_presets();
             self.controller.sync_view_from_persisted_settings(now);
-            self.controller.begin_first_run_if_needed();
+            self.controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
         }
 
         self.controller.refresh_metrics();
