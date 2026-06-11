@@ -414,3 +414,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
 | 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
 | 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for preset/device/apply/command |
+| 2026-06-11 | TD-GUI-012 done: `push_id(device_id)` / `push_id(preset_name)` in side panel combos; `device_ids` on `UiFrameSnapshot` |
