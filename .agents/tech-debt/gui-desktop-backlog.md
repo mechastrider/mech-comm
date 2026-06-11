@@ -408,3 +408,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-008 done: unit tests for `apply_event_to_stages`, `poll_apply_job`, `format_pipeline_event`, `EventFilter::matches`; `test_controller_with_apply_job` helper |
 | 2026-06-11 | TD-GUI-009 done: `RUST_ARCHITECTURE_DRAFT.md` — актуальное дерево `presentation_desktop`, раздел Presentation с правилами зависимостей |
 | 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
+| 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
