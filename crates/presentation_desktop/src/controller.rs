@@ -11,6 +11,12 @@ use mech_comm_application::use_cases::{
     StopListeningUseCase,
 };
 
+use crate::app_ui_command::{
+    apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
+    apply_close_advanced_settings, apply_event_log_filter, apply_finish_first_run,
+    apply_open_advanced_settings, apply_start_error, apply_start_running, apply_stop,
+    sync_discard_draft_to_view, AppUiCommand,
+};
 use crate::app_view_state::{
     AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState, StageStatus,
 };
@@ -96,11 +102,40 @@ impl UiController {
         &self.voice_input_enabled
     }
 
-    pub fn toggle_voice_input_enabled(&self) {
-        let was_enabled = self
-            .voice_input_enabled
-            .fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
-        tracing::info!(enabled = !was_enabled, "voice command channel toggled");
+    pub fn handle(&self, command: AppUiCommand) {
+        match command {
+            AppUiCommand::StartListening => self.start_listening(),
+            AppUiCommand::StopListening => self.stop_listening(),
+            AppUiCommand::ToggleVoiceInput => self.toggle_voice_input(),
+            AppUiCommand::OpenAdvancedSettings => self.open_advanced_settings_modal(),
+            AppUiCommand::CloseAdvancedSettings => self.close_advanced_settings_modal(),
+            AppUiCommand::BeginFirstRunIfNeeded => self.begin_first_run_if_needed(),
+            AppUiCommand::CompleteFirstRun { draft, now_secs } => {
+                self.apply_risky_settings(draft);
+                self.close_first_run(now_secs);
+            }
+            AppUiCommand::CloseFirstRun { now_secs } => self.close_first_run(now_secs),
+            AppUiCommand::ApplyRiskySettings { draft } => self.apply_risky_settings(draft),
+            AppUiCommand::CancelAdvancedSettings => {
+                self.discard_risky_settings();
+                self.close_advanced_settings_modal();
+            }
+            AppUiCommand::PresetChanged {
+                name,
+                now_secs,
+                log_switch,
+            } => self.change_preset(&name, now_secs, log_switch),
+            AppUiCommand::ReloadSelectedPreset { now_secs } => {
+                self.reload_selected_preset(now_secs)
+            }
+            AppUiCommand::DeviceChanged { idx, now_secs } => self.change_device(idx, now_secs),
+            AppUiCommand::PersistEventLogFilter { filter, now_secs } => {
+                self.persist_event_log_filter(filter, now_secs)
+            }
+            AppUiCommand::PersistSidePanelState { state, now_secs } => {
+                self.persist_side_panel_state(state, now_secs)
+            }
+        }
     }
 
     pub fn tick_settings_persist(&self, now_secs: f64) {
@@ -120,35 +155,15 @@ impl UiController {
         let mut s = self.view_state.write().unwrap();
         match opt_err {
             None => {
-                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 if let Ok(d) = self.settings.draft_snapshot() {
-                    s.event_filter = EventFilter::from(d.ui.event_log_filter);
-                    s.settings_draft = d;
+                    apply_apply_job_success(&mut s, d);
+                } else {
+                    s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 }
             }
-            Some(msg) => {
-                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Failed(msg);
-            }
+            Some(msg) => apply_apply_job_failure(&mut s, msg),
         }
         let _ = self.settings.reset_apply_state_idle();
-    }
-
-    pub fn open_advanced_settings(&self) {
-        let _ = self.settings.sync_draft_from_active();
-        if let Ok(d) = self.settings.draft_snapshot() {
-            let event_filter = EventFilter::from(d.ui.event_log_filter);
-            let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.advanced_settings_draft = Some(d);
-            s.event_filter = event_filter;
-            s.advanced_settings_open = true;
-        }
-    }
-
-    pub fn close_advanced_settings(&self) {
-        let mut s = self.view_state.write().unwrap();
-        s.advanced_settings_open = false;
-        s.advanced_settings_draft = None;
     }
 
     pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
@@ -157,82 +172,6 @@ impl UiController {
             .ok()
             .map(|active| settings_policy::risky_parts_differ(&active, draft))
             .unwrap_or(false)
-    }
-
-    pub fn begin_first_run_if_needed(&self) {
-        let need = self
-            .settings
-            .active_snapshot()
-            .map(|c| !c.ui.first_run_completed)
-            .unwrap_or(true);
-        if !need {
-            return;
-        }
-        let _ = self.settings.sync_draft_from_active();
-        if let Ok(d) = self.settings.draft_snapshot() {
-            let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.first_run_draft = Some(d);
-            s.first_run_wizard_open = true;
-        }
-    }
-
-    pub fn finish_first_run(&self, now_secs: f64) {
-        let mut ui = self
-            .settings
-            .active_snapshot()
-            .map(|c| c.ui)
-            .unwrap_or_default();
-        ui.first_run_completed = true;
-        let _ = self.settings.set_ui_preferences(ui, now_secs);
-        let mut s = self.view_state.write().unwrap();
-        s.first_run_wizard_open = false;
-        s.first_run_draft = None;
-        if let Ok(d) = self.settings.draft_snapshot() {
-            s.settings_draft = d;
-        } else {
-            s.settings_draft.ui.first_run_completed = true;
-        }
-    }
-
-    /// Persists event log filter toggles into [`AppConfig::ui`] (debounced save via [`SettingsUseCase::tick_persist`]).
-    pub fn persist_event_log_filter(&self, filter: &EventFilter, now_secs: f64) {
-        let Ok(mut cfg) = self.settings.active_snapshot() else {
-            return;
-        };
-        cfg.ui.event_log_filter = filter.into();
-        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-            tracing::error!(error = %e, "failed to persist event log filter");
-            return;
-        }
-        if let Ok(d) = self.settings.draft_snapshot() {
-            let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d;
-        }
-    }
-
-    /// Persists side-panel state (collapsed flag + section open/close) into [`AppConfig::ui`].
-    pub fn persist_side_panel_state(
-        &self,
-        state: &mech_comm_application::dto::SidePanelState,
-        now_secs: f64,
-    ) {
-        let Ok(mut cfg) = self.settings.active_snapshot() else {
-            return;
-        };
-        cfg.ui.side_panel = *state;
-        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-            tracing::error!(error = %e, "failed to persist side panel state");
-            return;
-        }
-        if let Ok(d) = self.settings.draft_snapshot() {
-            let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d;
-        }
-    }
-
-    pub fn dismiss_first_run(&self, now_secs: f64) {
-        self.finish_first_run(now_secs);
     }
 
     pub fn refresh_stt_model_status(&self) {
@@ -255,142 +194,6 @@ impl UiController {
 
     fn stt_draft_snapshot(&self) -> SttConfig {
         stt_config_for_status_snapshot(&self.view_state.read().unwrap())
-    }
-
-    pub fn execute_text(&self, text: &str) {
-        if let Err(e) = self.execute_uc.execute(text) {
-            tracing::error!(error = %e, "manual execute failed");
-        }
-    }
-
-    pub fn on_start_clicked(&self) {
-        match self.start_uc.execute() {
-            Ok(()) => {
-                let mut s = self.view_state.write().unwrap();
-                s.status = PipelineStatus::Running;
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "failed to start pipeline");
-                let mut s = self.view_state.write().unwrap();
-                s.status = PipelineStatus::Error(e.to_string());
-            }
-        }
-    }
-
-    pub fn on_stop_clicked(&self) {
-        if let Err(e) = self.stop_uc.execute() {
-            tracing::error!(error = %e, "failed to stop pipeline");
-        }
-        let mut s = self.view_state.write().unwrap();
-        s.status = PipelineStatus::Idle;
-        s.stages.reset_all();
-    }
-
-    pub fn on_device_changed(&self, idx: usize, now_secs: f64) {
-        if let Ok(mut audio) = self.audio.lock() {
-            if let Err(e) = audio.set_device(Some(idx as u32)) {
-                tracing::error!(error = %e, "failed to change audio device");
-            }
-        }
-        let device_id = {
-            let s = self.view_state.read().unwrap();
-            s.device_ids.get(idx).cloned()
-        };
-        if let Ok(mut cfg) = self.settings.active_snapshot() {
-            cfg.audio.device_id = device_id;
-            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-                tracing::error!(error = %e, "failed to persist device selection");
-            }
-        }
-        let mut s = self.view_state.write().unwrap();
-        s.selected_device = Some(idx);
-    }
-
-    pub fn on_preset_changed(&self, name: &str, now_secs: f64, log_switch: bool) {
-        let prev_preset = {
-            let s = self.view_state.read().unwrap();
-            s.selected_preset.clone()
-        };
-        let selection_changed = prev_preset.as_deref() != Some(name);
-
-        let outcome = self.load_preset_uc.execute(name);
-        if outcome.schemas_loaded {
-            let mut s = self.view_state.write().unwrap();
-            s.selected_preset = Some(name.to_string());
-        }
-        if outcome.preset_ready() {
-            if let Ok(mut cfg) = self.settings.active_snapshot() {
-                cfg.active_preset_id = Some(name.to_string());
-                if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
-                    tracing::error!(error = %e, "failed to persist preset selection");
-                }
-            }
-        }
-
-        if log_switch && selection_changed && outcome.preset_ready() {
-            tracing::info!(preset = %name, "preset changed");
-            self.event_sink.emit(PipelineEvent::PresetChanged {
-                preset_id: name.to_string(),
-            });
-        }
-    }
-
-    pub fn reload_selected_preset(&self, now_secs: f64) {
-        let selected = {
-            let s = self.view_state.read().unwrap();
-            s.selected_preset.clone()
-        };
-        if let Some(name) = selected {
-            self.on_preset_changed(&name, now_secs, false);
-            tracing::info!(preset = %name, "preset reloaded");
-        }
-    }
-
-    pub fn on_apply_risky_clicked(&self, draft: AppConfig) {
-        {
-            let s = self.view_state.read().unwrap();
-            if s.status == PipelineStatus::Running {
-                drop(s);
-                self.on_stop_clicked();
-            }
-        }
-
-        if let Err(e) = self.settings.set_draft(draft) {
-            tracing::error!(error = %e, "failed to set draft before apply");
-            return;
-        }
-
-        if !self.apply_job.try_spawn({
-            let settings = self.settings.clone();
-            move || {
-                let now = std::time::SystemTime::UNIX_EPOCH
-                    .elapsed()
-                    .map(|d| d.as_secs_f64())
-                    .unwrap_or(0.0);
-                settings
-                    .apply_risky_draft_sync(now)
-                    .err()
-                    .map(|e| e.to_string())
-            }
-        }) {
-            return;
-        }
-    }
-
-    pub fn on_discard_risky_clicked(&self) {
-        let _ = self.settings.discard_draft_risky();
-        if let Ok(d) = self.settings.draft_snapshot() {
-            let event_filter = EventFilter::from(d.ui.event_log_filter);
-            let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.event_filter = event_filter;
-            if s.advanced_settings_open {
-                s.advanced_settings_draft = Some(d.clone());
-            }
-            if s.first_run_wizard_open {
-                s.first_run_draft = Some(d);
-            }
-        }
     }
 
     pub fn refresh_devices(&self) {
@@ -439,7 +242,7 @@ impl UiController {
             }
 
             if let Some(name) = cfg.active_preset_id.as_deref() {
-                self.on_preset_changed(name, now_secs, false);
+                self.change_preset(name, now_secs, false);
             }
         }
 
@@ -464,6 +267,216 @@ impl UiController {
             let mut s = self.view_state.write().unwrap();
             s.metrics.dropped_chunks = m.dropped;
             s.metrics.audio_level = (m.last_rms * 18.0).clamp(0.0, 1.0);
+        }
+    }
+
+    fn start_listening(&self) {
+        match self.start_uc.execute() {
+            Ok(()) => {
+                let mut s = self.view_state.write().unwrap();
+                apply_start_running(&mut s);
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "failed to start pipeline");
+                let mut s = self.view_state.write().unwrap();
+                apply_start_error(&mut s, e.to_string());
+            }
+        }
+    }
+
+    fn stop_listening(&self) {
+        if let Err(e) = self.stop_uc.execute() {
+            tracing::error!(error = %e, "failed to stop pipeline");
+        }
+        let mut s = self.view_state.write().unwrap();
+        apply_stop(&mut s);
+    }
+
+    fn toggle_voice_input(&self) {
+        let was_enabled = self
+            .voice_input_enabled
+            .fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
+        tracing::info!(enabled = !was_enabled, "voice command channel toggled");
+    }
+
+    fn open_advanced_settings_modal(&self) {
+        let _ = self.settings.sync_draft_from_active();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            apply_open_advanced_settings(&mut s, d);
+        }
+    }
+
+    fn close_advanced_settings_modal(&self) {
+        let mut s = self.view_state.write().unwrap();
+        apply_close_advanced_settings(&mut s);
+    }
+
+    fn begin_first_run_if_needed(&self) {
+        let need = self
+            .settings
+            .active_snapshot()
+            .map(|c| !c.ui.first_run_completed)
+            .unwrap_or(true);
+        if !need {
+            return;
+        }
+        let _ = self.settings.sync_draft_from_active();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            apply_begin_first_run(&mut s, d);
+        }
+    }
+
+    fn close_first_run(&self, now_secs: f64) {
+        let mut ui = self
+            .settings
+            .active_snapshot()
+            .map(|c| c.ui)
+            .unwrap_or_default();
+        ui.first_run_completed = true;
+        let _ = self.settings.set_ui_preferences(ui, now_secs);
+        let mut s = self.view_state.write().unwrap();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            apply_finish_first_run(&mut s, d);
+        } else {
+            let mut draft = s.settings_draft.clone();
+            draft.ui.first_run_completed = true;
+            apply_finish_first_run(&mut s, draft);
+        }
+    }
+
+    fn persist_event_log_filter(&self, filter: EventFilter, now_secs: f64) {
+        let Ok(mut cfg) = self.settings.active_snapshot() else {
+            return;
+        };
+        cfg.ui.event_log_filter = (&filter).into();
+        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+            tracing::error!(error = %e, "failed to persist event log filter");
+            return;
+        }
+        let mut s = self.view_state.write().unwrap();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            s.settings_draft = d;
+        }
+        apply_event_log_filter(&mut s, filter);
+    }
+
+    fn persist_side_panel_state(
+        &self,
+        state: mech_comm_application::dto::SidePanelState,
+        now_secs: f64,
+    ) {
+        let Ok(mut cfg) = self.settings.active_snapshot() else {
+            return;
+        };
+        cfg.ui.side_panel = state;
+        if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+            tracing::error!(error = %e, "failed to persist side panel state");
+            return;
+        }
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            s.settings_draft = d;
+        }
+    }
+
+    fn change_device(&self, idx: usize, now_secs: f64) {
+        if let Ok(mut audio) = self.audio.lock() {
+            if let Err(e) = audio.set_device(Some(idx as u32)) {
+                tracing::error!(error = %e, "failed to change audio device");
+            }
+        }
+        let device_id = {
+            let s = self.view_state.read().unwrap();
+            s.device_ids.get(idx).cloned()
+        };
+        if let Ok(mut cfg) = self.settings.active_snapshot() {
+            cfg.audio.device_id = device_id;
+            if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                tracing::error!(error = %e, "failed to persist device selection");
+            }
+        }
+        let mut s = self.view_state.write().unwrap();
+        s.selected_device = Some(idx);
+    }
+
+    fn change_preset(&self, name: &str, now_secs: f64, log_switch: bool) {
+        let prev_preset = {
+            let s = self.view_state.read().unwrap();
+            s.selected_preset.clone()
+        };
+        let selection_changed = prev_preset.as_deref() != Some(name);
+
+        let outcome = self.load_preset_uc.execute(name);
+        if outcome.schemas_loaded {
+            let mut s = self.view_state.write().unwrap();
+            s.selected_preset = Some(name.to_string());
+        }
+        if outcome.preset_ready() {
+            if let Ok(mut cfg) = self.settings.active_snapshot() {
+                cfg.active_preset_id = Some(name.to_string());
+                if let Err(e) = self.settings.apply_safe_from(&cfg, now_secs) {
+                    tracing::error!(error = %e, "failed to persist preset selection");
+                }
+            }
+        }
+
+        if log_switch && selection_changed && outcome.preset_ready() {
+            tracing::info!(preset = %name, "preset changed");
+            self.event_sink.emit(PipelineEvent::PresetChanged {
+                preset_id: name.to_string(),
+            });
+        }
+    }
+
+    fn reload_selected_preset(&self, now_secs: f64) {
+        let selected = {
+            let s = self.view_state.read().unwrap();
+            s.selected_preset.clone()
+        };
+        if let Some(name) = selected {
+            self.change_preset(&name, now_secs, false);
+            tracing::info!(preset = %name, "preset reloaded");
+        }
+    }
+
+    fn apply_risky_settings(&self, draft: AppConfig) {
+        {
+            let s = self.view_state.read().unwrap();
+            if s.status == PipelineStatus::Running {
+                drop(s);
+                self.stop_listening();
+            }
+        }
+
+        if let Err(e) = self.settings.set_draft(draft) {
+            tracing::error!(error = %e, "failed to set draft before apply");
+            return;
+        }
+
+        if !self.apply_job.try_spawn({
+            let settings = self.settings.clone();
+            move || {
+                let now = std::time::SystemTime::UNIX_EPOCH
+                    .elapsed()
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0);
+                settings
+                    .apply_risky_draft_sync(now)
+                    .err()
+                    .map(|e| e.to_string())
+            }
+        }) {
+            return;
+        }
+    }
+
+    fn discard_risky_settings(&self) {
+        let _ = self.settings.discard_draft_risky();
+        if let Ok(d) = self.settings.draft_snapshot() {
+            let mut s = self.view_state.write().unwrap();
+            sync_discard_draft_to_view(&mut s, d);
         }
     }
 }
@@ -588,8 +601,71 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::{Arc, RwLock};
+
     use mech_comm_application::dto::AppConfig;
+
+    use crate::controller_test_support::test_controller;
+
+    use super::*;
+
+    #[test]
+    fn handle_stop_listening_sets_idle() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        {
+            let mut s = view_state.write().unwrap();
+            s.status = PipelineStatus::Running;
+        }
+        let controller = test_controller(view_state.clone());
+
+        controller.handle(AppUiCommand::StopListening);
+
+        assert_eq!(view_state.read().unwrap().status, PipelineStatus::Idle);
+    }
+
+    #[test]
+    fn handle_open_advanced_settings_opens_modal_with_draft() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let mut cfg = AppConfig::default();
+        cfg.keyboard.default_delay_ms = 77;
+        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+
+        controller.handle(AppUiCommand::OpenAdvancedSettings);
+
+        let s = view_state.read().unwrap();
+        assert!(s.advanced_settings_open);
+        assert_eq!(
+            s.advanced_settings_draft
+                .as_ref()
+                .unwrap()
+                .keyboard
+                .default_delay_ms,
+            77
+        );
+    }
+
+    #[test]
+    fn handle_persist_event_log_filter_updates_view_filter() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let filter = EventFilter {
+            audio: false,
+            speech: true,
+            stt: true,
+            command: true,
+            error: true,
+        };
+
+        controller.handle(AppUiCommand::PersistEventLogFilter {
+            filter: filter.clone(),
+            now_secs: 1.0,
+        });
+
+        assert_eq!(view_state.read().unwrap().event_filter, filter);
+        let active = controller.settings().active_snapshot().unwrap();
+        assert!(!active.ui.event_log_filter.audio);
+    }
 
     #[test]
     fn stt_config_for_status_ignores_closed_modal_draft() {
