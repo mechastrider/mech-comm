@@ -688,9 +688,7 @@ mod tests {
 
     #[test]
     fn change_device_failure_keeps_selection_and_reports_error() {
-        use mech_comm_domain::{
-            AppError, AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice,
-        };
+        use mech_comm_domain::{AppError, AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice};
 
         struct FailingAudio;
 
