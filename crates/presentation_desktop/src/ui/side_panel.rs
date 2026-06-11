@@ -4,6 +4,7 @@ use mech_comm_application::dto::{
     ConfigSaveState, KeyInputMode, SherpaHotwordsMode, SherpaMode, SttEngineKind,
 };
 
+use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::UiFrameSnapshot;
 use crate::controller::UiController;
 use crate::retro_theme;
@@ -83,7 +84,10 @@ pub(crate) fn show_side_panel(
                             .map(|c| c.ui.side_panel)
                             .unwrap_or_default()
                     };
-                    controller.persist_side_panel_state(&new_state, now);
+                    controller.handle(AppUiCommand::PersistSidePanelState {
+                        state: new_state,
+                        now_secs: now,
+                    });
                 }
 
                 if is_expanded {
@@ -164,7 +168,7 @@ fn side_panel_settings(
             egui::vec2(button_width, 26.0),
         );
         if inner_resp.clicked() {
-            controller.open_advanced_settings();
+            controller.handle(AppUiCommand::OpenAdvancedSettings);
         }
     });
 
@@ -213,7 +217,10 @@ fn side_panel_settings(
                             });
                     });
                     if changed && !devices.is_empty() {
-                        controller.on_device_changed(local_sel, now_secs);
+                        controller.handle(AppUiCommand::DeviceChanged {
+                            idx: local_sel,
+                            now_secs,
+                        });
                     }
                 },
             );
@@ -244,7 +251,11 @@ fn side_panel_settings(
                                 for name in &presets {
                                     let sel = selected_preset.as_deref() == Some(name.as_str());
                                     if ui.selectable_label(sel, name).clicked() {
-                                        controller.on_preset_changed(name, now_secs, true);
+                                        controller.handle(AppUiCommand::PresetChanged {
+                                            name: name.clone(),
+                                            now_secs,
+                                            log_switch: true,
+                                        });
                                     }
                                 }
                             });
@@ -264,7 +275,7 @@ fn side_panel_settings(
                         .inner
                         .clicked();
                     if reload_clicked {
-                        controller.reload_selected_preset(now_secs);
+                        controller.handle(AppUiCommand::ReloadSelectedPreset { now_secs });
                     }
                 },
             );
@@ -400,7 +411,10 @@ fn side_panel_settings(
         .map(|c| c.ui.side_panel)
         .unwrap_or_default();
     if panel_state.sections != original.sections {
-        controller.persist_side_panel_state(&panel_state, now_secs);
+        controller.handle(AppUiCommand::PersistSidePanelState {
+            state: panel_state,
+            now_secs,
+        });
     }
 }
 

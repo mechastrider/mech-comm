@@ -11,6 +11,12 @@ use mech_comm_application::use_cases::{
     StopListeningUseCase,
 };
 
+use crate::app_ui_command::{
+    apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
+    apply_close_advanced_settings, apply_event_log_filter, apply_finish_first_run,
+    apply_open_advanced_settings, apply_start_error, apply_start_running, apply_stop,
+    sync_discard_draft_to_view, AppUiCommand,
+};
 use crate::app_view_state::{
     AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState, StageStatus,
 };
@@ -96,6 +102,39 @@ impl UiController {
         &self.voice_input_enabled
     }
 
+    pub fn handle(&self, command: AppUiCommand) {
+        match command {
+            AppUiCommand::StartListening => self.on_start_clicked(),
+            AppUiCommand::StopListening => self.on_stop_clicked(),
+            AppUiCommand::ToggleVoiceInput => self.toggle_voice_input_enabled(),
+            AppUiCommand::OpenAdvancedSettings => self.open_advanced_settings(),
+            AppUiCommand::CloseAdvancedSettings => self.close_advanced_settings(),
+            AppUiCommand::BeginFirstRunIfNeeded => self.begin_first_run_if_needed(),
+            AppUiCommand::FinishFirstRun { now_secs } => self.finish_first_run(now_secs),
+            AppUiCommand::DismissFirstRun { now_secs } => self.dismiss_first_run(now_secs),
+            AppUiCommand::ApplyRiskySettings { draft } => self.on_apply_risky_clicked(draft),
+            AppUiCommand::DiscardRiskySettings => self.on_discard_risky_clicked(),
+            AppUiCommand::PresetChanged {
+                name,
+                now_secs,
+                log_switch,
+            } => self.on_preset_changed(&name, now_secs, log_switch),
+            AppUiCommand::ReloadSelectedPreset { now_secs } => {
+                self.reload_selected_preset(now_secs)
+            }
+            AppUiCommand::DeviceChanged { idx, now_secs } => self.on_device_changed(idx, now_secs),
+            AppUiCommand::PersistEventLogFilter { filter, now_secs } => {
+                self.persist_event_log_filter(&filter, now_secs);
+                let mut s = self.view_state.write().unwrap();
+                apply_event_log_filter(&mut s, filter);
+            }
+            AppUiCommand::PersistSidePanelState { state, now_secs } => {
+                self.persist_side_panel_state(&state, now_secs)
+            }
+            AppUiCommand::ExecuteText { text } => self.execute_text(&text),
+        }
+    }
+
     pub fn toggle_voice_input_enabled(&self) {
         let was_enabled = self
             .voice_input_enabled
@@ -120,15 +159,13 @@ impl UiController {
         let mut s = self.view_state.write().unwrap();
         match opt_err {
             None => {
-                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 if let Ok(d) = self.settings.draft_snapshot() {
-                    s.event_filter = EventFilter::from(d.ui.event_log_filter);
-                    s.settings_draft = d;
+                    apply_apply_job_success(&mut s, d);
+                } else {
+                    s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 }
             }
-            Some(msg) => {
-                s.config_save_state = mech_comm_application::dto::ConfigSaveState::Failed(msg);
-            }
+            Some(msg) => apply_apply_job_failure(&mut s, msg),
         }
         let _ = self.settings.reset_apply_state_idle();
     }
@@ -136,19 +173,14 @@ impl UiController {
     pub fn open_advanced_settings(&self) {
         let _ = self.settings.sync_draft_from_active();
         if let Ok(d) = self.settings.draft_snapshot() {
-            let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.advanced_settings_draft = Some(d);
-            s.event_filter = event_filter;
-            s.advanced_settings_open = true;
+            apply_open_advanced_settings(&mut s, d);
         }
     }
 
     pub fn close_advanced_settings(&self) {
         let mut s = self.view_state.write().unwrap();
-        s.advanced_settings_open = false;
-        s.advanced_settings_draft = None;
+        apply_close_advanced_settings(&mut s);
     }
 
     pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
@@ -171,9 +203,7 @@ impl UiController {
         let _ = self.settings.sync_draft_from_active();
         if let Ok(d) = self.settings.draft_snapshot() {
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.first_run_draft = Some(d);
-            s.first_run_wizard_open = true;
+            apply_begin_first_run(&mut s, d);
         }
     }
 
@@ -186,12 +216,12 @@ impl UiController {
         ui.first_run_completed = true;
         let _ = self.settings.set_ui_preferences(ui, now_secs);
         let mut s = self.view_state.write().unwrap();
-        s.first_run_wizard_open = false;
-        s.first_run_draft = None;
         if let Ok(d) = self.settings.draft_snapshot() {
-            s.settings_draft = d;
+            apply_finish_first_run(&mut s, d);
         } else {
-            s.settings_draft.ui.first_run_completed = true;
+            let mut draft = s.settings_draft.clone();
+            draft.ui.first_run_completed = true;
+            apply_finish_first_run(&mut s, draft);
         }
     }
 
@@ -267,12 +297,12 @@ impl UiController {
         match self.start_uc.execute() {
             Ok(()) => {
                 let mut s = self.view_state.write().unwrap();
-                s.status = PipelineStatus::Running;
+                apply_start_running(&mut s);
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to start pipeline");
                 let mut s = self.view_state.write().unwrap();
-                s.status = PipelineStatus::Error(e.to_string());
+                apply_start_error(&mut s, e.to_string());
             }
         }
     }
@@ -282,8 +312,7 @@ impl UiController {
             tracing::error!(error = %e, "failed to stop pipeline");
         }
         let mut s = self.view_state.write().unwrap();
-        s.status = PipelineStatus::Idle;
-        s.stages.reset_all();
+        apply_stop(&mut s);
     }
 
     pub fn on_device_changed(&self, idx: usize, now_secs: f64) {
@@ -380,16 +409,8 @@ impl UiController {
     pub fn on_discard_risky_clicked(&self) {
         let _ = self.settings.discard_draft_risky();
         if let Ok(d) = self.settings.draft_snapshot() {
-            let event_filter = EventFilter::from(d.ui.event_log_filter);
             let mut s = self.view_state.write().unwrap();
-            s.settings_draft = d.clone();
-            s.event_filter = event_filter;
-            if s.advanced_settings_open {
-                s.advanced_settings_draft = Some(d.clone());
-            }
-            if s.first_run_wizard_open {
-                s.first_run_draft = Some(d);
-            }
+            sync_discard_draft_to_view(&mut s, d);
         }
     }
 
@@ -588,8 +609,271 @@ fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex, RwLock};
+
     use mech_comm_application::dto::AppConfig;
+    use mech_comm_application::ports::{
+        AudioCapture, Clock, CommandAnalyzer, EventSink, IdentityPresetComposition,
+        KeyboardController, MemoryConfigRepository, NoopRiskySettingsExecutor,
+        NoopSystemCommandEffects, PresetRepository, SttEngine, VoiceActivityDetector,
+    };
+    use mech_comm_application::use_cases::{
+        ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+        SettingsUseCase, StopListeningUseCase,
+    };
+    use mech_comm_domain::VadResult;
+    use mech_comm_domain::{AppResult, AudioCaptureMetrics, AudioChunk, RecognitionResult};
+
+    use super::*;
+
+    struct NoopKeyboard;
+
+    impl KeyboardController for NoopKeyboard {
+        fn tap(&self, _key: &str) -> AppResult<()> {
+            Ok(())
+        }
+        fn press(&self, _key: &str) -> AppResult<()> {
+            Ok(())
+        }
+        fn release(&self, _key: &str) -> AppResult<()> {
+            Ok(())
+        }
+        fn combo(&self, _keys: &[String]) -> AppResult<()> {
+            Ok(())
+        }
+        fn hold(&self, _key: &str, _duration_ms: u64) -> AppResult<()> {
+            Ok(())
+        }
+    }
+
+    struct NoopAnalyzer;
+
+    impl CommandAnalyzer for NoopAnalyzer {
+        fn analyze(&self, _words: &[String]) -> Vec<mech_comm_domain::RecognizedCommand> {
+            vec![]
+        }
+    }
+
+    struct EmptyPresetRepo;
+
+    impl PresetRepository for EmptyPresetRepo {
+        fn load_preset(&self, _name: &str) -> AppResult<Vec<mech_comm_domain::CommandSchema>> {
+            Ok(vec![])
+        }
+        fn list_presets(&self) -> AppResult<Vec<String>> {
+            Ok(vec![])
+        }
+        fn save_preset(
+            &self,
+            _name: &str,
+            _schemas: &[mech_comm_domain::CommandSchema],
+        ) -> AppResult<()> {
+            Ok(())
+        }
+    }
+
+    struct NoopStt;
+
+    impl SttEngine for NoopStt {
+        fn start_streaming(
+            &mut self,
+            _on_result: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
+        ) -> AppResult<()> {
+            Ok(())
+        }
+        fn process_audio(&mut self, _chunk: AudioChunk) -> AppResult<()> {
+            Ok(())
+        }
+        fn finalize_utterance(&mut self) -> AppResult<()> {
+            Ok(())
+        }
+        fn stop_streaming(&mut self) -> AppResult<()> {
+            Ok(())
+        }
+        fn is_streaming(&self) -> bool {
+            false
+        }
+        fn set_command_grammar_phrases(&mut self, _phrases: Vec<String>) -> AppResult<()> {
+            Ok(())
+        }
+    }
+
+    struct FixedClock(u64);
+
+    impl Clock for FixedClock {
+        fn now_ms(&self) -> u64 {
+            self.0
+        }
+    }
+
+    struct IdleVad;
+
+    impl VoiceActivityDetector for IdleVad {
+        fn process_chunk(&mut self, _chunk: &AudioChunk) -> Vec<VadResult> {
+            vec![]
+        }
+        fn reset(&mut self) {}
+    }
+
+    struct IdleAudio;
+
+    impl AudioCapture for IdleAudio {
+        fn start(
+            &mut self,
+            _on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>,
+        ) -> AppResult<()> {
+            Ok(())
+        }
+        fn stop(&mut self) -> AppResult<()> {
+            Ok(())
+        }
+        fn set_device(&mut self, _device: Option<u32>) -> AppResult<()> {
+            Ok(())
+        }
+        fn list_devices(&self) -> AppResult<Vec<mech_comm_domain::AudioDevice>> {
+            Ok(vec![])
+        }
+        fn is_listening(&self) -> bool {
+            false
+        }
+        fn metrics(&self) -> AudioCaptureMetrics {
+            AudioCaptureMetrics::default()
+        }
+    }
+
+    struct RecordingSink {
+        events: Mutex<Vec<PipelineEvent>>,
+    }
+
+    impl RecordingSink {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                events: Mutex::new(Vec::new()),
+            })
+        }
+    }
+
+    impl EventSink for RecordingSink {
+        fn emit(&self, event: PipelineEvent) {
+            self.events.lock().unwrap().push(event);
+        }
+    }
+
+    fn test_controller(view_state: Arc<SharedViewState>) -> UiController {
+        let sink = RecordingSink::new();
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(IdleAudio));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
+        let settings = Arc::new(SettingsUseCase::new(
+            Arc::new(MemoryConfigRepository::new(AppConfig::default())),
+            Arc::new(NoopRiskySettingsExecutor),
+            AppConfig::default(),
+        ));
+        let load_preset_uc = Arc::new(LoadPresetUseCase::new(
+            Arc::new(EmptyPresetRepo),
+            Arc::new(IdentityPresetComposition),
+            PresetBuffers {
+                schemas: Arc::new(RwLock::new(vec![])),
+                command_nodes: Arc::new(RwLock::new(vec![])),
+            },
+            stt.clone(),
+        ));
+        let voice_input_enabled = Arc::new(AtomicBool::new(true));
+        let execute_uc = Arc::new(ExecuteCommandUseCase::new(
+            Arc::new(NoopKeyboard),
+            Arc::new(NoopAnalyzer),
+            sink.clone(),
+            Arc::new(RwLock::new(vec![])),
+            ExecuteCommandOptions::default(),
+            voice_input_enabled.clone(),
+            Arc::new(NoopSystemCommandEffects),
+        ));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(IdleVad)));
+        let stop_uc = Arc::new(StopListeningUseCase::new(
+            audio.clone(),
+            stt.clone(),
+            sink.clone(),
+        ));
+        let start_uc = Arc::new(StartListeningUseCase::new(
+            audio.clone(),
+            vad,
+            stt.clone(),
+            sink.clone(),
+            Arc::new(FixedClock(0)),
+        ));
+
+        UiController::new(
+            start_uc,
+            stop_uc,
+            execute_uc,
+            sink,
+            audio,
+            load_preset_uc,
+            view_state,
+            voice_input_enabled,
+            settings,
+            ApplyJob::default(),
+        )
+    }
+
+    #[test]
+    fn handle_stop_listening_sets_idle() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        {
+            let mut s = view_state.write().unwrap();
+            s.status = PipelineStatus::Running;
+        }
+        let controller = test_controller(view_state.clone());
+
+        controller.handle(AppUiCommand::StopListening);
+
+        assert_eq!(view_state.read().unwrap().status, PipelineStatus::Idle);
+    }
+
+    #[test]
+    fn handle_open_advanced_settings_opens_modal_with_draft() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let mut cfg = AppConfig::default();
+        cfg.keyboard.default_delay_ms = 77;
+        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+
+        controller.handle(AppUiCommand::OpenAdvancedSettings);
+
+        let s = view_state.read().unwrap();
+        assert!(s.advanced_settings_open);
+        assert_eq!(
+            s.advanced_settings_draft
+                .as_ref()
+                .unwrap()
+                .keyboard
+                .default_delay_ms,
+            77
+        );
+    }
+
+    #[test]
+    fn handle_persist_event_log_filter_updates_view_filter() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let filter = EventFilter {
+            audio: false,
+            speech: true,
+            stt: true,
+            command: true,
+            error: true,
+        };
+
+        controller.handle(AppUiCommand::PersistEventLogFilter {
+            filter: filter.clone(),
+            now_secs: 1.0,
+        });
+
+        assert_eq!(view_state.read().unwrap().event_filter, filter);
+        let active = controller.settings().active_snapshot().unwrap();
+        assert!(!active.ui.event_log_filter.audio);
+    }
 
     #[test]
     fn stt_config_for_status_ignores_closed_modal_draft() {

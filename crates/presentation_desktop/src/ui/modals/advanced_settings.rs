@@ -2,6 +2,7 @@ use egui::{Frame, Margin, Modal, RichText, ScrollArea};
 
 use mech_comm_application::dto::{KeyInputMode, SttEngineKind};
 
+use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::SharedViewState;
 use crate::controller::UiController;
 use crate::model_picker::{sherpa_folder_row, silero_onnx_row, vosk_folder_row, ModelSuggestions};
@@ -35,7 +36,7 @@ pub(crate) fn advanced_settings_window(
                     .show(ui, |ui| {
                         modal_header(ui, "ADVANCED SETTINGS", "CLOSE", || {
                             store_draft = false;
-                            controller.close_advanced_settings();
+                            controller.handle(AppUiCommand::CloseAdvancedSettings);
                         });
                         ui.label(
                             RichText::new(
@@ -243,7 +244,9 @@ pub(crate) fn advanced_settings_window(
                             )
                             .clicked()
                             {
-                                controller.on_apply_risky_clicked(draft.clone());
+                                controller.handle(AppUiCommand::ApplyRiskySettings {
+                                    draft: draft.clone(),
+                                });
                             }
                             if retro_theme::physical_button(
                                 ui,
@@ -253,8 +256,8 @@ pub(crate) fn advanced_settings_window(
                             .clicked()
                             {
                                 store_draft = false;
-                                controller.on_discard_risky_clicked();
-                                controller.close_advanced_settings();
+                                controller.handle(AppUiCommand::DiscardRiskySettings);
+                                controller.handle(AppUiCommand::CloseAdvancedSettings);
                             }
                         });
 
@@ -273,6 +276,6 @@ pub(crate) fn advanced_settings_window(
             });
     });
     if modal_response.should_close() {
-        controller.close_advanced_settings();
+        controller.handle(AppUiCommand::CloseAdvancedSettings);
     }
 }

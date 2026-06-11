@@ -211,7 +211,9 @@ presentation_desktop/src/
 
 ### TD-GUI-007 — Introduce `AppUiCommand` and central handler
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P2
 - **Effort:** medium
 - **Depends on:** TD-GUI-001, TD-GUI-002 (recommended)
@@ -223,10 +225,10 @@ presentation_desktop/src/
 
 **Acceptance criteria:**
 
-- [ ] Command enum covers start/stop, preset change, modal open/close, apply/discard, filter persist, side-panel persist.
-- [ ] At least 5 unit tests for non-egui transitions.
-- [ ] Existing UI behavior unchanged.
-- [ ] `cargo test --workspace` pass.
+- [x] Command enum covers start/stop, preset change, modal open/close, apply/discard, filter persist, side-panel persist.
+- [x] At least 5 unit tests for non-egui transitions.
+- [x] Existing UI behavior unchanged.
+- [x] `cargo test --workspace` pass.
 
 **Skills:** `rust-egui-desktop-development`, `rust-skills`.
 

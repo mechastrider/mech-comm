@@ -1,4 +1,5 @@
 pub mod app;
+pub mod app_ui_command;
 pub mod app_view_state;
 pub mod background_job;
 pub mod controller;

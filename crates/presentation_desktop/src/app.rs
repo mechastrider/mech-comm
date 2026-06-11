@@ -4,7 +4,8 @@ use std::time::Duration;
 use eframe::App;
 use egui::{Frame, Margin, Stroke};
 
-use crate::app_view_state::{EventFilter, PipelineStatus, SharedViewState, UiFrameSnapshot};
+use crate::app_ui_command::AppUiCommand;
+use crate::app_view_state::{PipelineStatus, SharedViewState, UiFrameSnapshot};
 use crate::controller::UiController;
 use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
@@ -47,13 +48,14 @@ impl MechCommApp {
 }
 
 fn apply_event_filter_change(
-    state: &SharedViewState,
     controller: &UiController,
-    filter: EventFilter,
+    filter: crate::app_view_state::EventFilter,
     now: f64,
 ) {
-    controller.persist_event_log_filter(&filter, now);
-    state.write().unwrap().event_filter = filter;
+    controller.handle(AppUiCommand::PersistEventLogFilter {
+        filter,
+        now_secs: now,
+    });
 }
 
 impl App for MechCommApp {
@@ -180,7 +182,7 @@ impl App for MechCommApp {
         };
 
         if let Some(filter) = filter_change {
-            apply_event_filter_change(&self.state, &self.controller, filter, now);
+            apply_event_filter_change(&self.controller, filter, now);
         }
 
         let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));
@@ -208,6 +210,6 @@ impl App for MechCommApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.controller.on_stop_clicked();
+        self.controller.handle(AppUiCommand::StopListening);
     }
 }

@@ -5,6 +5,7 @@ use egui::{
     ViewportCommand,
 };
 
+use crate::app_ui_command::AppUiCommand;
 use crate::app_view_state::{PipelineStatus, StageStatus, UiFrameSnapshot};
 use crate::controller::UiController;
 use crate::retro_theme::{self, IndicatorLight};
@@ -126,9 +127,9 @@ pub(crate) fn top_panel_controls(ui: &mut Ui, controller: &UiController, frame: 
             .clicked()
             {
                 if is_idle {
-                    controller.on_start_clicked();
+                    controller.handle(AppUiCommand::StartListening);
                 } else {
-                    controller.on_stop_clicked();
+                    controller.handle(AppUiCommand::StopListening);
                 }
             }
             retro_theme::cockpit_indicator(ui, status_label, status_light, &status_hover);
@@ -141,7 +142,7 @@ pub(crate) fn top_panel_controls(ui: &mut Ui, controller: &UiController, frame: 
             )
             .clicked()
             {
-                controller.toggle_voice_input_enabled();
+                controller.handle(AppUiCommand::ToggleVoiceInput);
             }
             retro_theme::voice_carrier_scope(
                 ui,
