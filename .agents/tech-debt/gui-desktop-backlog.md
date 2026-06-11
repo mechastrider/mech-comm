@@ -398,3 +398,4 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-10 | TD-GUI-004 done: `ModelScanCache` background worker (`ModelScanStatus` idle/running/done), `tick`/`poll` API |
 | 2026-06-10 | TD-GUI-005 done: `UiFrameSnapshot::capture` (one read, no lock during render); filter persist via `apply_event_filter_change` |
 | 2026-06-11 | TD-GUI-006 done: `LoggedPipelineEvent` preformats at `push_event`; `FilteredEventLogCache` for copy; `event_log` module |
+| 2026-06-11 | TD-GUI-007 done: `AppUiCommand` + `UiController::handle`; pure transitions in `app_ui_command.rs`; UI call sites routed through handle |
