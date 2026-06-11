@@ -2,42 +2,68 @@
 
 Голосовое управление играми: распознавание речи в реальном времени, пресеты команд и эмуляция клавиатуры (Windows).
 
-Реализация — **Rust**, desktop GUI на **egui** (`eframe`), workspace в **корне этого репозитория**.
+Реализация — **Rust** (workspace в корне репозитория), desktop GUI на **egui** (`eframe`).
 
 ## Быстрый старт
 
 Из корня репозитория:
 
 ```powershell
-cargo run -p mech-comm-bootstrap
+# полный пайплайн (нужны модели и Cargo features — см. ниже)
+cargo run -p mech-comm-bootstrap --features vosk
+
+# UI и настройки без микрофона, VAD, STT и клавиатуры
+cargo run -p mech-comm-bootstrap -- --fake
 ```
 
-Сборка только UI (без headless bootstrap):
+Только UI (без bootstrap):
 
 ```powershell
 cargo run -p mech-comm-presentation-desktop --bin mech-comm-ui
 ```
 
-Релизный бинарник под Windows MSVC:
+Релиз под Windows MSVC:
 
 ```powershell
-cargo build --release -p mech-comm-bootstrap --target x86_64-pc-windows-msvc
+cargo build --release -p mech-comm-bootstrap --features vosk --target x86_64-pc-windows-msvc
 ```
 
-Скрипт ZIP-дистрибутива: [scripts/build_release.ps1](scripts/build_release.ps1).
+ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps1).
 
-## Модели и конфиг
+### CLI
 
-- Скопируйте [config.example.yaml](config.example.yaml) в `config.yaml` и укажите пути к моделям (как в примере: каталог Vosk и файл `.onnx` для VAD).
-- Рабочие файлы удобно держать в каталоге `./models/` в корне репозитория (рядом с `config.yaml`); подробности — [dist-readme.txt](dist-readme.txt).
+| Флаг | Описание |
+|------|----------|
+| `--config <path>` | путь к конфигу (по умолчанию `config.yaml`) |
+| `--log-level <lvl>` | `trace` / `debug` / `info` / `warn` / `error` |
+| `--fake` | заглушки вместо audio/VAD/STT/keyboard |
 
-### Откуда скачать модели
+## Конфигурация и модели
 
-- **Vosk (распознавание речи)** — официальный список моделей: [https://alphacephei.com/vosk/models](https://alphacephei.com/vosk/models). Скачайте архив (например `vosk-model-small-ru-0.22`), распакуйте в `models/` так, чтобы в `config.yaml` путь указывал на папку с `am`, `conf`, `graph` внутри (как в комментариях к `config.example.yaml`).
-- **Silero VAD (детекция речи)** — репозиторий проекта: [https://github.com/snakers4/silero-vad](https://github.com/snakers4/silero-vad). Нужен ONNX-файл модели (например `silero_vad.onnx` из релизов или документации репозитория); положите его в `models/` и пропишите путь в `config.yaml`.
+- Дефолты в коде (`AppConfig::default()`); шаблон — [config.example.yaml](config.example.yaml).
+- Пользовательский `config.yaml` в корне не коммитится; создаётся при первом сохранении из UI.
+- Модели удобно держать в `./models/` (пути — в `config.example.yaml`).
 
-Пресеты JSON — каталог [presets/](presets/) рядом с рабочей директорией процесса.
+**STT-движки** (поле `stt.engine` в конфиге):
+
+| Движок | Cargo feature | Заметки |
+|--------|---------------|---------|
+| `vosk` (по умолчанию) | `vosk` | [модели Vosk](https://alphacephei.com/vosk/models) |
+| `sherpa` | `sherpa` | streaming ONNX; см. [docs/SHERPA_ONNX.md](docs/SHERPA_ONNX.md) |
+
+**VAD:** Silero ONNX — [silero-vad](https://github.com/snakers4/silero-vad).
+
+**Пресеты** JSON — каталог [presets/](presets/) (MW5 и др.); читается из `./presets/` относительно рабочей директории процесса.
+
+## Платформы
+
+- **Windows** — полный пайплайн, эмуляция клавиатуры (`SendInput`).
+- **Linux** — разработка, CI, UI (`--fake`); реальный ввод клавиш недоступен.
+
+## Документация
+
+Подробности по архитектуре, STT, тестам и анализатору команд — [docs/README.md](docs/README.md).
 
 ## Лицензия
 
-MIT. Текст: [LICENSE](LICENSE).
+MIT — [LICENSE](LICENSE).
