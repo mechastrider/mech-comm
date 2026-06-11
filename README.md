@@ -28,7 +28,7 @@ cargo run -p mech-comm-presentation-desktop --bin mech-comm-ui
 cargo build --release -p mech-comm-bootstrap --features vosk --target x86_64-pc-windows-msvc
 ```
 
-ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps1).
+ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps1) (в архиве — [dist-readme.txt](dist-readme.txt) как `README.txt`).
 
 ### CLI
 
@@ -54,6 +54,43 @@ ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps
 **VAD:** Silero ONNX — [silero-vad](https://github.com/snakers4/silero-vad).
 
 **Пресеты** JSON — каталог [presets/](presets/) (MW5 и др.); читается из `./presets/` относительно рабочей директории процесса.
+
+### Dev diagnostics
+
+Включите в `config.yaml` блок `dev` (см. [config.example.yaml](config.example.yaml)):
+
+```yaml
+dev:
+  enabled: true
+  diagnostics:
+    dir: ./var/diag
+    max_sessions: 20
+    log_jsonl: true
+    write_audio_segments: true   # WAV сегментов в session-*/audio/
+    include_prebuffer_in_audio: true
+```
+
+При `enabled: true` создаётся сессия в `var/diag/session-<timestamp>-<pid>/`: `session_meta.json`, `events.jsonl` (события пайплайна), опционально WAV utterance. Старые сессии ротируются по `max_sessions`.
+
+## Тесты
+
+Из корня репозитория:
+
+```powershell
+cargo fmt --all --check
+cargo test --workspace
+```
+
+Критичный интеграционный набор команд: `tests/mw5_integration_v3.rs` (STT → анализ → execution gate → клавиатура).
+
+Тяжёлые STT-тесты помечены `#[ignore]` и требуют модели + Cargo features:
+
+```powershell
+cargo test --test vosk_stt_integration --features vosk -- --ignored
+cargo test --test sherpa_stt_integration --features sherpa -- --ignored
+```
+
+Подробнее — [docs/README.md](docs/README.md) (раздел «Поведение и домен»).
 
 ## Платформы
 
