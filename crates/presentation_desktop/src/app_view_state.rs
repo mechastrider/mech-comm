@@ -356,12 +356,24 @@ mod tests {
     #[test]
     fn event_filter_default_matches_all_categories() {
         let filter = EventFilter::default();
-        assert!(filter.matches(&PipelineEvent::AudioStarted {
-            device: "mic".into(),
-        }));
-        assert!(filter.matches(&PipelineEvent::Error {
-            source: "audio".into(),
-            context: "x".into(),
-        }));
+        let events = [
+            PipelineEvent::AudioStopped,
+            PipelineEvent::SpeechEnd { at_ms: 0 },
+            PipelineEvent::PartialText { text: "x".into() },
+            PipelineEvent::CommandRecognized {
+                schema_id: "fire".into(),
+                confidence: 1.0,
+            },
+            PipelineEvent::Error {
+                source: "stt".into(),
+                context: "x".into(),
+            },
+        ];
+        for event in events {
+            assert!(
+                filter.matches(&event),
+                "default filter should match {event:?}"
+            );
+        }
     }
 }

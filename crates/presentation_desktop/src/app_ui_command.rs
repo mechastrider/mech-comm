@@ -1,6 +1,6 @@
-use mech_comm_application::dto::{AppConfig, ConfigSaveState, SidePanelState};
+use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SidePanelState};
 
-use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus};
+use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus, StageStatus};
 
 /// User-driven UI transitions dispatched through [`crate::controller::UiController::handle`].
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +109,50 @@ pub fn apply_apply_job_failure(state: &mut AppViewState, message: String) {
 
 pub fn apply_event_log_filter(state: &mut AppViewState, filter: EventFilter) {
     state.event_filter = filter;
+}
+
+/// Updates pipeline stage indicators and metrics from a single [`PipelineEvent`].
+pub fn apply_event_to_stages(state: &mut AppViewState, event: &PipelineEvent) {
+    match event {
+        PipelineEvent::AudioStarted { .. } => {
+            state.stages.mic = StageStatus::Ok;
+        }
+        PipelineEvent::AudioStopped => {
+            state.stages.reset_all();
+        }
+        PipelineEvent::SpeechStart { .. } => {
+            state.stages.vad = StageStatus::Ok;
+        }
+        PipelineEvent::SpeechEnd { .. } => {
+            state.stages.vad = StageStatus::Idle;
+        }
+        PipelineEvent::PartialText { .. } => {
+            state.stages.stt = StageStatus::Ok;
+        }
+        PipelineEvent::FinalText { latency_ms, .. } => {
+            state.stages.stt = StageStatus::Ok;
+            state.metrics.push_latency(*latency_ms);
+        }
+        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandBlocked { .. } => {
+            state.stages.input = StageStatus::Ok;
+        }
+        PipelineEvent::CommandExecuted { .. } => {
+            state.stages.input = StageStatus::Ok;
+            state.metrics.command_count += 1;
+        }
+        PipelineEvent::Error { source, context } => {
+            state.metrics.error_count += 1;
+            let msg = context.clone();
+            match source.as_str() {
+                "audio" => state.stages.mic = StageStatus::Error(msg),
+                "vad" => state.stages.vad = StageStatus::Error(msg),
+                "stt" => state.stages.stt = StageStatus::Error(msg),
+                "keyboard" => state.stages.input = StageStatus::Error(msg),
+                _ => {}
+            }
+        }
+        PipelineEvent::PresetChanged { .. } => {}
+    }
 }
 
 #[cfg(test)]
@@ -238,5 +282,128 @@ mod tests {
                 .first_run_completed,
             false
         );
+    }
+
+    #[test]
+    fn apply_event_to_stages_per_event_type() {
+        let mut s = AppViewState::default();
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::AudioStarted {
+                device: "mic".into(),
+            },
+        );
+        assert_eq!(s.stages.mic, StageStatus::Ok);
+
+        apply_event_to_stages(&mut s, &PipelineEvent::SpeechStart { at_ms: 1 });
+        assert_eq!(s.stages.vad, StageStatus::Ok);
+
+        apply_event_to_stages(&mut s, &PipelineEvent::SpeechEnd { at_ms: 2 });
+        assert_eq!(s.stages.vad, StageStatus::Idle);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::PartialText {
+                text: "fire".into(),
+            },
+        );
+        assert_eq!(s.stages.stt, StageStatus::Ok);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::FinalText {
+                text: "fire".into(),
+                latency_ms: 42,
+            },
+        );
+        assert_eq!(s.metrics.avg_latency_ms(), 42.0);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::CommandRecognized {
+                schema_id: "fire".into(),
+                confidence: 0.9,
+            },
+        );
+        assert_eq!(s.stages.input, StageStatus::Ok);
+        assert_eq!(s.metrics.command_count, 0);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::CommandBlocked {
+                schema_id: "mute".into(),
+                confidence: 1.0,
+            },
+        );
+        assert_eq!(s.stages.input, StageStatus::Ok);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::CommandExecuted {
+                schema_id: "fire".into(),
+                action: "tap F".into(),
+            },
+        );
+        assert_eq!(s.metrics.command_count, 1);
+
+        let stages_before_preset = s.stages.clone();
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::PresetChanged {
+                preset_id: "mw5".into(),
+            },
+        );
+        assert_eq!(s.stages.mic, stages_before_preset.mic);
+
+        apply_event_to_stages(&mut s, &PipelineEvent::AudioStopped);
+        assert_eq!(s.stages.mic, StageStatus::Idle);
+        assert_eq!(s.stages.vad, StageStatus::Idle);
+    }
+
+    #[test]
+    fn apply_event_to_stages_errors_route_to_stage_by_source() {
+        for (source, context) in [
+            ("audio", "mic fail"),
+            ("vad", "vad fail"),
+            ("stt", "stt fail"),
+            ("keyboard", "keyboard fail"),
+        ] {
+            let mut s = AppViewState::default();
+            apply_event_to_stages(
+                &mut s,
+                &PipelineEvent::Error {
+                    source: source.into(),
+                    context: context.into(),
+                },
+            );
+            assert_eq!(s.metrics.error_count, 1);
+            match source {
+                "audio" => {
+                    assert_eq!(s.stages.mic, StageStatus::Error(context.into()));
+                }
+                "vad" => {
+                    assert_eq!(s.stages.vad, StageStatus::Error(context.into()));
+                }
+                "stt" => {
+                    assert_eq!(s.stages.stt, StageStatus::Error(context.into()));
+                }
+                "keyboard" => {
+                    assert_eq!(s.stages.input, StageStatus::Error(context.into()));
+                }
+                _ => panic!("unexpected source"),
+            }
+        }
+
+        let mut s = AppViewState::default();
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::Error {
+                source: "unknown".into(),
+                context: "ignored".into(),
+            },
+        );
+        assert_eq!(s.metrics.error_count, 1);
+        assert_eq!(s.stages.mic, StageStatus::Idle);
     }
 }

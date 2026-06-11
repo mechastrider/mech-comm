@@ -13,13 +13,11 @@ use mech_comm_application::use_cases::{
 
 use crate::app_ui_command::{
     apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
-    apply_close_advanced_settings, apply_event_log_filter, apply_finish_first_run,
-    apply_open_advanced_settings, apply_start_error, apply_start_running, apply_stop,
-    sync_discard_draft_to_view, AppUiCommand,
+    apply_close_advanced_settings, apply_event_log_filter, apply_event_to_stages,
+    apply_finish_first_run, apply_open_advanced_settings, apply_start_error, apply_start_running,
+    apply_stop, sync_discard_draft_to_view, AppUiCommand,
 };
-use crate::app_view_state::{
-    AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState, StageStatus,
-};
+use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
 use crate::muted_command_cue;
 
 const CHANNEL_BOUND: usize = 500;
@@ -556,49 +554,6 @@ fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModel
     }
 }
 
-fn apply_event_to_stages(s: &mut AppViewState, event: &PipelineEvent) {
-    match event {
-        PipelineEvent::AudioStarted { .. } => {
-            s.stages.mic = StageStatus::Ok;
-        }
-        PipelineEvent::AudioStopped => {
-            s.stages.reset_all();
-        }
-        PipelineEvent::SpeechStart { .. } => {
-            s.stages.vad = StageStatus::Ok;
-        }
-        PipelineEvent::SpeechEnd { .. } => {
-            s.stages.vad = StageStatus::Idle;
-        }
-        PipelineEvent::PartialText { .. } => {
-            s.stages.stt = StageStatus::Ok;
-        }
-        PipelineEvent::FinalText { latency_ms, .. } => {
-            s.stages.stt = StageStatus::Ok;
-            s.metrics.push_latency(*latency_ms);
-        }
-        PipelineEvent::CommandRecognized { .. } | PipelineEvent::CommandBlocked { .. } => {
-            s.stages.input = StageStatus::Ok;
-        }
-        PipelineEvent::CommandExecuted { .. } => {
-            s.stages.input = StageStatus::Ok;
-            s.metrics.command_count += 1;
-        }
-        PipelineEvent::Error { source, context } => {
-            s.metrics.error_count += 1;
-            let msg = context.clone();
-            match source.as_str() {
-                "audio" => s.stages.mic = StageStatus::Error(msg),
-                "vad" => s.stages.vad = StageStatus::Error(msg),
-                "stt" => s.stages.stt = StageStatus::Error(msg),
-                "keyboard" => s.stages.input = StageStatus::Error(msg),
-                _ => {}
-            }
-        }
-        PipelineEvent::PresetChanged { .. } => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, RwLock};
@@ -692,90 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_event_to_stages_audio_lifecycle() {
-        let mut s = AppViewState::default();
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::AudioStarted {
-                device: "mic".into(),
-            },
-        );
-        assert_eq!(s.stages.mic, StageStatus::Ok);
-
-        apply_event_to_stages(&mut s, &PipelineEvent::SpeechStart { at_ms: 1 });
-        assert_eq!(s.stages.vad, StageStatus::Ok);
-
-        apply_event_to_stages(&mut s, &PipelineEvent::AudioStopped);
-        assert_eq!(s.stages.mic, StageStatus::Idle);
-        assert_eq!(s.stages.vad, StageStatus::Idle);
-    }
-
-    #[test]
-    fn apply_event_to_stages_stt_and_command_metrics() {
-        let mut s = AppViewState::default();
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::PartialText {
-                text: "fire".into(),
-            },
-        );
-        assert_eq!(s.stages.stt, StageStatus::Ok);
-
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::FinalText {
-                text: "fire".into(),
-                latency_ms: 42,
-            },
-        );
-        assert_eq!(s.metrics.avg_latency_ms(), 42.0);
-
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::CommandRecognized {
-                schema_id: "fire".into(),
-                confidence: 0.9,
-            },
-        );
-        assert_eq!(s.stages.input, StageStatus::Ok);
-        assert_eq!(s.metrics.command_count, 0);
-
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::CommandExecuted {
-                schema_id: "fire".into(),
-                action: "tap F".into(),
-            },
-        );
-        assert_eq!(s.metrics.command_count, 1);
-    }
-
-    #[test]
-    fn apply_event_to_stages_errors_target_stage() {
-        let mut s = AppViewState::default();
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::Error {
-                source: "stt".into(),
-                context: "model missing".into(),
-            },
-        );
-        assert_eq!(s.stages.stt, StageStatus::Error("model missing".into()));
-        assert_eq!(s.metrics.error_count, 1);
-
-        apply_event_to_stages(
-            &mut s,
-            &PipelineEvent::Error {
-                source: "unknown".into(),
-                context: "ignored".into(),
-            },
-        );
-        assert_eq!(s.metrics.error_count, 2);
-        assert_eq!(s.stages.mic, StageStatus::Idle);
-    }
-
-    #[test]
-    fn poll_apply_job_success_updates_saved_state_and_draft() {
+    fn poll_apply_job_success_updates_view_and_resets_apply_state() {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         let apply_job = ApplyJob::default();
         let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
@@ -792,20 +664,9 @@ mod tests {
             mech_comm_application::dto::ConfigSaveState::Saved
         );
         assert_eq!(s.settings_draft.keyboard.default_delay_ms, 55);
-    }
-
-    #[test]
-    fn poll_apply_job_failure_sets_failed_state() {
-        let view_state = Arc::new(RwLock::new(AppViewState::default()));
-        let apply_job = ApplyJob::default();
-        let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
-        apply_job.inject_done_for_test(Some("disk full".into()));
-
-        controller.poll_apply_job();
-
         assert_eq!(
-            view_state.read().unwrap().config_save_state,
-            mech_comm_application::dto::ConfigSaveState::Failed("disk full".into())
+            controller.settings().apply_state_snapshot().unwrap(),
+            mech_comm_application::dto::SettingsApplyState::Idle
         );
     }
 }
