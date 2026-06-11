@@ -20,7 +20,7 @@ use mech_comm_domain::{
 use mech_comm_presentation_desktop::app::MechCommApp;
 use mech_comm_presentation_desktop::app_view_state::{ApplyJob, SharedViewState};
 use mech_comm_presentation_desktop::controller::{
-    spawn_event_processor, ChannelEventSink, UiController,
+    spawn_event_processor, ChannelEventSink, UiController, UiDependencies,
 };
 
 use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
@@ -196,18 +196,18 @@ fn main() -> eframe::Result<()> {
     ));
     let apply_job = ApplyJob::new();
 
-    let controller = Arc::new(UiController::new(
+    let controller = Arc::new(UiController::new(UiDependencies {
         start_uc,
         stop_uc,
         execute_uc,
-        sink,
+        event_sink: sink,
         audio,
         load_preset_uc,
         view_state,
         voice_input_enabled,
         settings,
         apply_job,
-    ));
+    }));
 
     eframe::run_native(
         "Mech-Comm (demo)",

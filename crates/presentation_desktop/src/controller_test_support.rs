@@ -17,7 +17,7 @@ use mech_comm_domain::VadResult;
 use mech_comm_domain::{AppResult, AudioCaptureMetrics, AudioChunk, RecognitionResult};
 
 use crate::app_view_state::{ApplyJob, SharedViewState};
-use crate::controller::UiController;
+use crate::controller::{UiController, UiDependencies};
 
 struct NoopKeyboard;
 
@@ -186,16 +186,16 @@ pub(crate) fn test_controller_with_apply_job(
         Arc::new(FixedClock(0)),
     ));
 
-    UiController::new(
+    UiController::new(UiDependencies {
         start_uc,
         stop_uc,
         execute_uc,
-        sink,
+        event_sink: sink,
         audio,
         load_preset_uc,
         view_state,
         voice_input_enabled,
         settings,
         apply_job,
-    )
+    })
 }
