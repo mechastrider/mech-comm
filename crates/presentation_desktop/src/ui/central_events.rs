@@ -1,14 +1,12 @@
-use egui::{Align, FontFamily, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+use egui::{Align, Color32, FontFamily, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+
+use mech_comm_application::dto::PipelineEvent;
 
 use crate::app_view_state::{EventFilter, UiFrameSnapshot};
-use crate::event_log::{event_display_color, FilteredEventLogCache};
+use crate::event_log::filtered_lines_for_copy;
 use crate::retro_theme;
 
-pub(crate) fn central_panel_events(
-    ui: &mut Ui,
-    frame: &UiFrameSnapshot,
-    filtered_cache: &mut FilteredEventLogCache,
-) -> Option<EventFilter> {
+pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Option<EventFilter> {
     let mut local = frame.event_filter.clone();
     let mut do_copy = false;
 
@@ -46,7 +44,7 @@ pub(crate) fn central_panel_events(
             .show(ui, |ui| {
                 if do_copy {
                     ui.ctx()
-                        .copy_text(filtered_cache.joined(&frame.events, &local));
+                        .copy_text(filtered_lines_for_copy(&frame.events, &local));
                 }
 
                 let space = ui.available_size();
@@ -58,7 +56,7 @@ pub(crate) fn central_panel_events(
                     .max_height(space.y)
                     .show(ui, |ui| {
                         for entry in &frame.events {
-                            if !local.matches(&entry.event) {
+                            if !local.matches_category(entry.category) {
                                 continue;
                             }
                             let line = RichText::new(entry.formatted.as_str())
@@ -91,6 +89,22 @@ pub(crate) fn central_panel_events(
         Some(local)
     } else {
         None
+    }
+}
+
+fn event_display_color(event: &PipelineEvent) -> Option<Color32> {
+    match event {
+        PipelineEvent::Error { .. } => Some(Color32::from_rgb(255, 120, 120)),
+        PipelineEvent::CommandBlocked { .. } => Some(retro_theme::YELLOW_BRIGHT),
+        PipelineEvent::CommandRecognized { .. }
+        | PipelineEvent::CommandExecuted { .. }
+        | PipelineEvent::PresetChanged { .. } => Some(retro_theme::GREEN_BRIGHT),
+        PipelineEvent::PartialText { .. } => Some(retro_theme::TEXT_DIM),
+        PipelineEvent::FinalText { .. } => Some(retro_theme::AMBER),
+        PipelineEvent::AudioStarted { .. }
+        | PipelineEvent::AudioStopped
+        | PipelineEvent::SpeechStart { .. }
+        | PipelineEvent::SpeechEnd { .. } => Some(Color32::from_rgb(0x99, 0x99, 0x99)),
     }
 }
 

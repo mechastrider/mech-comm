@@ -139,7 +139,11 @@ impl Default for EventFilter {
 
 impl EventFilter {
     pub fn matches(&self, event: &PipelineEvent) -> bool {
-        match EventCategory::from(event) {
+        self.matches_category(EventCategory::from(event))
+    }
+
+    pub fn matches_category(&self, category: EventCategory) -> bool {
+        match category {
             EventCategory::Audio => self.audio,
             EventCategory::Speech => self.speech,
             EventCategory::Stt => self.stt,
@@ -181,7 +185,7 @@ pub struct AppViewState {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub events: Vec<LoggedPipelineEvent>,
+    pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
     /// Input devices from the last refresh (names for UI, ids for config).
     pub devices: Vec<String>,
@@ -250,7 +254,7 @@ pub struct UiFrameSnapshot {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub events: Vec<LoggedPipelineEvent>,
+    pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
     pub devices: Vec<String>,
     pub selected_device: Option<usize>,
