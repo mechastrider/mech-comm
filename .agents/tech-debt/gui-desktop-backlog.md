@@ -236,7 +236,9 @@ presentation_desktop/src/
 
 ### TD-GUI-008 — Unit tests for controller and view-state logic
 
-- **Status:** `todo`
+- **Status:** `done`
+- **Started:** 2026-06-11
+- **Completed:** 2026-06-11
 - **Priority:** P2
 - **Effort:** small–medium
 - **Depends on:** TD-GUI-007 (recommended, not strict)

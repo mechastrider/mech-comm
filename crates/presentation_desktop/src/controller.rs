@@ -605,7 +605,7 @@ mod tests {
 
     use mech_comm_application::dto::AppConfig;
 
-    use crate::controller_test_support::test_controller;
+    use crate::controller_test_support::{test_controller, test_controller_with_apply_job};
 
     use super::*;
 
@@ -689,5 +689,123 @@ mod tests {
         s.advanced_settings_open = true;
 
         assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
+    }
+
+    #[test]
+    fn apply_event_to_stages_audio_lifecycle() {
+        let mut s = AppViewState::default();
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::AudioStarted {
+                device: "mic".into(),
+            },
+        );
+        assert_eq!(s.stages.mic, StageStatus::Ok);
+
+        apply_event_to_stages(&mut s, &PipelineEvent::SpeechStart { at_ms: 1 });
+        assert_eq!(s.stages.vad, StageStatus::Ok);
+
+        apply_event_to_stages(&mut s, &PipelineEvent::AudioStopped);
+        assert_eq!(s.stages.mic, StageStatus::Idle);
+        assert_eq!(s.stages.vad, StageStatus::Idle);
+    }
+
+    #[test]
+    fn apply_event_to_stages_stt_and_command_metrics() {
+        let mut s = AppViewState::default();
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::PartialText {
+                text: "fire".into(),
+            },
+        );
+        assert_eq!(s.stages.stt, StageStatus::Ok);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::FinalText {
+                text: "fire".into(),
+                latency_ms: 42,
+            },
+        );
+        assert_eq!(s.metrics.avg_latency_ms(), 42.0);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::CommandRecognized {
+                schema_id: "fire".into(),
+                confidence: 0.9,
+            },
+        );
+        assert_eq!(s.stages.input, StageStatus::Ok);
+        assert_eq!(s.metrics.command_count, 0);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::CommandExecuted {
+                schema_id: "fire".into(),
+                action: "tap F".into(),
+            },
+        );
+        assert_eq!(s.metrics.command_count, 1);
+    }
+
+    #[test]
+    fn apply_event_to_stages_errors_target_stage() {
+        let mut s = AppViewState::default();
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::Error {
+                source: "stt".into(),
+                context: "model missing".into(),
+            },
+        );
+        assert_eq!(s.stages.stt, StageStatus::Error("model missing".into()));
+        assert_eq!(s.metrics.error_count, 1);
+
+        apply_event_to_stages(
+            &mut s,
+            &PipelineEvent::Error {
+                source: "unknown".into(),
+                context: "ignored".into(),
+            },
+        );
+        assert_eq!(s.metrics.error_count, 2);
+        assert_eq!(s.stages.mic, StageStatus::Idle);
+    }
+
+    #[test]
+    fn poll_apply_job_success_updates_saved_state_and_draft() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let apply_job = ApplyJob::default();
+        let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
+        let mut draft = AppConfig::default();
+        draft.keyboard.default_delay_ms = 55;
+        controller.settings().set_draft(draft.clone()).unwrap();
+        apply_job.inject_done_for_test(None);
+
+        controller.poll_apply_job();
+
+        let s = view_state.read().unwrap();
+        assert_eq!(
+            s.config_save_state,
+            mech_comm_application::dto::ConfigSaveState::Saved
+        );
+        assert_eq!(s.settings_draft.keyboard.default_delay_ms, 55);
+    }
+
+    #[test]
+    fn poll_apply_job_failure_sets_failed_state() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let apply_job = ApplyJob::default();
+        let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
+        apply_job.inject_done_for_test(Some("disk full".into()));
+
+        controller.poll_apply_job();
+
+        assert_eq!(
+            view_state.read().unwrap().config_save_state,
+            mech_comm_application::dto::ConfigSaveState::Failed("disk full".into())
+        );
     }
 }

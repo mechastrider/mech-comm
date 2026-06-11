@@ -328,4 +328,40 @@ mod tests {
         s.push_event(PipelineEvent::PartialText { text: "x".into() });
         assert_eq!(s.events.len(), 3);
     }
+
+    #[test]
+    fn event_filter_matches_category_flags() {
+        let filter = EventFilter {
+            audio: false,
+            speech: true,
+            stt: false,
+            command: true,
+            error: false,
+        };
+        assert!(!filter.matches(&PipelineEvent::AudioStopped));
+        assert!(filter.matches(&PipelineEvent::SpeechEnd { at_ms: 0 }));
+        assert!(!filter.matches(&PipelineEvent::FinalText {
+            text: "x".into(),
+            latency_ms: 1,
+        }));
+        assert!(filter.matches(&PipelineEvent::CommandBlocked {
+            schema_id: "mute".into(),
+            confidence: 1.0,
+        }));
+        assert!(filter.matches(&PipelineEvent::PresetChanged {
+            preset_id: "mw5".into(),
+        }));
+    }
+
+    #[test]
+    fn event_filter_default_matches_all_categories() {
+        let filter = EventFilter::default();
+        assert!(filter.matches(&PipelineEvent::AudioStarted {
+            device: "mic".into(),
+        }));
+        assert!(filter.matches(&PipelineEvent::Error {
+            source: "audio".into(),
+            context: "x".into(),
+        }));
+    }
 }

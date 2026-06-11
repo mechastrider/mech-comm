@@ -193,6 +193,18 @@ mod tests {
     }
 
     #[test]
+    fn apply_apply_job_failure_sets_failed_state() {
+        let mut state = AppViewState::default();
+
+        apply_apply_job_failure(&mut state, "disk full".into());
+
+        assert_eq!(
+            state.config_save_state,
+            ConfigSaveState::Failed("disk full".into())
+        );
+    }
+
+    #[test]
     fn apply_apply_job_success_refreshes_draft_and_filter() {
         let mut state = AppViewState::default();
         let mut draft = AppConfig::default();
