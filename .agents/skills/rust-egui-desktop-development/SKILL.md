@@ -422,16 +422,16 @@ Use `eframe::Storage` / `App::save` for lightweight eframe app persistence. For 
 Recommended split:
 
 ```text
-settings.rs
+settings.rs (или SettingsUseCase в application)
   UserSettings
   SettingsDto
   load_settings()
   save_settings()
 
-app_state.rs
-  AppState
-  RuntimeState
-  UiState
+app_view_state.rs
+  AppViewState
+  SharedViewState
+  UiFrameSnapshot
 ```
 
 ### 10. Handle errors visibly
