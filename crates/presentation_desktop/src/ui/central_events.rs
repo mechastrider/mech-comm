@@ -2,16 +2,11 @@ use egui::{Align, Color32, FontFamily, Frame, Layout, Margin, RichText, ScrollAr
 
 use mech_comm_application::dto::PipelineEvent;
 
-use crate::app_view_state::{AppViewState, EventFilter};
+use crate::app_view_state::{EventFilter, UiFrameSnapshot};
 use crate::retro_theme;
 
-pub(crate) struct CentralPanelActions {
-    pub filter: Option<EventFilter>,
-}
-
-pub(crate) fn central_panel_events(ui: &mut Ui, view: &AppViewState) -> CentralPanelActions {
-    let filter = view.event_filter.clone();
-    let mut local = filter.clone();
+pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Option<EventFilter> {
+    let mut local = frame.event_filter.clone();
     let mut do_copy = false;
 
     let event_log_panel = retro_theme::panel_frame_no_stroke().show(ui, |ui| {
@@ -47,7 +42,7 @@ pub(crate) fn central_panel_events(ui: &mut Ui, view: &AppViewState) -> CentralP
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 if do_copy {
-                    let text: String = view
+                    let text: String = frame
                         .events
                         .iter()
                         .filter(|e| local.matches(e))
@@ -65,7 +60,7 @@ pub(crate) fn central_panel_events(ui: &mut Ui, view: &AppViewState) -> CentralP
                     .max_width(space.x)
                     .max_height(space.y)
                     .show(ui, |ui| {
-                        for event in &view.events {
+                        for event in &frame.events {
                             if !local.matches(event) {
                                 continue;
                             }
@@ -93,8 +88,10 @@ pub(crate) fn central_panel_events(ui: &mut Ui, view: &AppViewState) -> CentralP
         event_log_panel.response.rect,
     );
 
-    CentralPanelActions {
-        filter: if local != filter { Some(local) } else { None },
+    if local != frame.event_filter {
+        Some(local)
+    } else {
+        None
     }
 }
 

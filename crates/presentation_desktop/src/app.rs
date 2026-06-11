@@ -4,7 +4,7 @@ use std::time::Duration;
 use eframe::App;
 use egui::{Frame, Margin, Stroke};
 
-use crate::app_view_state::{PipelineStatus, SharedViewState};
+use crate::app_view_state::{EventFilter, PipelineStatus, SharedViewState, UiFrameSnapshot};
 use crate::controller::UiController;
 use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
@@ -46,6 +46,16 @@ impl MechCommApp {
     }
 }
 
+fn apply_event_filter_change(
+    state: &SharedViewState,
+    controller: &UiController,
+    filter: EventFilter,
+    now: f64,
+) {
+    controller.persist_event_log_filter(&filter, now);
+    state.write().unwrap().event_filter = filter;
+}
+
 impl App for MechCommApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = ctx.input(|i| i.time);
@@ -64,8 +74,7 @@ impl App for MechCommApp {
         self.controller.tick_settings_persist(now);
         self.controller.poll_apply_job();
 
-        let view_guard = self.state.read().unwrap();
-        let view = &*view_guard;
+        let frame = UiFrameSnapshot::capture(&self.state);
 
         egui::TopBottomPanel::top("top_panel")
             .frame(
@@ -90,7 +99,7 @@ impl App for MechCommApp {
                                 bottom: 8,
                             })
                             .show(ui, |ui| {
-                                top_panel_controls(ui, &self.controller, view);
+                                top_panel_controls(ui, &self.controller, &frame);
                             });
                     });
                 retro_theme::paint_top_panel_edges(
@@ -120,7 +129,7 @@ impl App for MechCommApp {
                         bottom_status_bar(
                             ui,
                             &self.controller,
-                            view,
+                            &frame,
                             now - self.session_started_secs,
                         );
                     });
@@ -152,31 +161,26 @@ impl App for MechCommApp {
         show_side_panel(
             ctx,
             &self.controller,
-            view,
+            &frame,
             now,
             self.side_panel_width,
             collapsed,
         );
 
-        let central_actions = egui::CentralPanel::default()
+        let filter_change = egui::CentralPanel::default()
             .frame(Frame::new().fill(retro_theme::PANEL_BG))
-            .show(ctx, |ui| central_panel_events(ui, view))
+            .show(ctx, |ui| central_panel_events(ui, &frame))
             .inner;
 
-        let advanced_settings_open = view.advanced_settings_open;
-        let first_run_wizard_open = view.first_run_wizard_open;
-        let scan_models = advanced_settings_open || first_run_wizard_open;
-        let repaint_ms = if view.status == PipelineStatus::Idle {
+        let scan_models = frame.advanced_settings_open || frame.first_run_wizard_open;
+        let repaint_ms = if frame.status == PipelineStatus::Idle {
             100
         } else {
             33
         };
 
-        drop(view_guard);
-
-        if let Some(filter) = central_actions.filter {
-            self.state.write().unwrap().event_filter = filter.clone();
-            self.controller.persist_event_log_filter(&filter, now);
+        if let Some(filter) = filter_change {
+            apply_event_filter_change(&self.state, &self.controller, filter, now);
         }
 
         let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));
@@ -186,7 +190,7 @@ impl App for MechCommApp {
             &self.controller,
             &self.state,
             model_suggestions,
-            advanced_settings_open,
+            frame.advanced_settings_open,
         );
         first_run_wizard_window(
             ctx,
@@ -194,7 +198,9 @@ impl App for MechCommApp {
             &self.state,
             now,
             model_suggestions,
-            first_run_wizard_open,
+            &frame.devices,
+            frame.selected_device,
+            frame.first_run_wizard_open,
         );
         window_resize_handles(ctx);
 

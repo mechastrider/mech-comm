@@ -5,7 +5,7 @@ use egui::{
     ViewportCommand,
 };
 
-use crate::app_view_state::{AppViewState, PipelineStatus, StageStatus};
+use crate::app_view_state::{PipelineStatus, StageStatus, UiFrameSnapshot};
 use crate::controller::UiController;
 use crate::retro_theme::{self, IndicatorLight};
 
@@ -83,11 +83,11 @@ pub(crate) fn window_title_bar(ui: &mut Ui, ctx: &egui::Context) {
     );
 }
 
-pub(crate) fn top_panel_controls(ui: &mut Ui, controller: &UiController, view: &AppViewState) {
-    let is_idle = view.status == PipelineStatus::Idle;
-    let pipeline_status = view.status.clone();
-    let stages = view.stages.clone();
-    let audio_level = view.metrics.audio_level;
+pub(crate) fn top_panel_controls(ui: &mut Ui, controller: &UiController, frame: &UiFrameSnapshot) {
+    let is_idle = frame.status == PipelineStatus::Idle;
+    let pipeline_status = frame.status.clone();
+    let stages = frame.stages.clone();
+    let audio_level = frame.metrics.audio_level;
     let voice_on = controller.voice_input_enabled().load(Ordering::Relaxed);
 
     ui.allocate_ui_with_layout(
@@ -194,11 +194,11 @@ fn stage_indicator_light(status: &StageStatus) -> IndicatorLight {
 pub(crate) fn bottom_status_bar(
     ui: &mut Ui,
     controller: &UiController,
-    view: &AppViewState,
+    frame: &UiFrameSnapshot,
     uptime_secs: f64,
 ) {
-    let status = view.status.clone();
-    let avg_latency = view.metrics.avg_latency_ms();
+    let status = frame.status.clone();
+    let avg_latency = frame.metrics.avg_latency_ms();
     let active = controller.settings().active_snapshot().ok();
     let (sample_rate, frame_ms) = match active {
         Some(cfg) => (cfg.audio.sample_rate, cfg.audio.frame_ms),

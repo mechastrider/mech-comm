@@ -4,7 +4,7 @@ use mech_comm_application::dto::{
     ConfigSaveState, KeyInputMode, SherpaHotwordsMode, SherpaMode, SttEngineKind,
 };
 
-use crate::app_view_state::AppViewState;
+use crate::app_view_state::UiFrameSnapshot;
 use crate::controller::UiController;
 use crate::retro_theme;
 
@@ -20,7 +20,7 @@ pub(crate) const SIDE_PANEL_CONTENT_RIGHT_GUTTER: f32 = 8.0;
 pub(crate) fn show_side_panel(
     ctx: &egui::Context,
     controller: &UiController,
-    view: &AppViewState,
+    frame: &UiFrameSnapshot,
     now: f64,
     side_panel_width: f32,
     collapsed: bool,
@@ -106,8 +106,8 @@ pub(crate) fn show_side_panel(
                             egui::Frame::new()
                                 .inner_margin(Margin::symmetric(8, 6))
                                 .show(ui, |ui| {
-                                    side_panel_settings(ui, controller, view, now);
-                                    side_panel_metrics(ui, view);
+                                    side_panel_settings(ui, controller, frame, now);
+                                    side_panel_metrics(ui, frame);
                                 });
                         },
                     );
@@ -117,7 +117,7 @@ pub(crate) fn show_side_panel(
         });
 }
 
-fn save_status_label(s: &crate::app_view_state::AppViewState) -> String {
+fn save_status_label(s: &UiFrameSnapshot) -> String {
     match &s.config_save_state {
         ConfigSaveState::Idle => String::new(),
         ConfigSaveState::Saving => "Config: saving…".into(),
@@ -134,13 +134,18 @@ fn apply_status_label(controller: &UiController) -> String {
     }
 }
 
-fn side_panel_settings(ui: &mut Ui, controller: &UiController, view: &AppViewState, now_secs: f64) {
+fn side_panel_settings(
+    ui: &mut Ui,
+    controller: &UiController,
+    frame: &UiFrameSnapshot,
+    now_secs: f64,
+) {
     ui.label(retro_theme::panel_heading("SETTINGS"));
     retro_theme::top_bar_accent_strip(ui);
     ui.add_space(4.0);
 
     {
-        let t = save_status_label(view);
+        let t = save_status_label(frame);
         if !t.is_empty() {
             ui.label(RichText::new(t).color(retro_theme::TEXT_DIM));
         }
@@ -179,8 +184,8 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, view: &AppViewSta
                 panel_state.sections.audio,
                 "section_audio",
                 |ui| {
-                    let devices = view.devices.clone();
-                    let selected_device = view.selected_device;
+                    let devices = frame.devices.clone();
+                    let selected_device = frame.selected_device;
 
                     ui.label(RichText::new("Device").color(retro_theme::TEXT_DIM));
                     let mut local_sel = selected_device.unwrap_or(0);
@@ -224,8 +229,8 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, view: &AppViewSta
                 panel_state.sections.presets,
                 "section_presets",
                 |ui| {
-                    let presets = view.presets.clone();
-                    let selected_preset = view.selected_preset.clone();
+                    let presets = frame.presets.clone();
+                    let selected_preset = frame.selected_preset.clone();
 
                     let current_text = selected_preset.as_deref().unwrap_or("(none)");
                     let combo_width = (ui.available_width() - 6.0).max(80.0);
@@ -399,12 +404,12 @@ fn side_panel_settings(ui: &mut Ui, controller: &UiController, view: &AppViewSta
     }
 }
 
-fn side_panel_metrics(ui: &mut Ui, view: &AppViewState) {
+fn side_panel_metrics(ui: &mut Ui, frame: &UiFrameSnapshot) {
     ui.add_space(8.0);
     ui.label(retro_theme::panel_heading("METRICS"));
     ui.add_space(4.0);
 
-    let avg_latency = view.metrics.avg_latency_ms();
+    let avg_latency = frame.metrics.avg_latency_ms();
     retro_theme::metric_gauge(
         ui,
         "Avg latency",
@@ -415,22 +420,22 @@ fn side_panel_metrics(ui: &mut Ui, view: &AppViewState) {
     retro_theme::metric_gauge(
         ui,
         "Commands",
-        (view.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
-        &view.metrics.command_count.to_string(),
+        (frame.metrics.command_count as f32 / 25.0).clamp(0.0, 1.0),
+        &frame.metrics.command_count.to_string(),
         retro_theme::AMBER_DIM,
     );
     retro_theme::metric_gauge(
         ui,
         "Errors",
-        (view.metrics.error_count as f32 / 10.0).clamp(0.0, 1.0),
-        &view.metrics.error_count.to_string(),
+        (frame.metrics.error_count as f32 / 10.0).clamp(0.0, 1.0),
+        &frame.metrics.error_count.to_string(),
         retro_theme::RED_ALERT,
     );
     retro_theme::metric_gauge(
         ui,
         "Dropped",
-        (view.metrics.dropped_chunks as f32 / 10.0).clamp(0.0, 1.0),
-        &view.metrics.dropped_chunks.to_string(),
+        (frame.metrics.dropped_chunks as f32 / 10.0).clamp(0.0, 1.0),
+        &frame.metrics.dropped_chunks.to_string(),
         retro_theme::AMBER_DIM,
     );
 }

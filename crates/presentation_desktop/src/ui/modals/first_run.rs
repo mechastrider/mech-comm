@@ -16,13 +16,13 @@ pub(crate) fn first_run_wizard_window(
     state: &SharedViewState,
     now_secs: f64,
     models: &ModelSuggestions,
+    devices: &[String],
+    selected_device: Option<usize>,
     open: bool,
 ) {
     if !open {
         return;
     }
-
-    let view = state.read().unwrap();
 
     let modal_response = Modal::new(egui::Id::new("mech_comm_first_run")).show(ctx, |ui| {
         ui.set_min_width(520.0);
@@ -49,10 +49,6 @@ pub(crate) fn first_run_wizard_window(
                 .fill(retro_theme::PANEL_BG)
                 .inner_margin(Margin::symmetric(12, 10))
                 .show(ui, |ui| {
-                    let devices = view.devices.clone();
-                    let selected_device = view.selected_device;
-                    drop(view);
-
                     let mut draft = {
                         let mut s = state.write().unwrap();
                         s.first_run_draft
