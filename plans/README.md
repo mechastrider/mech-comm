@@ -30,7 +30,7 @@ anywhere — no system deps needed.
 | 003 | Run clippy clean on Linux + enforce in CI | P2 | M* | — | BLOCKED (PAT lacks `workflow` scope — cannot push `.github/workflows/ci.yml`; keyboard already cfg-gated, no code change needed) |
 | 004 | Dev-diagnostics tests (session rotation, WAV writer) | P3 | M | — | DONE (fmt+review ok; compile/test pending CI) |
 | 005 | Fold ё→е in analyzer input; dedupe confusion patterns | P3 | S–M | — | DONE (fmt+review ok; compile/mw5 pending CI) |
-| 006 | Make UI snapshot honest + resolve egui version drift | P3 | S† | — | TODO |
+| 006 | Make UI snapshot honest + resolve egui version drift | P3 | S† | — | DONE (Path A/2b: renamed + honest doc + documented divergence; no version change) |
 | 007 | Docs: Linux dev setup + annotate config.example.yaml | P3 | S | — | TODO |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) |
