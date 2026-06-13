@@ -248,3 +248,11 @@ fn greedy_selects_best_scored_candidate() {
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].schema_id, "night_vision");
 }
+
+#[test]
+fn normalize_folds_yo_to_e() {
+    let a = PhoneticCommandAnalyzerV3::normalize_source_text("Чёрда даёт копьё");
+    let b = PhoneticCommandAnalyzerV3::normalize_source_text("Черда дает копье");
+    assert_eq!(a, b);
+    assert!(!a.contains('ё'));
+}

@@ -6,7 +6,11 @@ impl PhoneticCommandAnalyzerV3 {
     pub(super) fn normalize_source_text(text: &str) -> String {
         text.to_lowercase()
             .chars()
-            .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+            .map(|c| match c {
+                'ё' => 'е',
+                c if c.is_alphanumeric() => c,
+                _ => ' ',
+            })
             .collect::<String>()
     }
 
