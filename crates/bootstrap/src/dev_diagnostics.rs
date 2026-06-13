@@ -403,3 +403,153 @@ fn io_err(e: std::io::Error) -> mech_comm_domain::AppError {
         message: format!("wav io error: {e}"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    fn dir_names(root: &Path) -> BTreeSet<String> {
+        fs::read_dir(root)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.metadata().map(|m| m.is_dir()).unwrap_or(false))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn rotate_keeps_newest_n_and_removes_oldest() {
+        const N: usize = 3;
+        let dir = tempfile::tempdir().unwrap();
+        // Create N + 2 dirs oldest-first; sleep so mtimes are strictly ordered.
+        let names = ["d0", "d1", "d2", "d3", "d4"];
+        assert_eq!(names.len(), N + 2);
+        for name in names {
+            fs::create_dir(dir.path().join(name)).unwrap();
+            sleep(Duration::from_millis(10));
+        }
+
+        rotate_sessions(dir.path(), N);
+
+        let remaining = dir_names(dir.path());
+        assert_eq!(remaining.len(), N, "expected exactly N dirs to remain");
+        // Newest N are d2, d3, d4; oldest (d0, d1) removed.
+        let expected: BTreeSet<String> = ["d2", "d3", "d4"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(remaining, expected);
+    }
+
+    #[test]
+    fn rotate_noop_when_under_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        fs::create_dir(dir.path().join("b")).unwrap();
+
+        rotate_sessions(dir.path(), 5);
+
+        let remaining = dir_names(dir.path());
+        assert_eq!(remaining.len(), 2);
+        assert!(remaining.contains("a"));
+        assert!(remaining.contains("b"));
+    }
+
+    #[test]
+    fn rotate_max_zero_is_noop() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a", "b", "c"] {
+            fs::create_dir(dir.path().join(name)).unwrap();
+        }
+
+        rotate_sessions(dir.path(), 0);
+
+        assert_eq!(dir_names(dir.path()).len(), 3);
+    }
+
+    #[test]
+    fn rotate_ignores_files() {
+        let dir = tempfile::tempdir().unwrap();
+        // Two dirs, oldest-first, plus plain files that must never be removed.
+        fs::create_dir(dir.path().join("dir_old")).unwrap();
+        sleep(Duration::from_millis(10));
+        fs::create_dir(dir.path().join("dir_new")).unwrap();
+        fs::write(dir.path().join("file_a.txt"), b"x").unwrap();
+        fs::write(dir.path().join("file_b.txt"), b"y").unwrap();
+
+        // max_sessions = 1: only dirs are counted, so one dir is removed.
+        rotate_sessions(dir.path(), 1);
+
+        let remaining_dirs = dir_names(dir.path());
+        assert_eq!(remaining_dirs.len(), 1);
+        assert!(remaining_dirs.contains("dir_new"));
+        assert!(!remaining_dirs.contains("dir_old"));
+        // Files are untouched.
+        assert!(dir.path().join("file_a.txt").exists());
+        assert!(dir.path().join("file_b.txt").exists());
+    }
+
+    fn read_le_u32(bytes: &[u8], offset: usize) -> u32 {
+        u32::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+        ])
+    }
+
+    #[test]
+    fn wav_header_and_size_are_correct() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.wav");
+        let samples: [i16; 5] = [0, 1, -1, 32767, -32768];
+
+        write_wav_pcm16(&path, 16000, 1, &samples).unwrap();
+
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+        assert_eq!(&bytes[12..16], b"fmt ");
+        assert_eq!(&bytes[36..40], b"data");
+
+        let data_bytes = read_le_u32(&bytes, 40);
+        assert_eq!(data_bytes as usize, samples.len() * 2);
+
+        let riff_size = read_le_u32(&bytes, 4);
+        assert_eq!(riff_size, 36 + data_bytes);
+
+        assert_eq!(bytes.len(), 44 + samples.len() * 2);
+
+        for (i, expected) in samples.iter().enumerate() {
+            let off = 44 + i * 2;
+            let decoded = i16::from_le_bytes([bytes[off], bytes[off + 1]]);
+            assert_eq!(decoded, *expected);
+        }
+    }
+
+    #[test]
+    fn wav_empty_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("empty.wav");
+
+        write_wav_pcm16(&path, 16000, 1, &[]).unwrap();
+
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+        assert_eq!(&bytes[12..16], b"fmt ");
+        assert_eq!(&bytes[36..40], b"data");
+        assert_eq!(read_le_u32(&bytes, 40), 0);
+        assert_eq!(read_le_u32(&bytes, 4), 36);
+        assert_eq!(bytes.len(), 44);
+    }
+
+    #[test]
+    fn event_type_maps_a_variant() {
+        let event = PipelineEvent::FinalText {
+            text: "огонь".into(),
+            latency_ms: 120,
+        };
+        assert_eq!(event_type(&event), "final_text");
+    }
+}

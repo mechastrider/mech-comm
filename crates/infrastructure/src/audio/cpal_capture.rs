@@ -167,6 +167,7 @@ pub struct CpalAudioCapture {
     state: Arc<SharedState>,
     selected_device_name: Option<String>,
     rx: parking_lot::Mutex<Option<Receiver<AudioChunk>>>,
+    on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>>,
 }
 
 impl Default for CpalAudioCapture {
@@ -187,6 +188,7 @@ impl CpalAudioCapture {
             }),
             selected_device_name: None,
             rx: parking_lot::Mutex::new(None),
+            on_audio: Arc::new(parking_lot::Mutex::new(None)),
         }
     }
 
@@ -320,7 +322,7 @@ impl CpalAudioCapture {
     fn spawn_consumer_thread(
         state: &Arc<SharedState>,
         rx: Receiver<AudioChunk>,
-        mut on_audio: Box<dyn FnMut(AudioChunk) + Send + 'static>,
+        on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>>,
     ) -> AppResult<()> {
         let state = state.clone();
         std::thread::Builder::new()
@@ -328,7 +330,11 @@ impl CpalAudioCapture {
             .spawn(move || {
                 while state.listening.load(Ordering::Relaxed) {
                     match rx.recv_timeout(std::time::Duration::from_millis(50)) {
-                        Ok(chunk) => on_audio(chunk),
+                        Ok(chunk) => {
+                            if let Some(cb) = on_audio.lock().as_mut() {
+                                cb(chunk);
+                            }
+                        }
                         Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
                         Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
                     }
@@ -367,8 +373,9 @@ impl AudioCapture for CpalAudioCapture {
 
         *self.state.stream.lock() = Some(stream);
         *self.rx.lock() = Some(rx.clone());
+        *self.on_audio.lock() = Some(on_audio);
 
-        Self::spawn_consumer_thread(&self.state, rx, on_audio)?;
+        Self::spawn_consumer_thread(&self.state, rx, self.on_audio.clone())?;
 
         self.state.listening.store(true, Ordering::SeqCst);
         tracing::info!("audio capture started");
@@ -407,7 +414,7 @@ impl AudioCapture for CpalAudioCapture {
             drop(old_stream);
             *self.rx.lock() = Some(rx.clone());
 
-            Self::spawn_consumer_thread(&self.state, rx, Box::new(|_chunk| {}))?;
+            Self::spawn_consumer_thread(&self.state, rx, self.on_audio.clone())?;
 
             tracing::info!("device switched while listening, stream restarted");
         }
@@ -689,9 +696,14 @@ mod tests {
     #[test]
     #[ignore]
     fn set_device_continues_capture() {
+        let received = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let received_cb = received.clone();
+
         let mut capture = CpalAudioCapture::new();
         capture
-            .start(Box::new(|_chunk| {}))
+            .start(Box::new(move |_chunk| {
+                received_cb.fetch_add(1, Ordering::SeqCst);
+            }))
             .expect("start should succeed");
 
         let devices = capture.list_devices().expect("list_devices should work");
@@ -701,13 +713,68 @@ mod tests {
                 .expect("set_device should succeed");
             assert!(capture.is_listening());
 
+            let before = received.load(Ordering::SeqCst);
             std::thread::sleep(std::time::Duration::from_millis(200));
-            let m = capture.metrics();
-            assert!(m.captured > 0);
+            let after = received.load(Ordering::SeqCst);
+            assert!(
+                after > before,
+                "callback must keep receiving chunks after device switch (before={before}, after={after})"
+            );
         }
 
         capture.stop().expect("stop should succeed");
         assert!(!capture.is_listening());
+    }
+
+    #[test]
+    fn consumer_reuses_shared_callback_across_respawn() {
+        use crossbeam_channel::bounded;
+        use std::sync::atomic::AtomicUsize;
+
+        let state = Arc::new(SharedState {
+            stream: parking_lot::Mutex::new(None),
+            listening: AtomicBool::new(true),
+            captured: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            last_rms: parking_lot::Mutex::new(0.0),
+        });
+
+        let received = Arc::new(AtomicUsize::new(0));
+        let received_cb = received.clone();
+        let on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>> =
+            Arc::new(parking_lot::Mutex::new(Some(Box::new(
+                move |_chunk: AudioChunk| {
+                    received_cb.fetch_add(1, Ordering::SeqCst);
+                },
+            ))));
+
+        let make_chunk = || AudioChunk {
+            samples: vec![0i16; 512],
+            sample_rate: TARGET_SAMPLE_RATE,
+            channels: 1,
+            timestamp_ms: 0,
+        };
+
+        let (tx1, rx1) = bounded::<AudioChunk>(8);
+        CpalAudioCapture::spawn_consumer_thread(&state, rx1, on_audio.clone()).unwrap();
+        tx1.send(make_chunk()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(
+            received.load(Ordering::SeqCst) >= 1,
+            "callback should fire on first stream"
+        );
+
+        drop(tx1);
+        let (tx2, rx2) = bounded::<AudioChunk>(8);
+        CpalAudioCapture::spawn_consumer_thread(&state, rx2, on_audio.clone()).unwrap();
+        tx2.send(make_chunk()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(
+            received.load(Ordering::SeqCst) >= 2,
+            "callback must still fire after respawn"
+        );
+
+        state.listening.store(false, Ordering::SeqCst);
     }
 
     #[test]

@@ -1,3 +1,12 @@
+//! Render smoke test for the wgpu/egui rasterization pipeline.
+//!
+//! This test renders a synthetic, self-contained egui scene (a heading, a
+//! button, and a status label) and diff-compares it against a baseline image.
+//! Its purpose is to validate that the wgpu/egui rasterization pipeline works
+//! and to catch gross rendering breakage. It does NOT render the production
+//! `presentation_desktop` UI, so a passing result does NOT imply the
+//! application UI is unchanged.
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -148,7 +157,7 @@ fn update_snapshots_enabled() -> bool {
 }
 
 #[test]
-fn main_ui_matches_snapshot() {
+fn egui_wgpu_render_smoke_matches_baseline() {
     let actual = render_ui_to_image();
     let (baseline_path, diff_image_path, diff_json_path) = snapshot_paths(SNAPSHOT_NAME);
 

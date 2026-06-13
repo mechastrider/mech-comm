@@ -97,6 +97,21 @@ cargo test --test sherpa_stt_integration --features sherpa -- --ignored
 - **Windows** — полный пайплайн, эмуляция клавиатуры (`SendInput`).
 - **Linux** — разработка, CI, UI (`--fake`); реальный ввод клавиш недоступен.
 
+### Сборка под Linux (dev/CI)
+
+Для сборки на Linux нужны системные пакеты (тот же набор используется в CI — см. `.github/workflows/ci.yml`):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  pkg-config libssl-dev \
+  libasound2-dev libvulkan-dev mesa-vulkan-drivers \
+  libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+  libxkbcommon-dev
+```
+
+Без `libasound2-dev`/`pkg-config` сборка падает на `alsa-sys` (`Package alsa was not found`). Детали для облачных окружений (включая обходной путь линковки `ort` через `LIBRARY_PATH`) — в `AGENTS.md`, раздел Cursor Cloud.
+
 ## Документация
 
 Подробности по архитектуре, STT, тестам и анализатору команд — [docs/README.md](docs/README.md).

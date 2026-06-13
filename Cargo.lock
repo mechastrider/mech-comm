@@ -2546,6 +2546,7 @@ dependencies = [
  "mech-comm-infrastructure",
  "mech-comm-presentation-desktop",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
