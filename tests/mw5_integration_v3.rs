@@ -846,6 +846,20 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "что блядь такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чарлизовись этим",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
             "бравый чай займитесь этим",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1152,6 +1166,20 @@ fn analyze_session_noise_phrases_from_preset() {
     let cases = [
         (
             "чай бля такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "что блядь такой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чарлизовись этим",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_third_lancemate", "attack"],
