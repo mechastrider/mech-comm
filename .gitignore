@@ -35,6 +35,9 @@ Desktop.ini
 ~$*
 docs/ui-mockups/screenshots/
 
+# Claude Code transient agent worktrees
+.claude/worktrees/
+
 # Environments
 .env
 .envrc
