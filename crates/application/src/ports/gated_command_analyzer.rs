@@ -109,7 +109,7 @@ impl CommandAnalyzer for GatedCommandAnalyzer {
 
 #[cfg(test)]
 mod tests {
-    use mech_comm_domain::RecognizedCommand;
+    use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
 
     use super::*;
 
@@ -121,6 +121,46 @@ mod tests {
         fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
             self.commands.clone()
         }
+    }
+
+    struct CompoundAnalyzer {
+        compounds: Vec<CompoundRecognizedCommand>,
+    }
+
+    impl CommandAnalyzer for CompoundAnalyzer {
+        fn analyze(&self, _words: &[String]) -> Vec<RecognizedCommand> {
+            Vec::new()
+        }
+
+        fn analyze_compound(&self, _words: &[String]) -> Vec<CompoundRecognizedCommand> {
+            self.compounds.clone()
+        }
+    }
+
+    fn make_words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(String::from).collect()
+    }
+
+    fn flat_gate(cfg: CommandExecutionGateConfig, cmd: RecognizedCommand) -> GatedCommandAnalyzer {
+        let inner = Arc::new(FlatOnlyAnalyzer {
+            commands: vec![cmd],
+        });
+        GatedCommandAnalyzer::new(inner, cfg)
+    }
+
+    fn compound_gate(
+        cfg: CommandExecutionGateConfig,
+        compound: CompoundRecognizedCommand,
+    ) -> GatedCommandAnalyzer {
+        let inner = Arc::new(CompoundAnalyzer {
+            compounds: vec![compound],
+        });
+        GatedCommandAnalyzer::new(inner, cfg)
+    }
+
+    fn compound_with_span(span: (usize, usize)) -> CompoundRecognizedCommand {
+        let leaf = RecognizedCommand::new_with_word_span("leaf", 0.9, "x", Some((0, 1))).unwrap();
+        CompoundRecognizedCommand::new("root", vec![leaf], 0.9, vec!["x".into()], span).unwrap()
     }
 
     #[test]
@@ -150,5 +190,201 @@ mod tests {
 
         let result = gated.analyze(&words);
         assert!(result.is_empty());
+    }
+
+    #[test]
+    fn gate_disabled_allows_all() {
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((6, 7))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: false,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("это просто длинная фраза где случайно огонь");
+
+        let result = gated.analyze(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].schema_id, "fire");
+    }
+
+    #[test]
+    fn short_utterance_allows_all() {
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((2, 3))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("раз два три");
+
+        let result = gated.analyze(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].schema_id, "fire");
+    }
+
+    #[test]
+    fn long_utterance_high_coverage_accepts() {
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((0, 3))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("раз два три четыре");
+
+        let result = gated.analyze(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].schema_id, "fire");
+    }
+
+    #[test]
+    fn long_utterance_missing_span_rejected() {
+        let cmd = RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", None).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("раз два три четыре пять");
+
+        let result = gated.analyze(&words);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn coverage_at_threshold_accepted() {
+        // 4 words, span (0,2) -> matched=2, coverage = 0.5 >= 0.5; extra = 2 <= 3.
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((0, 2))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.5,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("раз два три четыре");
+
+        let result = gated.analyze(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].schema_id, "fire");
+    }
+
+    #[test]
+    fn coverage_just_below_threshold_rejected() {
+        // 4 words, span (0,1) -> matched=1, coverage = 0.25 < 0.5.
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((0, 1))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.5,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("раз два три четыре");
+
+        let result = gated.analyze(&words);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn extra_words_over_limit_rejected() {
+        // 10 words, span (0,6) -> matched=6, coverage = 0.6 >= 0.5 (passes),
+        // but extra = 4 > max_extra_words = 3 -> rejected on extra_words alone.
+        let cmd =
+            RecognizedCommand::new_with_word_span("fire", 0.9, "огонь", Some((0, 6))).unwrap();
+        let gated = flat_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.5,
+                max_extra_words: 3,
+            },
+            cmd,
+        );
+        let words = make_words("один два три четыре пять шесть семь восемь девять десять");
+
+        let result = gated.analyze(&words);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn compound_high_coverage_accepted() {
+        let compound = compound_with_span((0, 3));
+        let gated = compound_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            compound,
+        );
+        let words = make_words("раз два три четыре");
+
+        let result = gated.analyze_compound(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].root_id, "root");
+    }
+
+    #[test]
+    fn compound_low_coverage_rejected() {
+        let compound = compound_with_span((6, 7));
+        let gated = compound_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            compound,
+        );
+        let words = make_words("это просто длинная фраза где случайно огонь");
+
+        let result = gated.analyze_compound(&words);
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn compound_short_utterance_allows() {
+        let compound = compound_with_span((0, 1));
+        let gated = compound_gate(
+            CommandExecutionGateConfig {
+                enabled: true,
+                long_utterance_min_words: 4,
+                min_coverage_ratio: 0.65,
+                max_extra_words: 3,
+            },
+            compound,
+        );
+        let words = make_words("раз два три");
+
+        let result = gated.analyze_compound(&words);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].root_id, "root");
     }
 }
