@@ -29,7 +29,7 @@ anywhere — no system deps needed.
 | 002 | Execution-gate unit tests (accept/disabled/compound/boundary) | P2 | S | — | DONE (10 new tests, 11/11 pass) |
 | 003 | Run clippy clean on Linux + enforce in CI | P2 | M* | — | TODO |
 | 004 | Dev-diagnostics tests (session rotation, WAV writer) | P3 | M | — | TODO |
-| 005 | Fold ё→е in analyzer input; dedupe confusion patterns | P3 | S–M | — | TODO |
+| 005 | Fold ё→е in analyzer input; dedupe confusion patterns | P3 | S–M | — | DONE (fmt+review ok; compile/mw5 pending CI) |
 | 006 | Make UI snapshot honest + resolve egui version drift | P3 | S† | — | TODO |
 | 007 | Docs: Linux dev setup + annotate config.example.yaml | P3 | S | — | TODO |
 
