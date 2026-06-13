@@ -25,7 +25,7 @@ anywhere — no system deps needed.
 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
-| 001 | Fix device-switch audio loss (no-op consumer callback) | P1 | M | — | TODO |
+| 001 | Fix device-switch audio loss (no-op consumer callback) | P1 | M | — | DONE (fmt+review ok; compile/test pending CI) |
 | 002 | Execution-gate unit tests (accept/disabled/compound/boundary) | P2 | S | — | DONE (10 new tests, 11/11 pass) |
 | 003 | Run clippy clean on Linux + enforce in CI | P2 | M* | — | TODO |
 | 004 | Dev-diagnostics tests (session rotation, WAV writer) | P3 | M | — | TODO |
