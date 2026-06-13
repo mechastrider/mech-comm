@@ -31,7 +31,7 @@ anywhere — no system deps needed.
 | 004 | Dev-diagnostics tests (session rotation, WAV writer) | P3 | M | — | DONE (fmt+review ok; compile/test pending CI) |
 | 005 | Fold ё→е in analyzer input; dedupe confusion patterns | P3 | S–M | — | DONE (fmt+review ok; compile/mw5 pending CI) |
 | 006 | Make UI snapshot honest + resolve egui version drift | P3 | S† | — | DONE (Path A/2b: renamed + honest doc + documented divergence; no version change) |
-| 007 | Docs: Linux dev setup + annotate config.example.yaml | P3 | S | — | TODO |
+| 007 | Docs: Linux dev setup + annotate config.example.yaml | P3 | S | — | DONE (verified locally — docs only) |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) |
 REJECTED (one-line rationale).
