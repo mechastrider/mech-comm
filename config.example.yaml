@@ -4,6 +4,7 @@ audio:
   frame_ms: 30
 
 stt:
+  # Движок распознавания: vosk (Cargo feature `vosk`) или sherpa (Cargo feature `sherpa`).
   engine: vosk
   model_path: ./models/vosk-model-small-ru-0.22
   language: ru
@@ -13,14 +14,20 @@ stt:
     language: ru
     num_threads: 2
     decoding_method: greedy_search
+    # Вес буста хотвордов при декодировании (выше — сильнее тянет к фразам из списка).
     hotwords_score: 2.5
+    # Гранулярность хотвордов: words / chars. Подробнее — docs/dev/STT_COMPOUND_ISSUES_AND_OPTIONS.md
     hotwords_mode: words
 
 vad:
   model_path: ./models/silero_vad.onnx
+  # Порог вероятности речи Silero VAD (0..1): выше — строже отсекает не-речь.
   threshold: 0.5
+  # Сколько мс аудио до начала речи добавлять в начало сегмента.
   pre_buffer_ms: 300
+  # Минимальная длительность речи (мс), чтобы считать сегмент валидным.
   min_speech_ms: 250
+  # Длительность тишины (мс) для завершения сегмента речи.
   min_silence_ms: 220
 
 keyboard:
@@ -37,17 +44,28 @@ command_analyzer:
   levenshtein_thresholds: [0.85, 0.75, 0.70]
   max_ngram_length: 8
   min_confidence: 0.70
+  # Гейт длинных фраз: блокирует выполнение, когда команда тонет в лишних словах.
   execution_gate:
+    # Включает проверку длинных фраз.
     enabled: true
+    # С какого числа слов фраза считается «длинной» и проходит через гейт.
     long_utterance_min_words: 8
+    # Минимальная доля слов фразы, покрытых распознанной командой.
     min_coverage_ratio: 0.65
+    # Максимум «лишних» слов сверх команды, при которых выполнение ещё допускается.
     max_extra_words: 3
 
 dev:
+  # Включает dev-диагностику пайплайна (сессии в каталоге diagnostics.dir).
   enabled: false
   diagnostics:
+    # Каталог для файлов диагностических сессий.
     dir: ./var/diag
+    # Сколько последних сессий хранить (старые ротируются).
     max_sessions: 20
+    # Писать события пайплайна в events.jsonl.
     log_jsonl: true
+    # Сохранять WAV-сегменты аудио в session-*/audio/.
     write_audio_segments: false
+    # Включать pre-buffer в сохраняемое аудио сегмента.
     include_prebuffer_in_audio: true
