@@ -13,17 +13,21 @@ use super::super::chrome::{modal_header, modal_section_heading, section_box};
 use super::super::widgets::device_combo::device_combo_box;
 use super::super::widgets::settings_rows::{settings_value_row, sherpa_mode_row, stt_engine_row};
 
+pub(crate) struct FirstRunWizardParams<'a> {
+    pub(crate) now_secs: f64,
+    pub(crate) models: &'a ModelSuggestions,
+    pub(crate) devices: &'a [AudioDevice],
+    pub(crate) selected_device_id: Option<&'a str>,
+    pub(crate) open: bool,
+}
+
 pub(crate) fn first_run_wizard_window(
     ctx: &egui::Context,
     controller: &UiController,
     state: &SharedViewState,
-    now_secs: f64,
-    models: &ModelSuggestions,
-    devices: &[AudioDevice],
-    selected_device_id: Option<&str>,
-    open: bool,
+    params: FirstRunWizardParams<'_>,
 ) {
-    if !open {
+    if !params.open {
         return;
     }
 
@@ -38,7 +42,9 @@ pub(crate) fn first_run_wizard_window(
                 .show(ui, |ui| {
                     modal_header(ui, "WELCOME TO MECH-COMM", "CLOSE", || {
                         store_draft = false;
-                        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
+                        controller.handle(AppUiCommand::CloseFirstRun {
+                            now_secs: params.now_secs,
+                        });
                     });
                     ui.label(
                         RichText::new("Quick setup: microphone, STT folder, and Silero VAD ONNX.")
@@ -67,13 +73,13 @@ pub(crate) fn first_run_wizard_window(
                         if let Some(device_id) = device_combo_box(
                             ui,
                             "first_run_mic",
-                            devices,
-                            selected_device_id,
+                            params.devices,
+                            params.selected_device_id,
                             combo_width,
                         ) {
                             controller.handle(AppUiCommand::DeviceChanged {
                                 device_id,
-                                now_secs,
+                                now_secs: params.now_secs,
                             });
                         }
                     });
@@ -87,7 +93,7 @@ pub(crate) fn first_run_wizard_window(
                                 vosk_folder_row(
                                     ui,
                                     &mut draft.stt.model_path,
-                                    &models.vosk_folders,
+                                    &params.models.vosk_folders,
                                     "first_stt",
                                 );
                             }
@@ -100,13 +106,13 @@ pub(crate) fn first_run_wizard_window(
                                 sherpa_folder_row(
                                     ui,
                                     &mut draft.stt.sherpa.model_dir,
-                                    &models.sherpa_folders,
+                                    &params.models.sherpa_folders,
                                     "first_sherpa",
                                 );
                             }
                         }
                         let mut vad_path = draft.vad.model_path.clone().unwrap_or_default();
-                        silero_onnx_row(ui, &mut vad_path, &models.vad_onnx, "first_vad");
+                        silero_onnx_row(ui, &mut vad_path, &params.models.vad_onnx, "first_vad");
                         draft.vad.model_path = if vad_path.trim().is_empty() {
                             None
                         } else {
@@ -135,10 +141,15 @@ pub(crate) fn first_run_wizard_window(
 
                     if finish_clicked {
                         store_draft = false;
-                        controller.handle(AppUiCommand::CompleteFirstRun { draft, now_secs });
+                        controller.handle(AppUiCommand::CompleteFirstRun {
+                            draft,
+                            now_secs: params.now_secs,
+                        });
                     } else if skip_clicked {
                         store_draft = false;
-                        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
+                        controller.handle(AppUiCommand::CloseFirstRun {
+                            now_secs: params.now_secs,
+                        });
                     } else if store_draft {
                         state.write().unwrap().first_run_draft = Some(draft);
                     }
@@ -149,6 +160,8 @@ pub(crate) fn first_run_wizard_window(
         && !modal_response.any_popup_open
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
     {
-        controller.handle(AppUiCommand::CloseFirstRun { now_secs });
+        controller.handle(AppUiCommand::CloseFirstRun {
+            now_secs: params.now_secs,
+        });
     }
 }

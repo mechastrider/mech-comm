@@ -189,9 +189,14 @@ mod tests {
 
     #[test]
     fn apply_stop_resets_pipeline_and_stages() {
-        let mut state = AppViewState::default();
-        state.status = PipelineStatus::Running;
-        state.stages.mic = crate::app_view_state::StageStatus::Ok;
+        let mut state = AppViewState {
+            status: PipelineStatus::Running,
+            stages: crate::app_view_state::StageStates {
+                mic: crate::app_view_state::StageStatus::Ok,
+                ..crate::app_view_state::StageStates::default()
+            },
+            ..AppViewState::default()
+        };
 
         apply_stop(&mut state);
 
@@ -227,9 +232,11 @@ mod tests {
 
     #[test]
     fn apply_close_advanced_settings_clears_modal_draft() {
-        let mut state = AppViewState::default();
-        state.advanced_settings_open = true;
-        state.advanced_settings_draft = Some(AppConfig::default());
+        let mut state = AppViewState {
+            advanced_settings_open: true,
+            advanced_settings_draft: Some(AppConfig::default()),
+            ..AppViewState::default()
+        };
 
         apply_close_advanced_settings(&mut state);
 
@@ -239,9 +246,11 @@ mod tests {
 
     #[test]
     fn sync_discard_draft_updates_open_modal_buffers() {
-        let mut state = AppViewState::default();
-        state.advanced_settings_open = true;
-        state.first_run_wizard_open = true;
+        let mut state = AppViewState {
+            advanced_settings_open: true,
+            first_run_wizard_open: true,
+            ..AppViewState::default()
+        };
         let mut draft = AppConfig::default();
         draft.stt.model_path = "discarded".into();
 
@@ -329,7 +338,7 @@ mod tests {
 
         assert_eq!(state.config_save_state, ConfigSaveState::Saved);
         assert!(!state.event_filter.stt);
-        assert_eq!(state.settings_draft.ui.event_log_filter.stt, false);
+        assert!(!state.settings_draft.ui.event_log_filter.stt);
     }
 
     #[test]
@@ -341,14 +350,13 @@ mod tests {
         apply_begin_first_run(&mut state, draft.clone());
 
         assert!(state.first_run_wizard_open);
-        assert_eq!(
-            state
+        assert!(
+            !state
                 .first_run_draft
                 .as_ref()
                 .unwrap()
                 .ui
-                .first_run_completed,
-            false
+                .first_run_completed
         );
     }
 

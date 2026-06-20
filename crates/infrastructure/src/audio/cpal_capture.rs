@@ -9,6 +9,9 @@ use std::time::Instant;
 const TARGET_SAMPLE_RATE: u32 = 16000;
 const CHANNEL_CAPACITY: usize = 200;
 
+type AudioCallback = Box<dyn FnMut(AudioChunk) + Send + 'static>;
+type SharedAudioCallback = Arc<parking_lot::Mutex<Option<AudioCallback>>>;
+
 struct ResolvedCapture {
     config: cpal::StreamConfig,
     sample_format: cpal::SampleFormat,
@@ -167,7 +170,7 @@ pub struct CpalAudioCapture {
     state: Arc<SharedState>,
     selected_device_name: Option<String>,
     rx: parking_lot::Mutex<Option<Receiver<AudioChunk>>>,
-    on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>>,
+    on_audio: SharedAudioCallback,
 }
 
 impl Default for CpalAudioCapture {
@@ -322,7 +325,7 @@ impl CpalAudioCapture {
     fn spawn_consumer_thread(
         state: &Arc<SharedState>,
         rx: Receiver<AudioChunk>,
-        on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>>,
+        on_audio: SharedAudioCallback,
     ) -> AppResult<()> {
         let state = state.clone();
         std::thread::Builder::new()
@@ -741,12 +744,11 @@ mod tests {
 
         let received = Arc::new(AtomicUsize::new(0));
         let received_cb = received.clone();
-        let on_audio: Arc<parking_lot::Mutex<Option<Box<dyn FnMut(AudioChunk) + Send + 'static>>>> =
-            Arc::new(parking_lot::Mutex::new(Some(Box::new(
-                move |_chunk: AudioChunk| {
-                    received_cb.fetch_add(1, Ordering::SeqCst);
-                },
-            ))));
+        let on_audio: SharedAudioCallback = Arc::new(parking_lot::Mutex::new(Some(Box::new(
+            move |_chunk: AudioChunk| {
+                received_cb.fetch_add(1, Ordering::SeqCst);
+            },
+        ))));
 
         let make_chunk = || AudioChunk {
             samples: vec![0i16; 512],

@@ -508,7 +508,6 @@ impl UiController {
             }
         }) {
             self.report_error(RecoverableError::ApplyBusy);
-            return;
         }
     }
 

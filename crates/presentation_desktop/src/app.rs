@@ -11,7 +11,7 @@ use crate::model_scan::ModelScanCache;
 use crate::retro_theme;
 use crate::ui::central_events::central_panel_events;
 use crate::ui::chrome::{show_error_banner_panel, window_resize_handles};
-use crate::ui::modals::{advanced_settings_window, first_run_wizard_window};
+use crate::ui::modals::{advanced_settings_window, first_run_wizard_window, FirstRunWizardParams};
 use crate::ui::side_panel::{show_side_panel, SIDE_PANEL_COLLAPSED, SIDE_PANEL_EXPANDED};
 use crate::ui::top_panel::{bottom_status_bar, top_panel_controls, window_title_bar};
 
@@ -202,11 +202,13 @@ impl App for MechCommApp {
             ctx,
             &self.controller,
             &self.state,
-            now,
-            model_suggestions,
-            &frame.devices,
-            frame.selected_device_id.as_deref(),
-            frame.first_run_wizard_open,
+            FirstRunWizardParams {
+                now_secs: now,
+                models: model_suggestions,
+                devices: &frame.devices,
+                selected_device_id: frame.selected_device_id.as_deref(),
+                open: frame.first_run_wizard_open,
+            },
         );
         window_resize_handles(ctx);
 
