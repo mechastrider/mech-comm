@@ -346,6 +346,11 @@ impl PhoneticCommandAnalyzerV3 {
         {
             final_score = final_score.min(0.69);
         }
+        if Self::is_follow_me_candidate(expanded)
+            && !Self::variation_has_follow_me_evidence(&variation.text)
+        {
+            final_score = final_score.min(0.69);
+        }
         if variation.text.split_whitespace().next() == Some("все")
             && expanded
                 .leaf_ids
@@ -523,6 +528,22 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         !(Self::is_clean_span_match(&best.score) && outside_context_is_boundary_noise)
+    }
+
+    pub(super) fn is_follow_me_candidate(expanded: &ExpandedPhrase) -> bool {
+        expanded
+            .leaf_ids
+            .iter()
+            .any(|leaf_id| leaf_id == "follow_me" || leaf_id.ends_with("_follow_me"))
+    }
+
+    pub(super) fn variation_has_follow_me_evidence(text: &str) -> bool {
+        text.split_whitespace().any(|token| {
+            matches!(
+                token,
+                "за" | "мной" | "ко" | "мне" | "следуй" | "следуйте" | "следовать"
+            )
+        })
     }
 
     pub(super) fn to_output(index: &CommandIndex, best: Option<ScoredCandidate>) -> AnalyzeOutput {

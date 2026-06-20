@@ -1024,6 +1024,7 @@ fn analyze_exact_phrases_from_preset() {
             "я вообще хотел чтоб чарли выдержал позиция нолана а ты от все за мной",
             vec![],
         ),
+        ("ну что это родной бион да получается", vec![]),
         ("сказал же будет ходить за мной все пошли за мной", vec![]),
         (
             "где тут был бравый чарля такой",
@@ -1053,6 +1054,27 @@ fn analyze_exact_phrases_from_preset() {
         ),
         (
             "давят занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "отрётся за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "отдавят занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "а тогда занять позицию",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_all_lance", "go_there"],
@@ -1279,8 +1301,17 @@ fn phonetic_correction() {
 #[test]
 fn no_false_positive_for_unrelated_phrase() {
     let analyzer = mw5_analyzer_v3();
-    let result = analyze_text(analyzer.as_ref(), "привет мир сегодня отличный день");
-    assert!(result.is_empty(), "got {:?}", to_expected(&result));
+    for text in [
+        "привет мир сегодня отличный день",
+        "ну что это родной бион да получается",
+    ] {
+        let result = analyze_text(analyzer.as_ref(), text);
+        assert!(
+            result.is_empty(),
+            "expected no commands for {text:?}, got {:?}",
+            to_expected(&result)
+        );
+    }
 }
 
 #[test]
@@ -1503,6 +1534,7 @@ fn raw_analyzer_rejects_session_false_positives() {
         "ванила так я так и не что ему наверно",
         "что ж ниночка благодать с этим вот ещё шестой был шаг появился",
         "я вообще хотел чтоб чарли выдержал позиция нолана а ты от все за мной",
+        "ну что это родной бион да получается",
         "сказал же будет ходить за мной все пошли за мной",
         "что-то никого не видно",
         "все от ауз уже руку отстрелили",

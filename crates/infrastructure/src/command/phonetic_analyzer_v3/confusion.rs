@@ -185,11 +185,23 @@ pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["отряд", "занять"],
     },
     SttConfusionPattern {
+        from: &["отдавят", "занять"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
+        from: &["а", "тогда", "занять"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
         from: &["матвет", "занят", "позицию"],
         to: &["отряд", "занять", "позицию"],
     },
     SttConfusionPattern {
         from: &["смотреться", "за"],
+        to: &["отряд", "за"],
+    },
+    SttConfusionPattern {
+        from: &["отрется", "за"],
         to: &["отряд", "за"],
     },
     SttConfusionPattern {
