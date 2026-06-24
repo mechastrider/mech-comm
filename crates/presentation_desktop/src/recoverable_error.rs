@@ -12,6 +12,7 @@ pub enum RecoverableError {
     PersistSettings(String),
     EventFilterPersist(String),
     SidePanelPersist(String),
+    ProblemReport(String),
 }
 
 impl RecoverableError {
@@ -37,6 +38,7 @@ impl RecoverableError {
                 format!("Failed to save event log filter: {detail}")
             }
             Self::SidePanelPersist(detail) => format!("Failed to save side panel state: {detail}"),
+            Self::ProblemReport(detail) => format!("Failed to save STT problem report: {detail}"),
         }
     }
 }

@@ -1,4 +1,7 @@
-use egui::{Align, Color32, FontFamily, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+use egui::{
+    Align, Align2, Color32, FontFamily, FontId, Frame, Layout, Margin, RichText, ScrollArea, Sense,
+    Stroke, StrokeKind, Ui,
+};
 
 use mech_comm_application::dto::PipelineEvent;
 
@@ -6,9 +9,16 @@ use crate::app_view_state::{EventFilter, UiFrameSnapshot};
 use crate::event_log::filtered_lines_for_copy;
 use crate::retro_theme;
 
-pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Option<EventFilter> {
+#[derive(Debug, Default)]
+pub(crate) struct CentralEventsResponse {
+    pub filter: Option<EventFilter>,
+    pub report_event_id: Option<u64>,
+}
+
+pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> CentralEventsResponse {
     let mut local = frame.event_filter.clone();
     let mut do_copy = false;
+    let mut report_event_id = None;
 
     let event_log_panel = retro_theme::panel_frame_no_stroke().show(ui, |ui| {
         Frame::new()
@@ -59,14 +69,9 @@ pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Opti
                             if !local.matches_category(entry.category) {
                                 continue;
                             }
-                            let line = RichText::new(entry.formatted.as_str())
-                                .family(FontFamily::Monospace)
-                                .size(12.0)
-                                .color(
-                                    event_display_color(&entry.event)
-                                        .unwrap_or(retro_theme::TEXT_PRIMARY),
-                                );
-                            ui.label(line);
+                            if draw_event_row(ui, frame.dev.enabled, entry) {
+                                report_event_id = Some(entry.id);
+                            }
                         }
                         ui.add_space(3.0);
                     });
@@ -85,11 +90,75 @@ pub(crate) fn central_panel_events(ui: &mut Ui, frame: &UiFrameSnapshot) -> Opti
         event_log_panel.response.rect,
     );
 
-    if local != frame.event_filter {
-        Some(local)
-    } else {
-        None
+    CentralEventsResponse {
+        filter: (local != frame.event_filter).then_some(local),
+        report_event_id,
     }
+}
+
+fn draw_event_row(
+    ui: &mut Ui,
+    dev_enabled: bool,
+    entry: &crate::event_log::LoggedPipelineEvent,
+) -> bool {
+    let mut clicked = false;
+    let can_report = dev_enabled && matches!(entry.event, PipelineEvent::FinalText { .. });
+    let text_color = event_display_color(&entry.event).unwrap_or(retro_theme::TEXT_PRIMARY);
+    let line = RichText::new(entry.formatted.as_str())
+        .family(FontFamily::Monospace)
+        .size(12.0)
+        .color(text_color);
+    let label_response = ui.label(line);
+
+    let icon_size = egui::vec2(18.0, 16.0);
+    let icon_x = (label_response.rect.left() - icon_size.x - 6.0).max(ui.clip_rect().left() + 2.0);
+    let icon_rect = egui::Rect::from_min_size(
+        egui::pos2(icon_x, label_response.rect.center().y - icon_size.y * 0.5),
+        icon_size,
+    );
+    let row_rect = label_response
+        .rect
+        .union(icon_rect)
+        .expand2(egui::vec2(2.0, 2.0));
+    let pointer_inside_row = ui
+        .ctx()
+        .pointer_hover_pos()
+        .is_some_and(|pos| row_rect.contains(pos));
+
+    if can_report {
+        let icon_response = ui
+            .interact(
+                icon_rect,
+                ui.make_persistent_id(("stt_problem_report", entry.id)),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Mark STT issue");
+
+        if pointer_inside_row {
+            let painter = ui.painter_at(icon_rect);
+            painter.rect_filled(icon_rect, 2.0, retro_theme::SURFACE_RAISED);
+            painter.rect_stroke(
+                icon_rect,
+                2.0,
+                Stroke::new(1.0, retro_theme::YELLOW_BRIGHT),
+                StrokeKind::Inside,
+            );
+            painter.text(
+                icon_rect.center(),
+                Align2::CENTER_CENTER,
+                "!",
+                FontId::monospace(11.0),
+                retro_theme::YELLOW_BRIGHT,
+            );
+        }
+
+        if icon_response.clicked() {
+            clicked = true;
+        }
+    }
+
+    clicked
 }
 
 fn event_display_color(event: &PipelineEvent) -> Option<Color32> {

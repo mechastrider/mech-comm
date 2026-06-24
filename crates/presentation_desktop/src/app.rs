@@ -173,7 +173,7 @@ impl App for MechCommApp {
             collapsed,
         );
 
-        let filter_change = egui::CentralPanel::default()
+        let events_response = egui::CentralPanel::default()
             .frame(Frame::new().fill(retro_theme::PANEL_BG))
             .show(ctx, |ui| central_panel_events(ui, &frame))
             .inner;
@@ -185,8 +185,12 @@ impl App for MechCommApp {
             33
         };
 
-        if let Some(filter) = filter_change {
+        if let Some(filter) = events_response.filter {
             apply_event_filter_change(&self.controller, filter, now);
+        }
+        if let Some(event_id) = events_response.report_event_id {
+            self.controller
+                .handle(AppUiCommand::ReportSttIssue { event_id });
         }
 
         let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));

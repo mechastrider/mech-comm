@@ -20,6 +20,7 @@ use crate::app_ui_command::{
 };
 use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
 use crate::muted_command_cue;
+use crate::problem_report::write_stt_problem_report;
 use crate::recoverable_error::RecoverableError;
 
 const CHANNEL_BOUND: usize = 500;
@@ -125,6 +126,7 @@ impl UiController {
             AppUiCommand::PersistEventLogFilter { filter, now_secs } => {
                 self.persist_event_log_filter(filter, now_secs)
             }
+            AppUiCommand::ReportSttIssue { event_id } => self.report_stt_issue(event_id),
             AppUiCommand::PersistSidePanelState { state, now_secs } => {
                 self.persist_side_panel_state(state, now_secs)
             }
@@ -362,6 +364,32 @@ impl UiController {
             s.settings_draft = d;
         }
         apply_event_log_filter(&mut s, filter);
+    }
+
+    fn report_stt_issue(&self, event_id: u64) {
+        let events = {
+            let s = self.deps.view_state.read().unwrap();
+            s.events.clone()
+        };
+        let Ok(config) = self.deps.settings.active_snapshot() else {
+            self.report_error(RecoverableError::ProblemReport(
+                "active settings are unavailable".into(),
+            ));
+            return;
+        };
+        let selected_preset = {
+            let s = self.deps.view_state.read().unwrap();
+            s.selected_preset.clone()
+        };
+        match write_stt_problem_report(&events, event_id, &config, selected_preset.as_deref()) {
+            Ok(path) => {
+                tracing::info!(path = %path.display(), "STT problem report saved");
+            }
+            Err(e) => {
+                tracing::error!(error = %e, event_id, "failed to save STT problem report");
+                self.report_error(RecoverableError::ProblemReport(e));
+            }
+        }
     }
 
     fn persist_side_panel_state(

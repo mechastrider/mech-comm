@@ -5,16 +5,20 @@ use crate::app_view_state::{EventCategory, EventFilter};
 /// One pipeline event with display metadata precomputed at push time (TD-GUI-006).
 #[derive(Debug, Clone)]
 pub(crate) struct LoggedPipelineEvent {
+    pub id: u64,
+    pub logged_at_unix_ms: u64,
     pub event: PipelineEvent,
     pub formatted: String,
     pub category: EventCategory,
 }
 
 impl LoggedPipelineEvent {
-    pub fn new(event: PipelineEvent) -> Self {
+    pub fn new(id: u64, event: PipelineEvent) -> Self {
         let category = EventCategory::from(&event);
         let formatted = format_pipeline_event(&event);
         Self {
+            id,
+            logged_at_unix_ms: now_ms(),
             event,
             formatted,
             category,
@@ -76,6 +80,13 @@ pub(crate) fn filtered_lines_for_copy(
         .join("\n")
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,7 +138,8 @@ mod tests {
             source: "stt".into(),
             context: "timeout".into(),
         };
-        let logged = LoggedPipelineEvent::new(event.clone());
+        let logged = LoggedPipelineEvent::new(7, event.clone());
+        assert_eq!(logged.id, 7);
         assert_eq!(logged.formatted, format_pipeline_event(&event));
         assert_eq!(logged.category, EventCategory::Error);
     }
@@ -135,11 +147,14 @@ mod tests {
     #[test]
     fn filtered_lines_for_copy_respects_filter() {
         let events = vec![
-            LoggedPipelineEvent::new(PipelineEvent::AudioStopped),
-            LoggedPipelineEvent::new(PipelineEvent::FinalText {
-                text: "x".into(),
-                latency_ms: 1,
-            }),
+            LoggedPipelineEvent::new(1, PipelineEvent::AudioStopped),
+            LoggedPipelineEvent::new(
+                2,
+                PipelineEvent::FinalText {
+                    text: "x".into(),
+                    latency_ms: 1,
+                },
+            ),
         ];
         let filter = EventFilter {
             audio: true,

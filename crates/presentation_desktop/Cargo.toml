@@ -12,6 +12,7 @@ mech-comm-domain = { path = "../domain" }
 mech-comm-application = { path = "../application" }
 eframe = "0.31"
 egui = "0.31"
+serde_json = "1"
 tracing = "0.1"
 
 [dev-dependencies]

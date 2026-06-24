@@ -1,0 +1,4 @@
+interface:
+  display_name: "STT Confusion Analysis"
+  short_description: "Analyze saved STT report bundles."
+  default_prompt: "Analyze the latest STT problem reports in var/diag and propose or implement regression fixes."

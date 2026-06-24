@@ -57,6 +57,7 @@ command_analyzer:
 
 dev:
   # Включает dev-диагностику пайплайна (сессии в каталоге diagnostics.dir).
+  # В UI также включает быстрые STT problem reports у финальных фраз журнала.
   enabled: false
   diagnostics:
     # Каталог для файлов диагностических сессий.
@@ -66,6 +67,7 @@ dev:
     # Писать события пайплайна в events.jsonl.
     log_jsonl: true
     # Сохранять WAV-сегменты аудио в session-*/audio/.
+    # Если включено, STT problem reports будут копировать WAV рядом с JSON-отчетом.
     write_audio_segments: false
     # Включать pre-buffer в сохраняемое аудио сегмента.
     include_prebuffer_in_audio: true

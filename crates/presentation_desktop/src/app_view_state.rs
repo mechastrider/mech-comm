@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::RwLock;
 
 use mech_comm_application::dto::{
-    AppConfig, ConfigSaveState, EventLogFilter, PipelineEvent, SttModelStatus,
+    AppConfig, ConfigSaveState, DevConfig, EventLogFilter, PipelineEvent, SttModelStatus,
 };
 use mech_comm_domain::AudioDevice;
 
@@ -187,6 +187,7 @@ pub struct AppViewState {
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
     pub(crate) events: Vec<LoggedPipelineEvent>,
+    pub(crate) next_event_id: u64,
     pub event_filter: EventFilter,
     /// Input devices from the last refresh.
     pub devices: Vec<AudioDevice>,
@@ -213,6 +214,7 @@ impl Default for AppViewState {
             stages: StageStates::default(),
             metrics: PipelineMetrics::default(),
             events: Vec::new(),
+            next_event_id: 1,
             event_filter: EventFilter::default(),
             devices: Vec::new(),
             selected_device_id: None,
@@ -244,7 +246,9 @@ impl AppViewState {
         if self.events.len() >= MAX_EVENTS {
             self.events.remove(0);
         }
-        self.events.push(LoggedPipelineEvent::new(event));
+        let id = self.next_event_id;
+        self.next_event_id = self.next_event_id.saturating_add(1);
+        self.events.push(LoggedPipelineEvent::new(id, event));
     }
 }
 
@@ -258,6 +262,7 @@ pub struct UiFrameSnapshot {
     pub metrics: PipelineMetrics,
     pub(crate) events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
+    pub dev: DevConfig,
     pub devices: Vec<AudioDevice>,
     pub selected_device_id: Option<String>,
     pub presets: Vec<String>,
@@ -277,6 +282,7 @@ impl UiFrameSnapshot {
             metrics: view.metrics.clone(),
             events: view.events.clone(),
             event_filter: view.event_filter.clone(),
+            dev: view.settings_draft.dev.clone(),
             devices: view.devices.clone(),
             selected_device_id: view.selected_device_id.clone(),
             presets: view.presets.clone(),

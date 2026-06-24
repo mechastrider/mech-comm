@@ -42,6 +42,9 @@ pub enum AppUiCommand {
         filter: EventFilter,
         now_secs: f64,
     },
+    ReportSttIssue {
+        event_id: u64,
+    },
     PersistSidePanelState {
         state: SidePanelState,
         now_secs: f64,

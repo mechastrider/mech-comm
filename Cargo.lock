@@ -2605,6 +2605,7 @@ dependencies = [
  "egui 0.31.1",
  "mech-comm-application",
  "mech-comm-domain",
+ "serde_json",
  "tempfile",
  "tracing",
 ]
