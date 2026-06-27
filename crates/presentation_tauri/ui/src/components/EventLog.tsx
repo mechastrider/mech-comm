@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
 import {
   logLineClass,
+  PIPELINE_EVENT_TYPE,
   type EventCategory,
   type EventFilter,
   type UiSnapshot,
@@ -55,6 +56,12 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
     }
   };
 
+  const markSttIssue = (eventId: number) => {
+    reportSttIssue(eventId).catch((e) => {
+      console.error("STT problem report failed", e);
+    });
+  };
+
   return (
     <div className="console-panel">
       <div className="console-header">
@@ -81,20 +88,33 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
         {snap.events
           .filter((e) => matches(filter, e.category))
           .map((e) => {
-            const canReport = snap.dev_enabled && e.event.type === "FinalText";
+            const canReport =
+              snap.dev_enabled && e.event.type === PIPELINE_EVENT_TYPE.finalText;
             return (
               <div
                 key={e.id}
-                className={`log-line ${logLineClass(e.category, e.event.type)}`}
+                className={`log-line ${logLineClass(e.category, e.event.type)} ${
+                  canReport ? "stt-reportable" : ""
+                }`}
+                onClick={canReport ? () => markSttIssue(e.id) : undefined}
+                onKeyDown={
+                  canReport
+                    ? (keyEvent) => {
+                        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                          keyEvent.preventDefault();
+                          markSttIssue(e.id);
+                        }
+                      }
+                    : undefined
+                }
+                role={canReport ? "button" : undefined}
+                tabIndex={canReport ? 0 : undefined}
+                title={canReport ? "Click to save an STT problem report" : undefined}
               >
                 {canReport && (
-                  <button
-                    className="stt-issue-btn"
-                    title="Mark STT issue"
-                    onClick={() => reportSttIssue(e.id)}
-                  >
+                  <span className="stt-issue-marker" aria-hidden="true">
                     !
-                  </button>
+                  </span>
                 )}
                 {e.formatted}
               </div>

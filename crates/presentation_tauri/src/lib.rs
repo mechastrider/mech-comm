@@ -11,8 +11,40 @@ mod state;
 use std::sync::Arc;
 
 use mech_comm_presentation_core::controller::UiController;
+#[cfg(windows)]
+use tauri::Manager;
 
 pub use state::AppState;
+
+#[cfg(windows)]
+fn disable_browser_accelerator_keys(app: &tauri::App) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let Some(main_webview) = app.get_webview_window("main") else {
+        tracing::warn!("main webview not found; browser accelerator keys remain enabled");
+        return;
+    };
+
+    if let Err(error) = main_webview.with_webview(|webview| {
+        let result = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.Settings())
+                .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+                .and_then(|settings| settings.SetAreBrowserAcceleratorKeysEnabled(false))
+        };
+        if let Err(error) = result {
+            tracing::warn!(%error, "failed to disable WebView2 browser accelerator keys");
+        }
+    }) {
+        tracing::warn!(%error, "failed to access WebView2 browser settings");
+    }
+}
+
+#[cfg(not(windows))]
+fn disable_browser_accelerator_keys(_app: &tauri::App) {}
 
 /// Launch the Tauri application, taking ownership of the wired controller.
 ///
@@ -20,6 +52,10 @@ pub use state::AppState;
 /// exactly like the previous `eframe::run_native` call.
 pub fn run(controller: Arc<UiController>) {
     tauri::Builder::default()
+        .setup(|app| {
+            disable_browser_accelerator_keys(app);
+            Ok(())
+        })
         .manage(AppState::new(controller))
         .invoke_handler(tauri::generate_handler![
             commands::start_listening,

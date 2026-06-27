@@ -13,6 +13,13 @@ export type SttModelStatus =
   | "Broken";
 
 // Externally-tagged PipelineEvent (serde `#[serde(tag = "type")]`).
+// Variant names use snake_case — see crates/application/src/dto/events.rs.
+export const PIPELINE_EVENT_TYPE = {
+  partialText: "partial_text",
+  finalText: "final_text",
+  commandBlocked: "command_blocked",
+} as const;
+
 export interface PipelineEvent {
   type: string;
   [key: string]: unknown;
@@ -165,8 +172,12 @@ export function stageHover(s: StageStatus, summary: string): string {
 export function logLineClass(category: EventCategory, eventType: string): string {
   if (category === "Error") return "log-error";
   if (category === "Command")
-    return eventType === "CommandBlocked" ? "log-blocked" : "log-cmd";
+    return eventType === PIPELINE_EVENT_TYPE.commandBlocked
+      ? "log-blocked"
+      : "log-cmd";
   if (category === "Stt")
-    return eventType === "PartialText" ? "log-partial" : "log-stt";
+    return eventType === PIPELINE_EVENT_TYPE.partialText
+      ? "log-partial"
+      : "log-stt";
   return "log-event"; // Audio / Speech
 }
