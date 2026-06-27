@@ -7,8 +7,13 @@
 Запуск с Sherpa:
 
 ```powershell
-cargo run -p mech-comm-bootstrap --features sherpa -- --config config.yaml
+# сборка фронтенда + запуск release одной командой (bootstrap исключён из workspace)
+./scripts/run.ps1 -- --config config.yaml
+# или, собрав фронтенд заранее: cargo app -- --config config.yaml
 ```
+
+Feature `sherpa` входит в default features `bootstrap`; backend выбирается через
+`stt.engine: sherpa` в `config.yaml`.
 
 Минимальный блок `config.yaml`:
 

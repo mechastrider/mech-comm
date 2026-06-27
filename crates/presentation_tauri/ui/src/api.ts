@@ -1,0 +1,71 @@
+// Typed wrappers over the Tauri command surface (see crates/presentation_tauri/src/commands.rs).
+import { invoke } from "@tauri-apps/api/core";
+
+import type {
+  AppConfig,
+  EventFilter,
+  ModelSuggestions,
+  SidePanelState,
+  UiSnapshot,
+} from "./types";
+
+export const getSnapshot = () => invoke<UiSnapshot>("get_snapshot");
+export const tick = () => invoke<void>("tick");
+export const refreshInitial = () => invoke<void>("refresh_initial");
+export const refreshSttModelStatus = () => invoke<void>("refresh_stt_model_status");
+
+export const startListening = () => invoke<void>("start_listening");
+export const stopListening = () => invoke<void>("stop_listening");
+export const toggleVoiceInput = () => invoke<void>("toggle_voice_input");
+
+export const openAdvancedSettings = () => invoke<void>("open_advanced_settings");
+export const cancelAdvancedSettings = () => invoke<void>("cancel_advanced_settings");
+export const applyRiskySettings = (draft: AppConfig) =>
+  invoke<void>("apply_risky_settings", { draft });
+
+export const beginFirstRunIfNeeded = () => invoke<void>("begin_first_run_if_needed");
+export const completeFirstRun = (draft: AppConfig) =>
+  invoke<void>("complete_first_run", { draft });
+export const closeFirstRun = () => invoke<void>("close_first_run");
+
+export const changePreset = (name: string) => invoke<void>("change_preset", { name });
+export const reloadSelectedPreset = () => invoke<void>("reload_selected_preset");
+export const changeDevice = (deviceId: string) =>
+  invoke<void>("change_device", { deviceId });
+
+export const persistEventLogFilter = (filter: EventFilter) =>
+  invoke<void>("persist_event_log_filter", { filter });
+export const reportSttIssue = (eventId: number) =>
+  invoke<void>("report_stt_issue", { eventId });
+export const persistSidePanelState = (sidePanel: SidePanelState) =>
+  invoke<void>("persist_side_panel_state", { sidePanel });
+export const dismissLastError = () => invoke<void>("dismiss_last_error");
+
+export const copyEventLog = () => invoke<string>("copy_event_log");
+export const listModelSuggestions = () =>
+  invoke<ModelSuggestions>("list_model_suggestions");
+
+export interface ObsOverlayStatus {
+  enabled: boolean;
+  state: string;
+  listen_port: number;
+  url: string;
+  overlay_url: string;
+  error: string | null;
+}
+
+export interface ObsOverlayConfig {
+  enabled: boolean;
+  listen_port: number;
+  layout: string;
+  density: string;
+  log_mode: string;
+  max_events: number;
+  font_size_px: number;
+}
+
+export const getObsOverlayStatus = () =>
+  invoke<ObsOverlayStatus>("get_obs_overlay_status");
+
+export const persistObsOverlayConfig = (obsOverlay: ObsOverlayConfig) =>
+  invoke<void>("persist_obs_overlay_config", { obsOverlay });

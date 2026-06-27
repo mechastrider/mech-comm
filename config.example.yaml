@@ -55,6 +55,15 @@ command_analyzer:
     # Максимум «лишних» слов сверх команды, при которых выполнение ещё допускается.
     max_extra_words: 3
 
+obs_overlay:
+  enabled: false
+  listen_port: 17878
+  layout: auto
+  density: normal
+  log_mode: mirror_app
+  max_events: 50
+  font_size_px: 12
+
 dev:
   # Включает dev-диагностику пайплайна (сессии в каталоге diagnostics.dir).
   # В UI также включает быстрые STT problem reports у финальных фраз журнала.

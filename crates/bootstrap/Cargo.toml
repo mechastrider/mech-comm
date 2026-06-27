@@ -8,7 +8,8 @@ name = "mech-comm"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["custom-protocol", "sherpa"]
+custom-protocol = ["mech-comm-presentation-tauri/custom-protocol"]
 vosk = ["mech-comm-infrastructure/vosk"]
 vosk-grammar = ["vosk", "mech-comm-infrastructure/vosk-grammar"]
 sherpa = ["mech-comm-infrastructure/sherpa"]
@@ -18,9 +19,8 @@ whisper = ["mech-comm-infrastructure/whisper"]
 mech-comm-domain = { path = "../domain" }
 mech-comm-application = { path = "../application" }
 mech-comm-infrastructure = { path = "../infrastructure" }
-mech-comm-presentation-desktop = { path = "../presentation_desktop" }
-eframe = "0.31"
-egui = "0.31"
+mech-comm-presentation-core = { path = "../presentation_core" }
+mech-comm-presentation-tauri = { path = "../presentation_tauri" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tracing-appender = "0.2"
@@ -29,3 +29,6 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+
+[build-dependencies]
+tauri-winres = "0.3"

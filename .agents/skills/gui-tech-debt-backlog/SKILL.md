@@ -1,13 +1,15 @@
 ---
 name: gui-tech-debt-backlog
-description: Pick and execute the next GUI desktop tech-debt item from .agents/tech-debt/gui-desktop-backlog.md. Use when working through presentation_desktop refactoring, egui architecture cleanup, or when the user asks for the next tech-debt task.
+description: Pick and execute the next GUI desktop tech-debt item from .agents/tech-debt/gui-desktop-backlog.md. Use when working through presentation_core / presentation_tauri refactoring, desktop UI architecture cleanup, or when the user asks for the next tech-debt task.
 ---
 
 # GUI Tech Debt Backlog
 
 ## Purpose
 
-Drive incremental, reviewable improvements to `crates/presentation_desktop` using the tracked backlog in [`.agents/tech-debt/gui-desktop-backlog.md`](../../tech-debt/gui-desktop-backlog.md).
+Drive incremental, reviewable improvements to the desktop UI crates — `crates/presentation_core`
+(framework-agnostic UI logic) and `crates/presentation_tauri` (Tauri v2 + React/Vite shell) — using
+the tracked backlog in [`.agents/tech-debt/gui-desktop-backlog.md`](../../tech-debt/gui-desktop-backlog.md).
 
 Each session should complete **one backlog item** end-to-end (implement, test, update backlog status) unless the user explicitly asks for a broader scope.
 
@@ -16,7 +18,7 @@ Each session should complete **one backlog item** end-to-end (implement, test, u
 - User says "next tech-debt task", "pick from backlog", "continue GUI refactor", or similar.
 - User references TD-GUI-* item ids.
 - After a GUI code quality review, when executing the remediation plan.
-- When refactoring `presentation_desktop` and you need the canonical priority order.
+- When refactoring `presentation_core` / `presentation_tauri` and you need the canonical priority order.
 
 ## When not to use
 
@@ -70,7 +72,7 @@ Follow the item's **Goal**, **Suggested approach** (if any), and **Acceptance cr
 
 | Topic | Skill |
 |-------|-------|
-| egui layout, repaint, background jobs, state | `rust-egui-desktop-development` |
+| Tauri/React shell, IPC/serde boundary, snapshot polling, background jobs, state | `rust-tauri-desktop-development` |
 | Rust ownership, tests, API design | `rust-skills` |
 | Layer boundaries (application vs presentation) | `docs/RUST_ARCHITECTURE_DRAFT.md`, `AGENTS.md` |
 
@@ -78,8 +80,8 @@ Follow the item's **Goal**, **Suggested approach** (if any), and **Acceptance cr
 
 - Behavior-preserving refactors: no intentional command-pipeline changes.
 - If you touch command parsing, presets, or execution wiring, run `cargo test --test mw5_integration_v3` and treat failure as a blocker.
-- Before finishing Rust changes: `cargo fmt --all`, then `cargo test --workspace` (on Linux CI-style; clippy only if environment supports it per `AGENTS.md`).
-- Keep presentation free of `mech_comm_infrastructure` imports (target state; TD-GUI-002).
+- Before finishing Rust changes: `cargo fmt --all`, then `cargo test --workspace` (on Linux CI-style; clippy only if environment supports it per `AGENTS.md`). `presentation_core` is covered by the workspace (`cargo test -p mech-comm-presentation-core`); `presentation_tauri` and `bootstrap` are **excluded** from the workspace and are built via `--manifest-path`.
+- Keep presentation free of `mech_comm_infrastructure` imports (`presentation_core`; TD-GUI-002).
 - Do not commit `config.yaml`, `target/`, or secrets.
 - Create branches/PRs only when user or cloud agent policy requires it.
 
@@ -94,7 +96,7 @@ Follow the item's **Goal**, **Suggested approach** (if any), and **Acceptance cr
 Check every acceptance criterion checkbox in the backlog item:
 
 - Run commands listed in the item and in `AGENTS.md`.
-- For UI-only refactors: smoke `cargo run -p mech-comm-bootstrap -- --fake` when `DISPLAY` is available; mention if GUI smoke was skipped.
+- For UI-only refactors: smoke the app with `cargo app -- --fake` (or `scripts/run.sh -- --fake` / `scripts/run.ps1 -- --fake`) when `DISPLAY` is available; do **not** use `cargo run -p mech-comm-bootstrap` (bootstrap is excluded from the workspace and needs the embedded frontend). Mention if GUI smoke was skipped.
 - For structural splits: confirm no file unintentionally crosses 1000 lines.
 
 ### 5. Mark task done
@@ -152,9 +154,9 @@ Start here unless a dependency or user direction says otherwise.
 - Starting TD-GUI-007 (command enum) before TD-GUI-001/002 when decomposition would reduce churn.
 - Marking items `done` without running listed tests.
 - Leaving two items `in_progress`.
-- Expanding `app.rs` further instead of executing TD-GUI-001.
-- Re-introducing `mech_comm_infrastructure` into `presentation_desktop`.
+- Re-introducing `mech_comm_infrastructure` into `presentation_core`.
+- Reviving egui-specific items marked `obsolete (egui)` instead of recognizing they are resolved by the Tauri migration.
 
 ## Expected outcome
 
-A series of small, mergeable PRs that progressively align the GUI with egui best practices and Clean Architecture, with backlog status accurately reflecting repository state.
+A series of small, mergeable PRs that progressively align the desktop UI (`presentation_core` + `presentation_tauri`) with Tauri/React best practices and Clean Architecture, with backlog status accurately reflecting repository state.

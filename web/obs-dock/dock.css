@@ -1,0 +1,375 @@
+/* OBS operator dock — cockpit styling aligned with presentation_tauri/ui cockpit.css */
+
+@font-face {
+  font-family: "MechMono";
+  src: local("Consolas"), local("Courier New"), local("monospace");
+}
+
+:root {
+  --panel-bg: #1a1a1e;
+  --surface: #242428;
+  --surface-raised: #2e2e34;
+  --border-color: #444;
+  --text-primary: #c8c8cc;
+  --text-dim: #888;
+  --amber: #d4a017;
+  --amber-dim: #8a6a10;
+  --green-ok: #1c6e3a;
+  --green-bright: #33cc66;
+  --red-alert: #962428;
+  --red-bright: #ff4444;
+  --yellow-warn: #785a1c;
+  --yellow-bright: #ffcc00;
+  --dock-font-size: 12px;
+  --dock-gap: 8px;
+  --dock-pad: 8px;
+  --scope-height: 36px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button:focus,
+button:focus-visible {
+  outline: none;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101014;
+  color: var(--text-primary);
+  font-family: MechMono, Consolas, "Courier New", monospace;
+  font-size: var(--dock-font-size);
+}
+
+.dock {
+  container-type: size;
+  container-name: dock;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: var(--dock-gap);
+  padding: var(--dock-pad);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: 1fr;
+}
+
+.dock[data-density="compact"] {
+  --dock-font-size: 10px;
+  --dock-gap: 4px;
+  --dock-pad: 6px;
+  --scope-height: 32px;
+}
+
+.dock-controls {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "comms voice"
+    "scope scope";
+  align-items: stretch;
+  min-height: 0;
+}
+
+#btn-comms {
+  grid-area: comms;
+}
+
+#btn-voice {
+  grid-area: voice;
+}
+
+.carrier-scope {
+  grid-area: scope;
+}
+
+@container dock (min-aspect-ratio: 1.15) {
+  .dock[data-layout="auto"] .dock-controls,
+  .dock[data-layout="horizontal"] .dock-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(140px, 2fr);
+    grid-template-rows: auto;
+    grid-template-areas: "comms voice scope";
+  }
+}
+
+@container dock (max-width: 220px) {
+  .dock-controls {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "comms"
+      "voice"
+      "scope";
+  }
+}
+
+.light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.light-green {
+  background: var(--green-bright);
+  box-shadow: 0 0 6px var(--green-bright);
+}
+
+.light-yellow {
+  background: var(--yellow-bright);
+  box-shadow: 0 0 6px var(--yellow-bright);
+}
+
+.light-red {
+  background: var(--red-bright);
+  box-shadow: 0 0 6px var(--red-bright);
+}
+
+.light-off {
+  background: #333;
+}
+
+.btn-physical {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-width: 0;
+  width: 100%;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border: 2px solid var(--border-color);
+  border-top-color: #666;
+  border-left-color: #666;
+  border-bottom-color: #222;
+  border-right-color: #222;
+  background: linear-gradient(180deg, #3a3a3e 0%, #28282c 100%);
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-physical:active:not(:disabled) {
+  border-top-color: #222;
+  border-left-color: #222;
+  border-bottom-color: #666;
+  border-right-color: #666;
+  background: linear-gradient(180deg, #28282c 0%, #3a3a3e 100%);
+}
+
+.btn-physical:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn-comms {
+  justify-content: flex-start;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.btn-comms-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1.1;
+  min-width: 0;
+}
+
+.btn-comms-status {
+  font-size: 9px;
+  letter-spacing: 1px;
+  opacity: 0.9;
+}
+
+.btn-comms-action {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+.btn-start {
+  border-color: var(--green-ok);
+  color: var(--green-bright);
+}
+
+.btn-stop {
+  border-color: var(--red-alert);
+  color: var(--red-bright);
+}
+
+.channel-gate.armed {
+  border-color: var(--green-ok);
+  color: var(--green-bright);
+}
+
+.channel-gate.muted {
+  border-color: var(--amber-dim);
+  color: var(--amber);
+}
+
+.channel-gate .light {
+  width: 9px;
+  height: 9px;
+}
+
+.carrier-scope {
+  width: 100%;
+  height: var(--scope-height);
+  min-height: var(--scope-height);
+  max-height: var(--scope-height);
+  image-rendering: auto;
+}
+
+.dock-log {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border: 2px solid var(--amber-dim);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.console-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.console-header .heading {
+  color: var(--amber);
+  font-weight: bold;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  font-size: 10px;
+  margin-right: 4px;
+}
+
+.filter-toggle {
+  padding: 2px 6px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  border-radius: 2px;
+  font-size: 9px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-toggle.active {
+  color: var(--green-bright);
+  border-color: var(--green-ok);
+}
+
+.filter-toggle.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.console-body {
+  flex: 1;
+  min-height: 0;
+  background: #0d0d10;
+  padding: 6px 10px;
+  overflow-y: auto;
+  overflow-anchor: none;
+  font-size: var(--dock-font-size);
+  line-height: 1.5;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 100%);
+}
+
+.console-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.console-body::-webkit-scrollbar-thumb {
+  background: var(--amber-dim);
+}
+
+.log-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-error {
+  color: var(--red-bright);
+}
+
+.log-cmd {
+  color: var(--green-bright);
+}
+
+.log-blocked {
+  color: var(--yellow-bright);
+}
+
+.log-stt {
+  color: var(--amber);
+}
+
+.log-partial {
+  color: var(--text-dim);
+}
+
+.log-event {
+  color: var(--text-dim);
+}
+
+.log-line.stt-reportable {
+  cursor: pointer;
+}
+
+.log-line.stt-reportable:hover {
+  background: rgba(212, 160, 23, 0.08);
+}
+
+.log-line.stt-reported {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.stt-issue-marker {
+  color: var(--amber);
+  margin-right: 4px;
+}
+
+.stt-issue-marker--saved {
+  color: var(--green-bright);
+}
+
+.connection-status.is-flash {
+  color: var(--green-bright);
+}
+
+.connection-status {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  margin: 0;
+  font-size: 9px;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.connection-status.is-error {
+  color: var(--red-bright);
+}

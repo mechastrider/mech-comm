@@ -14,7 +14,9 @@
 
 ## Принятое решение по GUI
 
-Для текущей версии зафиксировано использование **egui** (crate `**eframe`**): один стек на Rust, быстрый старт, без webview.
+Для текущей версии зафиксировано использование **Tauri v2** (Rust backend) с фронтендом на **React + Vite**: богатый UI/CSS для «cockpit»-стиля, удобная упаковка, тонкий IPC-мост к Rust-логике. UI-логика, независимая от фреймворка (контроллер, view-state, лог событий), вынесена в crate `presentation_core` и покрыта обычными `cargo test` без Node/webview; `presentation_tauri` — это Tauri/React-оболочка.
+
+Исторически проект стартовал на **egui/eframe** (быстрый старт, один стек на Rust, без webview); переход на Tauri выполнен ради точного воспроизведения визуального дизайна средствами CSS. Сравнение вариантов ниже сохранено как справка.
 
 ## GUI на Windows в Rust
 
@@ -115,7 +117,7 @@
 
 Для сценария Mech-Comm разумный старт:
 
-- **GUI**: `**egui`** (`eframe`) — принятое решение по проекту;
+- **GUI**: **Tauri v2** + React/Vite — принятое решение по проекту (UI-логика в `presentation_core`);
 - **Audio capture**: `cpal`;
 - **VAD/STT orchestration**: собственные сервисы и очереди (`crossbeam-channel`/`tokio::sync::mpsc`);
 - **STT**:
@@ -132,7 +134,8 @@
 - `crates/domain` — сущности, ошибки;
 - `crates/application` — use cases и порты;
 - `crates/infrastructure` — аудио, STT, VAD, клавиатура, пресеты, конфиг;
-- `crates/presentation_desktop` — egui и контроллеры;
+- `crates/presentation_core` — framework-agnostic UI-логика (контроллер, view-state, лог), без GUI-зависимостей;
+- `crates/presentation_tauri` — Tauri/React-оболочка (`tauri.conf.json`, команды, фронтенд в `ui/`);
 - `crates/bootstrap` — composition root.
 
 ## Риски и как их снизить

@@ -20,10 +20,6 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
-# NOTE: the snapshot test (tests/ui_snapshot.rs) uses a newer egui (0.34.x) ONLY to exercise the wgpu/egui rasterization pipeline. It does not share types with the production UI crates (presentation_desktop/bootstrap), which intentionally pin egui/eframe 0.31. See plans/006-ui-snapshot-and-egui-drift.md.
-egui = { version = "0.34.1", default-features = false, features = ["default_fonts"] }
-egui_kittest = { version = "0.34.1", features = ["wgpu"] }
-image = { version = "0.25.6", default-features = false, features = ["png"] }
 
 [profile.release]
 lto = "thin"
@@ -37,6 +33,10 @@ members = [
     "crates/domain",
     "crates/application",
     "crates/infrastructure",
-    "crates/presentation_desktop",
-    "crates/bootstrap",
+    "crates/presentation_core",
 ]
+# The Tauri app (presentation_tauri) and the composition root that launches it
+# (bootstrap) need Node + webkit2gtk and embed a built frontend (ui/dist) via
+# generate_context!, so they are kept out of `cargo test --workspace` (the
+# Node/webkit-free release gate) and built by a dedicated CI job instead.
+exclude = ["crates/presentation_tauri", "crates/bootstrap"]

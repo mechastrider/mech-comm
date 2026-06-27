@@ -29,5 +29,6 @@
 
 ## Прочее
 
+- [dev/OBS.md](dev/OBS.md) — OBS Custom Browser Dock (operator panel)
 - [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)
 - [ui-mockups/](ui-mockups/) — HTML-макеты интерфейса

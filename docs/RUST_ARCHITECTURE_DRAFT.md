@@ -92,41 +92,42 @@
 │   │           ├── yaml_config_repository.rs
 │   │           └── memory_config_repository.rs
 │   │
-│   ├── presentation_desktop/
-│   │   ├── Cargo.toml                  # только domain + application (без infrastructure)
+│   ├── presentation_core/              # framework-agnostic UI-логика (без GUI-зависимостей)
+│   │   ├── Cargo.toml                  # только domain + application (без egui/tauri)
 │   │   └── src/
 │   │       ├── lib.rs
-│   │       ├── main.rs                 # бинарник mech-comm-ui (демо / UI-only)
-│   │       ├── app.rs                  # MechCommApp + тонкий update() (orchestration)
 │   │       ├── app_view_state.rs       # AppViewState, SharedViewState, метрики, журнал
 │   │       ├── app_ui_command.rs       # AppUiCommand + чистые переходы состояния
-│   │       ├── controller.rs           # UiController, EventSink, обработка команд UI
+│   │       ├── controller.rs           # UiController, EventSink, обработка команд UI + snapshot_dto()
+│   │       ├── snapshot_dto.rs         # сериализуемые DTO для IPC-снапшота
 │   │       ├── event_log.rs            # кэш отформатированных строк журнала
 │   │       ├── background_job.rs       # общий паттерн фоновых задач
 │   │       ├── model_scan.rs           # фоновое сканирование каталога моделей
-│   │       ├── model_picker.rs         # виджеты выбора STT-модели
-│   │       ├── retro_theme/            # тема egui (цвета, виджеты, отрисовка)
-│   │       │   ├── mod.rs
-│   │       │   ├── theme.rs            # палитра, init, ButtonAccent
-│   │       │   ├── widgets.rs          # кастомные виджеты egui
-│   │       │   └── paint.rs            # отрисовка краёв, scanlines, paint-хелперы
-│   │       ├── muted_command_cue.rs    # визуальная подсказка mute/unmute
+│   │       ├── muted_command_cue.rs    # звуковая подсказка mute/unmute (beep)
 │   │       ├── desktop_system_command_effects.rs
-│   │       ├── window_options.rs       # native_options для eframe
-│   │       ├── controller_test_support.rs  # #[cfg(test)] — хелперы для unit-тестов
-│   │       └── ui/                     # egui-модули экрана (без бизнес-логики)
-│   │           ├── mod.rs
-│   │           ├── top_panel.rs        # title bar, controls, status bar
-│   │           ├── side_panel.rs       # настройки, метрики
-│   │           ├── central_events.rs   # журнал событий пайплайна
-│   │           ├── chrome.rs           # resize handles, modal header, section_box
-│   │           ├── modals/
-│   │           │   ├── mod.rs
-│   │           │   ├── advanced_settings.rs
-│   │           │   └── first_run.rs
-│   │           └── widgets/
-│   │               ├── mod.rs
-│   │               └── settings_rows.rs
+│   │       ├── problem_report.rs       # запись STT problem report (FS/JSON)
+│   │       ├── recoverable_error.rs
+│   │       └── controller_test_support.rs  # #[cfg(test)] — хелперы для unit-тестов
+│   │
+│   ├── presentation_tauri/             # Tauri v2 + React/Vite оболочка (исключён из workspace)
+│   │   ├── Cargo.toml                  # tauri + presentation_core + application + domain
+│   │   ├── tauri.conf.json             # окно 900x600/min600x400, decorations:false, иконки
+│   │   ├── build.rs                    # tauri_build::build()
+│   │   ├── capabilities/               # разрешения окна (min/max/close/drag)
+│   │   ├── icons/                      # icon.ico/icon.icns + png-размеры
+│   │   ├── src/
+│   │   │   ├── lib.rs                  # run(controller): Builder + manage + invoke_handler
+│   │   │   ├── state.rs                # AppState { controller }
+│   │   │   ├── commands.rs             # #[tauri::command] обёртки (1:1 к AppUiCommand)
+│   │   │   └── bin/                    # mech-comm-tauri — frontend-only демо с noop-адаптерами
+│   │   └── ui/                         # React + Vite фронтенд
+│   │       ├── package.json, vite.config.ts, tsconfig.json
+│   │       └── src/
+│   │           ├── App.tsx, main.tsx, store.ts, api.ts, types.ts, draft.ts
+│   │           ├── cockpit.css         # портированный retro-cockpit стиль (палитра verbatim)
+│   │           └── components/         # Titlebar, TopControls, EventLog, SidePanel,
+│   │               │                   # StatusBar, AudioScope, Lamp, Gauge, Modal,
+│   │               └── …               # AdvancedSettingsModal, FirstRunModal, ErrorBanner
 │   │
 │   └── bootstrap/
 │       ├── Cargo.toml
@@ -142,8 +143,8 @@
 ## Слои и зависимости
 
 ```text
-presentation_desktop
-        ↓
+presentation_tauri  →  presentation_core
+        ↓                      ↓
 application  ←  infrastructure (implements ports)
         ↓
 domain
@@ -272,43 +273,56 @@ pub trait ConfigRepository: Send + Sync {
 
 ## Presentation слой
 
-`presentation_desktop` — egui/eframe GUI. Зависит только от `domain` и `application`; **не** импортирует `infrastructure` (оркестрация пресетов, merge схем и т.п. — в `LoadPresetUseCase` и портах application).
+Разделён на два crate:
 
-### Разделение ответственности
+- **`presentation_core`** — framework-agnostic UI-логика (контроллер, view-state, журнал, DTO снапшота). Зависит только от `domain` и `application`; **не** импортирует ни `infrastructure`, ни GUI-фреймворк. Тестируется обычным `cargo test -p mech-comm-presentation-core` без Node/webview.
+- **`presentation_tauri`** — Tauri v2 + React/Vite оболочка: тонкие `#[tauri::command]`-обёртки над `UiController` и фронтенд в `ui/`. Исключён из workspace (нужны Node и встроенный фронтенд).
+
+Ни один из них не импортирует `infrastructure` (оркестрация пресетов, merge схем и т.п. — в `LoadPresetUseCase` и портах application).
+
+### Разделение ответственности (`presentation_core`)
 
 | Модуль | Роль |
 |--------|------|
-| `app.rs` | `MechCommApp`: один кадр `update()` — snapshot состояния, вызов панелей, модалок, делегирование в `UiController` |
 | `app_view_state.rs` | View model: `AppViewState`, `SharedViewState` (`RwLock`), метрики, стадии пайплайна, черновики модалок |
 | `app_ui_command.rs` | `AppUiCommand` + чистые функции переходов (открытие модалок, persist фильтра, apply/discard) |
-| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadPreset`/`Settings`), `EventSink`, фоновый процессор событий |
-| `ui/*` | Отрисовка egui: панели, модалки, виджеты; без прямых вызовов infrastructure |
+| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadPreset`/`Settings`), `EventSink`, фоновый процессор событий, `snapshot_dto()` |
+| `snapshot_dto.rs` | Сериализуемые DTO (`UiSnapshotDto`, `MetricsDto`, `LogLineDto`) — снапшот view-state через IPC-границу |
 | `event_log.rs` | Предформатирование строк журнала, кэш для copy/filter |
-| `model_scan.rs`, `background_job.rs` | Фоновое сканирование `./models` (worker thread, не UI thread) |
-| `model_picker.rs` | Виджеты выбора STT/VAD модели в модалках |
-| `retro_theme/` | Тема egui: `theme.rs` (палитра), `widgets.rs` (виджеты), `paint.rs` (отрисовка) |
-| `muted_command_cue.rs` | Визуальная подсказка mute/unmute |
+| `model_scan.rs`, `background_job.rs` | Фоновое сканирование `./models` (worker thread); `model_scan::tick` возвращает «changed: bool» (без egui-репейнта) |
+| `muted_command_cue.rs` | Звуковая подсказка mute/unmute (beep) |
 | `desktop_system_command_effects.rs` | Реализация `SystemCommandEffects` для desktop |
-| `window_options.rs` | `native_options` для eframe |
-| `main.rs` | Standalone binary `mech-comm-ui` (см. Composition Root) |
+| `problem_report.rs`, `recoverable_error.rs` | STT problem report (FS/JSON), типы восстановимых ошибок |
+
+### Tauri-оболочка (`presentation_tauri`)
+
+| Часть | Роль |
+|-------|------|
+| `src/lib.rs` | `run(controller)`: строит `tauri::Builder`, `.manage(AppState)`, регистрирует команды, запускает loop |
+| `src/state.rs` | `AppState { controller: Arc<UiController> }` |
+| `src/commands.rs` | `#[tauri::command]`-обёртки 1:1 к `AppUiCommand`/методам контроллера; `get_snapshot() -> UiSnapshotDto`, `tick()`, `now_secs` считается на стороне Rust |
+| `ui/` | React + Vite: poll-цикл (`tick` + `get_snapshot` на адаптивном интервале), локальные draft-ы модалок, `cockpit.css` (стиль portирован 1:1) |
+| `tauri.conf.json`, `capabilities/`, `icons/` | Окно без OS-хрома, разрешения титлбара, иконки бандла |
 
 ### Поток данных (GUI)
 
 ```text
-composition root (bootstrap или presentation_desktop/main.rs)
+composition root (bootstrap)
     → UiController + SharedViewState
-    → MechCommApp::update()
-        → UiFrameSnapshot::capture (одно чтение RwLock за кадр)
-        → ui::* (рендер по snapshot)
-        → UiController::handle(AppUiCommand) на действия пользователя
-    → spawn_event_processor: PipelineEvent → push_event / execute
+    → presentation_tauri::run(controller)
+        фронтенд (poll-цикл ~30fps active / ~4fps idle):
+            → invoke('tick')              # tick_settings_persist + poll_apply_job + refresh_metrics
+            → invoke('get_snapshot')      # UiController::snapshot_dto (одно чтение RwLock)
+            → рендер React по снапшоту
+            → invoke(<команда>)           # действия пользователя → UiController::handle(AppUiCommand)
+    → spawn_event_processor: PipelineEvent → push_event / execute (единственный мутатор AppViewState)
 ```
 
 ### Правила зависимостей presentation
 
 1. **Разрешено:** `mech-comm-domain`, `mech-comm-application` (dto, ports, use_cases).
 2. **Запрещено:** `mech-comm-infrastructure`; прямые вызовы WinAPI, cpal, vosk, STT FFI; загрузка/merge пресетов и обновление grammar вне use case.
-3. **Допустимый UI-only I/O** (не preset pipeline): проверка `Path::exists` для индикатора статуса модели (`controller.rs`); сканирование `./models` для подсказок в picker (`model_scan.rs` на фоновом воркере, не в `App::update`). Это presentation-level discovery, не бизнес-логика пресетов.
+3. **Допустимый UI-only I/O** (не preset pipeline): проверка `Path::exists` для индикатора статуса модели (`controller.rs`); сканирование `./models` для подсказок в picker (`model_scan.rs` на фоновом воркере, не в poll-цикле). Это presentation-level discovery, не бизнес-логика пресетов.
 4. Пресеты и STT grammar: только через `LoadPresetUseCase` и порты (`PresetRepository`, `PresetComposition` в application; реализация — в infrastructure, wiring — в bootstrap).
 5. Платформенные эффекты системных команд (mute cue и т.д.): trait `SystemCommandEffects` из application; desktop-реализация в `desktop_system_command_effects.rs`, без infrastructure.
 
@@ -319,17 +333,17 @@ composition root (bootstrap или presentation_desktop/main.rs)
 | Binary | Crate | Назначение |
 |--------|-------|------------|
 | `mech-comm` | `bootstrap` | Production: реальные/ fake адаптеры, YAML config, `--fake` для CI/dev |
-| `mech-comm-ui` | `presentation_desktop` | Standalone demo: inline noop-адаптеры в `main.rs`, in-memory config |
+| `mech-comm-tauri` | `presentation_tauri` | Frontend-only demo: inline noop-адаптеры, in-memory config (для UI-only smoke) |
 
 `bootstrap/src/main.rs` отвечает за сборку зависимостей:
 
 1. загрузка конфига (`YamlConfigRepository` или `MemoryConfigRepository` при `--fake`);
 2. создание инфраструктурных адаптеров (`InfrastructurePresetComposition`, STT/VAD/audio/keyboard);
 3. создание use case и `UiController`;
-4. запуск GUI (`MechCommApp`) + wiring событий (`ChannelEventSink`, `spawn_event_processor`);
+4. wiring событий (`ChannelEventSink`, `spawn_event_processor`) и запуск GUI через `presentation_tauri::run(controller)`;
 5. настройка логирования (`tracing_subscriber`) и panic hook.
 
-`presentation_desktop/src/main.rs` дублирует wiring с noop-реализациями портов — удобно для UI-only smoke без полного bootstrap; при изменении DI синхронизировать оба пути или вынести shared builder (см. backlog TD-GUI-010).
+`presentation_tauri/src/bin` дублирует wiring с noop-реализациями портов — удобно для UI-only smoke без полного bootstrap; при изменении DI синхронизировать оба пути или вынести shared builder (см. backlog TD-GUI-010).
 
 ## Маппинг Python -> Rust (ориентир)
 
@@ -343,7 +357,7 @@ composition root (bootstrap или presentation_desktop/main.rs)
 | `src/infrastructure/stt/*`      | `crates/infrastructure/src/stt/*`      |
 | `src/infrastructure/vad/*`      | `crates/infrastructure/src/vad/*`      |
 | `src/infrastructure/keyboard/*` | `crates/infrastructure/src/keyboard/*` |
-| `src/presentation/*`            | `crates/presentation_desktop/src/*`    |
+| `src/presentation/*`            | `crates/presentation_core/src/*` + `crates/presentation_tauri/*` |
 | `main.py`                       | `crates/bootstrap/src/main.rs`         |
 
 

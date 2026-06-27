@@ -1,0 +1,9 @@
+# Rust build output (this crate is excluded from the workspace, so it has its own target/)
+/target
+
+# Frontend
+ui/node_modules
+ui/dist
+
+# Tauri generated
+/gen

@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState } from "react";
+
+import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
+import {
+  logLineClass,
+  PIPELINE_EVENT_TYPE,
+  type EventCategory,
+  type EventFilter,
+  type UiSnapshot,
+} from "../types";
+
+const FILTERS: { key: keyof EventFilter; label: string; cat: EventCategory }[] = [
+  { key: "audio", label: "Audio", cat: "Audio" },
+  { key: "speech", label: "Speech", cat: "Speech" },
+  { key: "stt", label: "STT", cat: "Stt" },
+  { key: "command", label: "Cmd", cat: "Command" },
+  { key: "error", label: "Err", cat: "Error" },
+];
+
+function matches(filter: EventFilter, cat: EventCategory): boolean {
+  switch (cat) {
+    case "Audio":
+      return filter.audio;
+    case "Speech":
+      return filter.speech;
+    case "Stt":
+      return filter.stt;
+    case "Command":
+      return filter.command;
+    case "Error":
+      return filter.error;
+  }
+}
+
+/// Central event console: category filter toggles, COPY, and the colored,
+/// stick-to-bottom log. Mirrors egui `central_panel_events`.
+export function EventLog({ snap }: { snap: UiSnapshot }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [reportedIds, setReportedIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  const filter = snap.event_filter;
+
+  // Track the newest event id, not just the count: once the ring buffer is full
+  // the length stops changing while new lines keep arriving, so keying the
+  // auto-scroll on length alone would freeze it exactly when the log is busiest.
+  const lastEventId = snap.events.length
+    ? snap.events[snap.events.length - 1].id
+    : -1;
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastEventId, snap.events.length]);
+
+  const toggle = (key: keyof EventFilter) => {
+    persistEventLogFilter({ ...filter, [key]: !filter[key] });
+  };
+
+  const doCopy = async () => {
+    try {
+      const text = await copyEventLog();
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      console.error("copy failed", e);
+    }
+  };
+
+  const markSttIssue = (eventId: number) => {
+    if (reportedIds.has(eventId)) return;
+    setReportedIds((prev) => new Set(prev).add(eventId));
+    reportSttIssue(eventId).catch((e) => {
+      console.error("STT problem report failed", e);
+    });
+  };
+
+  return (
+    <div className="console-panel">
+      <div className="console-header">
+        <span className="heading">Event Log</span>
+        {FILTERS.map((f) => (
+          <span
+            key={f.key}
+            className={`filter-toggle ${filter[f.key] ? "active" : ""}`}
+            onClick={() => toggle(f.key)}
+          >
+            {f.label}
+          </span>
+        ))}
+        <span style={{ flex: 1 }} />
+        <button
+          className="btn-physical"
+          style={{ padding: "2px 10px", fontSize: "10px" }}
+          onClick={doCopy}
+        >
+          Copy
+        </button>
+      </div>
+      <div className="console-body" ref={bodyRef}>
+        {snap.events
+          .filter((e) => matches(filter, e.category))
+          .map((e) => {
+            const reported = reportedIds.has(e.id);
+            const canReport =
+              !reported &&
+              snap.dev_enabled &&
+              e.event.type === PIPELINE_EVENT_TYPE.finalText;
+            return (
+              <div
+                key={e.id}
+                className={`log-line ${logLineClass(e.category, e.event.type)} ${
+                  reported ? "stt-reported" : canReport ? "stt-reportable" : ""
+                }`}
+                onClick={canReport ? () => markSttIssue(e.id) : undefined}
+                onKeyDown={
+                  canReport
+                    ? (keyEvent) => {
+                        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                          keyEvent.preventDefault();
+                          markSttIssue(e.id);
+                        }
+                      }
+                    : undefined
+                }
+                role={canReport ? "button" : undefined}
+                tabIndex={canReport ? 0 : undefined}
+                title={
+                  reported
+                    ? "STT problem report saved"
+                    : canReport
+                      ? "Click to save an STT problem report"
+                      : undefined
+                }
+              >
+                {(canReport || reported) && (
+                  <span
+                    className={`stt-issue-marker${reported ? " stt-issue-marker--saved" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {reported ? "✓" : "!"}
+                  </span>
+                )}
+                {e.formatted}
+              </div>
+            );
+          })}
+      </div>
+    </div>
+  );
+}

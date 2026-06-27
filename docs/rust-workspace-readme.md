@@ -1,6 +1,6 @@
 # Rust workspace (корень репозитория)
 
-Реализация Mech-Comm на Rust — голосовой ввод для игр (egui / `eframe`).
+Реализация Mech-Comm на Rust — голосовой ввод для игр; desktop GUI на Tauri v2 + React/Vite.
 
 См. [README.md](README.md) в этом каталоге и корневой [README.md](../README.md).
 
