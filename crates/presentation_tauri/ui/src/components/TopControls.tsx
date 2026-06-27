@@ -28,7 +28,8 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
 
       <AudioScope
         level={snap.metrics.audio_level}
-        active={running}
+        listening={running && snap.stages.mic === "Ok"}
+        speaking={snap.stages.vad === "Ok"}
         muted={!snap.voice_input_enabled}
       />
 

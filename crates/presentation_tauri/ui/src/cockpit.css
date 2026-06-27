@@ -552,10 +552,18 @@
 
   /* ---- Phase 2 additions: scope canvas, side-panel controls ---- */
   .carrier-scope {
-    width: 64px; height: 28px;
-    background: #0d0d10;
-    border: 1px solid var(--border-color);
+    width: clamp(112px, 11vw, 178px);
+    height: 36px;
+    flex: 0 1 178px;
+    min-width: 112px;
     margin-left: 2px;
+    image-rendering: auto;
+    filter: saturate(0.72) brightness(0.86);
+    transition: filter 120ms ease;
+  }
+  .carrier-scope.listening { filter: saturate(0.9) brightness(0.95); }
+  .carrier-scope.speaking {
+    filter: saturate(1.15) brightness(1.12) drop-shadow(0 0 3px rgba(51, 204, 102, 0.28));
   }
 
   .collapse-strip .collapse-vert {
