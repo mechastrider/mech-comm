@@ -89,6 +89,10 @@ pub struct UiSnapshotDto {
     pub last_error: Option<String>,
     /// `settings_draft.dev.enabled`, surfaced so the frontend can gate dev-only UI.
     pub dev_enabled: bool,
+    /// Voice command channel armed/muted. Lives outside `AppViewState` (an
+    /// `AtomicBool` on the controller), so it is filled in by
+    /// [`crate::controller::UiController::snapshot_dto`] after `capture`.
+    pub voice_input_enabled: bool,
 }
 
 impl UiSnapshotDto {
@@ -120,6 +124,8 @@ impl UiSnapshotDto {
             config_save_state: view.config_save_state.clone(),
             stt_model_status: view.stt_model_status,
             last_error: view.last_error.clone(),
+            // Filled in by `UiController::snapshot_dto`, which holds the atomic.
+            voice_input_enabled: false,
         }
     }
 }

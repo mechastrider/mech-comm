@@ -1,0 +1,26 @@
+[package]
+name = "mech-comm-presentation-tauri"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "mech_comm_presentation_tauri"
+path = "src/lib.rs"
+
+# Standalone demo binary: real UiController wired to noop adapters, launched
+# through the Tauri webview. Mirrors presentation_desktop's `mech-comm-ui`.
+[[bin]]
+name = "mech-comm-tauri"
+path = "src/bin/demo.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+mech-comm-domain = { path = "../domain" }
+mech-comm-application = { path = "../application" }
+mech-comm-presentation-core = { path = "../presentation_core" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"

@@ -1,0 +1,542 @@
+/* ==========================================================================
+     VARIANT 1: RETRO COCKPIT — Star League / classic BattleMech dashboard
+     egui mapping notes in comments: [egui: ...]
+     ========================================================================== */
+
+  @font-face {
+    font-family: 'MechMono';
+    src: local('Consolas'), local('Courier New'), local('monospace');
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --panel-bg:       #1a1a1e;   /* [egui: Visuals::panel_fill] */
+    --surface:        #242428;
+    --surface-raised: #2e2e34;
+    --border-color:   #444;
+    --border-glow:    #5a5a5a;
+    --text-primary:   #c8c8cc;
+    --text-dim:       #888;
+    --amber:          #d4a017;
+    --amber-dim:      #8a6a10;
+    --green-ok:       #1c6e3a;
+    --green-bright:   #33cc66;
+    --red-alert:      #962428;
+    --red-bright:     #ff4444;
+    --yellow-warn:    #785a1c;
+    --yellow-bright:  #ffcc00;
+    --screw-hole:     #333;
+  }
+
+  body {
+    background: var(--panel-bg);
+    color: var(--text-primary);
+    font-family: 'MechMono', Consolas, 'Courier New', monospace;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* Riveted panel texture simulation */
+    background-image:
+      radial-gradient(circle at 15px 15px, var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at calc(100% - 15px) 15px, var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at 15px calc(100% - 15px), var(--screw-hole) 1.5px, transparent 2px),
+      radial-gradient(circle at calc(100% - 15px) calc(100% - 15px), var(--screw-hole) 1.5px, transparent 2px);
+    background-size: 100% 100%;
+  }
+
+  /* ---- BEZEL / SCREW CORNERS ---- */
+  /* [egui: Frame::new().stroke(Stroke::new(2.0, border_color)).outer_margin(8)] */
+  .bezel {
+    border: 2px solid var(--border-color);
+    position: relative;
+    margin: 6px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bezel::before, .bezel::after {
+    content: '';
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #555 40%, #333 60%);
+    z-index: 10;
+  }
+  .bezel::before { top: 4px; left: 4px; }
+  .bezel::after  { top: 4px; right: 4px; }
+
+  /* ---- TOP BAR — System Status ---- */
+  /* [egui: TopBottomPanel::top("top_panel")] */
+  .top-bar {
+    background: var(--surface);
+    border-bottom: 2px solid var(--amber-dim);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .top-bar .title {
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(212, 160, 23, 0.4);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* ---- PHYSICAL BUTTONS ---- */
+  /* [egui: Button::new(RichText::new("...")).fill(bg).stroke(Stroke::new(2, border))] */
+  .btn-physical {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 16px;
+    min-width: 72px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border: 2px solid var(--border-color);
+    border-top-color: #666;
+    border-left-color: #666;
+    border-bottom-color: #222;
+    border-right-color: #222;
+    background: linear-gradient(180deg, #3a3a3e 0%, #28282c 100%);
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.05s;
+  }
+  .btn-physical:active, .btn-physical.pressed {
+    border-top-color: #222;
+    border-left-color: #222;
+    border-bottom-color: #666;
+    border-right-color: #666;
+    background: linear-gradient(180deg, #28282c 0%, #3a3a3e 100%);
+  }
+  .btn-physical.btn-start {
+    border-color: var(--green-ok);
+    color: var(--green-bright);
+    text-shadow: 0 0 4px rgba(51, 204, 102, 0.5);
+  }
+  .btn-physical.btn-stop {
+    border-color: var(--red-alert);
+    color: var(--red-bright);
+    text-shadow: 0 0 4px rgba(255, 68, 68, 0.5);
+  }
+
+  /* ---- INDICATOR LIGHTS ---- */
+  /* [egui: Frame::new().fill(color).corner_radius(radius) with circle via painter] */
+  .indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .indicator .light {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    border: 1px solid #555;
+    flex-shrink: 0;
+  }
+  .light-green  { background: radial-gradient(circle at 35% 35%, #66ff88, #1c6e3a); box-shadow: 0 0 6px rgba(51,204,102,0.6); }
+  .light-yellow { background: radial-gradient(circle at 35% 35%, #ffee66, #8a7a10); box-shadow: 0 0 6px rgba(255,204,0,0.4); }
+  .light-red    { background: radial-gradient(circle at 35% 35%, #ff6666, #962428); box-shadow: 0 0 6px rgba(255,68,68,0.6); }
+  .light-off    { background: radial-gradient(circle at 35% 35%, #444, #222); }
+
+  /* ---- STAGE INDICATORS ROW ---- */
+  .stages-row {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  /* ---- MAIN CONTENT AREA ---- */
+  .main-area {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---- EVENT CONSOLE ---- */
+  /* [egui: CentralPanel with ScrollArea::vertical().stick_to_bottom(true)] */
+  .console-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 2px solid var(--amber-dim);
+  }
+
+  .console-header {
+    padding: 6px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .console-header .heading {
+    color: var(--amber);
+    font-weight: bold;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-size: 12px;
+  }
+
+  /* Filter toggles — physical toggle switches */
+  /* [egui: ui.checkbox(&mut val, "label")] */
+  .filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 2px;
+    font-size: 10px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .filter-toggle.active {
+    color: var(--green-bright);
+    border-color: var(--green-ok);
+  }
+
+  .console-body {
+    flex: 1;
+    background: #0d0d10;
+    padding: 8px 12px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    /* Scanline effect */
+    background-image: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+  }
+
+  .console-body::-webkit-scrollbar { width: 8px; }
+  .console-body::-webkit-scrollbar-track { background: #111; }
+  .console-body::-webkit-scrollbar-thumb { background: var(--amber-dim); border-radius: 2px; }
+
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+  .log-error   { color: #ff7878; }
+  .log-cmd     { color: #78ff78; }
+  .log-partial { color: #666; }
+  .log-event   { color: #999; }
+  .log-stt     { color: var(--amber); }
+
+  /* ---- RIGHT PANEL — SETTINGS ---- */
+  /* [egui: SidePanel::right("side_panel").resizable(true)] */
+  .side-panel-shell {
+    width: 280px;
+    min-width: 220px;
+    background: var(--surface);
+    display: flex;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .collapse-strip {
+    width: 26px;
+    background: var(--surface-raised);
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+    transition: color 0.1s;
+  }
+  .collapse-strip:hover {
+    color: var(--amber);
+  }
+
+  .side-panel-separator {
+    width: 1px;
+    background: var(--border-color);
+    flex-shrink: 0;
+  }
+
+  .side-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .panel-heading {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--amber);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--amber-dim);
+    margin-bottom: 8px;
+  }
+
+  /* Collapsible section */
+  /* [egui: CollapsingHeader::new("label").default_open(true)] */
+  .section {
+    border: 1px solid var(--border-color);
+    margin-bottom: 6px;
+    background: var(--surface-raised);
+  }
+  .section-header {
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-primary);
+    background: var(--surface);
+    user-select: none;
+  }
+  .section-header::before {
+    content: '▸';
+    font-size: 10px;
+    transition: transform 0.1s;
+  }
+  .section-header.open::before {
+    content: '▾';
+  }
+  .section-body {
+    padding: 6px 8px;
+    border-top: 1px solid var(--border-color);
+    font-size: 12px;
+  }
+  .section-body .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    color: var(--text-dim);
+  }
+  .section-body .row .val {
+    color: var(--text-primary);
+    text-align: right;
+  }
+
+  /* Selector (ComboBox) */
+  /* [egui: ComboBox::from_id_salt("...").show_ui()] */
+  .selector {
+    width: 100%;
+    padding: 4px 8px;
+    background: #111;
+    border: 1px solid var(--border-color);
+    border-top-color: #555;
+    border-left-color: #555;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+  }
+
+  /* Slider */
+  /* [egui: Slider::new(&mut val, range).text("label")] */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+  }
+  .slider-row label {
+    font-size: 11px;
+    color: var(--text-dim);
+    min-width: 80px;
+  }
+  .slider-row .bar {
+    flex: 1;
+    height: 6px;
+    background: #111;
+    border: 1px solid var(--border-color);
+    position: relative;
+  }
+  .slider-row .bar .fill {
+    height: 100%;
+    background: var(--amber-dim);
+  }
+  .slider-row .bar .knob {
+    position: absolute;
+    top: -3px;
+    width: 12px; height: 12px;
+    background: var(--amber);
+    border: 1px solid #555;
+    border-radius: 1px;
+  }
+
+  /* ---- METRICS GAUGES ---- */
+  .gauge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 11px;
+  }
+  .gauge .g-label {
+    color: var(--text-dim);
+    min-width: 90px;
+  }
+  .gauge .g-bar {
+    flex: 1;
+    height: 8px;
+    background: #111;
+    border: 1px solid var(--border-color);
+  }
+  .gauge .g-fill {
+    height: 100%;
+    background: var(--amber-dim);
+  }
+  .gauge .g-val {
+    color: var(--amber);
+    min-width: 50px;
+    text-align: right;
+  }
+
+  /* ---- BOTTOM STATUS BAR ---- */
+  /* [egui: TopBottomPanel::bottom("status_bar")] */
+  .status-bar {
+    background: var(--surface);
+    border-top: 2px solid var(--amber-dim);
+    padding: 4px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .status-bar .tag {
+    padding: 2px 8px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    border-radius: 2px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+  .status-bar .spacer { flex: 1; }
+
+  /* ===================================================================== */
+  /* Additions for the Tauri/React port (not in the static mockup):        */
+  /* window chrome, brand lockup, voice gate, error banner, layout roots.  */
+  /* ===================================================================== */
+
+  html, body, #root { height: 100%; margin: 0; }
+  #root { display: flex; flex-direction: column; }
+
+  /* Custom title bar (decorations:false) */
+  .app-titlebar {
+    height: 26px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    padding: 0 6px 0 10px;
+    user-select: none;
+  }
+  .app-titlebar-text {
+    flex: 1;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--amber-dim);
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .app-titlebar-buttons { display: flex; gap: 2px; }
+  .win-btn {
+    width: 30px; height: 20px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-color);
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .win-btn:hover { color: var(--text-primary); border-color: var(--border-glow); }
+  .win-btn-close:hover { color: var(--red-bright); border-color: var(--red-alert); }
+
+  /* Brand lockup */
+  .brand-lockup { display: flex; flex-direction: column; line-height: 1.1; }
+  .brand-name {
+    font-size: 14px; font-weight: bold; color: var(--amber);
+    letter-spacing: 2px; text-shadow: 0 0 6px rgba(212,160,23,0.4);
+  }
+  .brand-sub { font-size: 8px; color: var(--text-dim); letter-spacing: 2px; }
+
+  /* Voice channel gate (a physical button carrying a status light) */
+  .channel-gate { gap: 6px; min-width: 118px; }
+  .channel-gate .light { width: 9px; height: 9px; border-radius: 50%; }
+  .channel-gate.armed { border-color: var(--green-ok); color: var(--green-bright); }
+  .channel-gate.muted { border-color: var(--amber-dim); color: var(--amber); }
+
+  /* Blocked command line (channel muted) */
+  .log-blocked { color: var(--yellow-bright); }
+
+  /* Error banner */
+  .error-banner {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px;
+    background: rgba(150, 36, 40, 0.18);
+    border-top: 1px solid var(--red-alert);
+    border-bottom: 1px solid var(--red-alert);
+    color: var(--red-bright);
+    font-size: 12px;
+  }
+  .error-icon { font-size: 14px; }
+  .error-text { flex: 1; }
+
+  /* Boot splash before the first snapshot arrives */
+  .boot-splash {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--amber-dim);
+    letter-spacing: 3px;
+    font-size: 13px;
+  }
+
+  /* Decorative carrier scope hint (full canvas scope lands in Phase 2) */
+  .carrier-scope-hint {
+    width: 60px; height: 14px; margin-left: 4px;
+    background: repeating-linear-gradient(90deg, var(--amber-dim) 0 2px, transparent 2px 5px);
+    opacity: 0.5;
+  }

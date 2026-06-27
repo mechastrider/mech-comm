@@ -83,8 +83,15 @@ impl UiController {
     /// built under a single read lock (the webview's per-poll equivalent of the
     /// egui frontend's `UiFrameSnapshot::capture`).
     pub fn snapshot_dto(&self) -> crate::snapshot_dto::UiSnapshotDto {
-        let view = self.deps.view_state.read().unwrap();
-        crate::snapshot_dto::UiSnapshotDto::capture(&view)
+        let mut dto = {
+            let view = self.deps.view_state.read().unwrap();
+            crate::snapshot_dto::UiSnapshotDto::capture(&view)
+        };
+        dto.voice_input_enabled = self
+            .deps
+            .voice_input_enabled
+            .load(std::sync::atomic::Ordering::SeqCst);
+        dto
     }
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {

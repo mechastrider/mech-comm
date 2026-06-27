@@ -1,0 +1,132 @@
+// TypeScript mirrors of the serde DTOs crossing the Tauri IPC boundary.
+// Kept hand-written (the surface is small); see crates/presentation_core/src/snapshot_dto.rs.
+
+export type PipelineStatus = "Idle" | "Running" | { Error: string };
+export type StageStatus = "Idle" | "Ok" | { Error: string };
+export type EventCategory = "Audio" | "Speech" | "Stt" | "Command" | "Error";
+export type ConfigSaveState = "Idle" | "Saving" | "Saved" | { Failed: string };
+export type SttModelStatus =
+  | "Unknown"
+  | "Checking"
+  | "Ready"
+  | "NotInstalled"
+  | "Broken";
+
+// Externally-tagged PipelineEvent (serde `#[serde(tag = "type")]`).
+export interface PipelineEvent {
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface StageStates {
+  mic: StageStatus;
+  vad: StageStatus;
+  stt: StageStatus;
+  input: StageStatus;
+}
+
+export interface MetricsDto {
+  avg_latency_ms: number;
+  command_count: number;
+  error_count: number;
+  dropped_chunks: number;
+  audio_level: number;
+}
+
+export interface EventFilter {
+  audio: boolean;
+  speech: boolean;
+  stt: boolean;
+  command: boolean;
+  error: boolean;
+}
+
+export interface LogLineDto {
+  id: number;
+  formatted: string;
+  category: EventCategory;
+  event: PipelineEvent;
+}
+
+export interface AudioDeviceDto {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+// AppConfig is a large nested struct; it is round-tripped opaquely for now and
+// only deeply typed where the settings modals need it (later phases).
+export type AppConfig = Record<string, any>;
+
+export interface UiSnapshot {
+  status: PipelineStatus;
+  stages: StageStates;
+  metrics: MetricsDto;
+  events: LogLineDto[];
+  event_filter: EventFilter;
+  devices: AudioDeviceDto[];
+  selected_device_id: string | null;
+  presets: string[];
+  selected_preset: string | null;
+  advanced_settings_open: boolean;
+  first_run_wizard_open: boolean;
+  settings_draft: AppConfig;
+  advanced_settings_draft: AppConfig | null;
+  first_run_draft: AppConfig | null;
+  config_save_state: ConfigSaveState;
+  stt_model_status: SttModelStatus;
+  last_error: string | null;
+  dev_enabled: boolean;
+  voice_input_enabled: boolean;
+}
+
+export type Light = "green" | "yellow" | "red" | "off";
+
+export function statusIsRunning(s: PipelineStatus): boolean {
+  return s === "Running";
+}
+
+export function statusIsIdle(s: PipelineStatus): boolean {
+  return s === "Idle";
+}
+
+export function statusIsError(s: PipelineStatus): s is { Error: string } {
+  return typeof s === "object" && s !== null && "Error" in s;
+}
+
+// Pipeline status: Idle -> yellow "IDLE", Running -> green "RUNNING",
+// Error -> red "ERROR" (matches egui top_panel exactly).
+export function pipelineView(s: PipelineStatus): {
+  label: string;
+  light: Light;
+  hover: string;
+} {
+  if (s === "Running")
+    return { label: "RUNNING", light: "green", hover: "Pipeline is running." };
+  if (statusIsError(s))
+    return { label: "ERROR", light: "red", hover: s.Error };
+  return { label: "IDLE", light: "yellow", hover: "Pipeline is stopped." };
+}
+
+// Stage light: Ok -> green, Idle -> yellow, Error -> red (matches egui).
+export function stageLight(s: StageStatus): Light {
+  if (s === "Ok") return "green";
+  if (s === "Idle") return "yellow";
+  return "red"; // { Error }
+}
+
+export function stageHover(s: StageStatus, summary: string): string {
+  if (s === "Ok") return `${summary}\n\nStatus: active`;
+  if (s === "Idle") return `${summary}\n\nStatus: idle`;
+  return `${summary}\n\nError:\n${(s as { Error: string }).Error}`;
+}
+
+// Event-log line CSS class, mirroring egui's event_display_color.
+export function logLineClass(category: EventCategory, eventType: string): string {
+  if (category === "Error") return "log-error";
+  if (category === "Command")
+    return eventType === "CommandBlocked" ? "log-blocked" : "log-cmd";
+  if (category === "Stt")
+    return eventType === "PartialText" ? "log-partial" : "log-stt";
+  return "log-event"; // Audio / Speech
+}

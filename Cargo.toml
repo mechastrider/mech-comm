@@ -41,3 +41,7 @@ members = [
     "crates/presentation_desktop",
     "crates/bootstrap",
 ]
+# The Tauri app needs Node + webkit2gtk to build and embeds a built frontend
+# (ui/dist) via generate_context!, so it is kept out of `cargo test --workspace`
+# (the Node/webkit-free release gate) and built by a dedicated CI job instead.
+exclude = ["crates/presentation_tauri"]
