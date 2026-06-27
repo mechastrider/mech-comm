@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+#[cfg(target_os = "windows")]
 use std::time::Duration;
 
 static CUE_PLAYING: AtomicBool = AtomicBool::new(false);

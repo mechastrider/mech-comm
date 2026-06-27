@@ -2598,6 +2598,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mech-comm-presentation-core"
+version = "0.1.0"
+dependencies = [
+ "mech-comm-application",
+ "mech-comm-domain",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "mech-comm-presentation-desktop"
 version = "0.1.0"
 dependencies = [
@@ -2605,6 +2617,7 @@ dependencies = [
  "egui 0.31.1",
  "mech-comm-application",
  "mech-comm-domain",
+ "mech-comm-presentation-core",
  "serde_json",
  "tempfile",
  "tracing",

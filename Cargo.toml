@@ -37,6 +37,7 @@ members = [
     "crates/domain",
     "crates/application",
     "crates/infrastructure",
+    "crates/presentation_core",
     "crates/presentation_desktop",
     "crates/bootstrap",
 ]

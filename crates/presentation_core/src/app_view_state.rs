@@ -186,7 +186,7 @@ pub struct AppViewState {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub(crate) events: Vec<LoggedPipelineEvent>,
+    pub events: Vec<LoggedPipelineEvent>,
     pub(crate) next_event_id: u64,
     pub event_filter: EventFilter,
     /// Input devices from the last refresh.
@@ -260,7 +260,7 @@ pub struct UiFrameSnapshot {
     pub status: PipelineStatus,
     pub stages: StageStates,
     pub metrics: PipelineMetrics,
-    pub(crate) events: Vec<LoggedPipelineEvent>,
+    pub events: Vec<LoggedPipelineEvent>,
     pub event_filter: EventFilter,
     pub dev: DevConfig,
     pub devices: Vec<AudioDevice>,

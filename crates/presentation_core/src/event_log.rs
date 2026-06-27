@@ -4,7 +4,7 @@ use crate::app_view_state::{EventCategory, EventFilter};
 
 /// One pipeline event with display metadata precomputed at push time (TD-GUI-006).
 #[derive(Debug, Clone)]
-pub(crate) struct LoggedPipelineEvent {
+pub struct LoggedPipelineEvent {
     pub id: u64,
     pub logged_at_unix_ms: u64,
     pub event: PipelineEvent,
@@ -68,10 +68,7 @@ pub(crate) fn format_pipeline_event(event: &PipelineEvent) -> String {
     }
 }
 
-pub(crate) fn filtered_lines_for_copy(
-    events: &[LoggedPipelineEvent],
-    filter: &EventFilter,
-) -> String {
+pub fn filtered_lines_for_copy(events: &[LoggedPipelineEvent], filter: &EventFilter) -> String {
     events
         .iter()
         .filter(|entry| filter.matches_category(entry.category))

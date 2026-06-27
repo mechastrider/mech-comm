@@ -193,7 +193,7 @@ impl App for MechCommApp {
                 .handle(AppUiCommand::ReportSttIssue { event_id });
         }
 
-        let model_suggestions = self.model_scan.tick(now, scan_models, Some(ctx));
+        let model_suggestions = self.model_scan.tick(now, scan_models);
 
         advanced_settings_window(
             ctx,

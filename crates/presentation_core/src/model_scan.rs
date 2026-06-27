@@ -32,17 +32,9 @@ impl Default for ModelScanCache {
 
 impl ModelScanCache {
     /// Poll worker completion; when `active`, schedule scans at most every 2s.
-    pub fn tick(
-        &mut self,
-        now_secs: f64,
-        active: bool,
-        ctx: Option<&egui::Context>,
-    ) -> &ModelSuggestions {
+    pub fn tick(&mut self, now_secs: f64, active: bool) -> &ModelSuggestions {
         if let Some(suggestions) = self.job.poll_done() {
             self.suggestions = suggestions;
-            if let Some(ctx) = ctx {
-                ctx.request_repaint();
-            }
         }
         if active {
             let due = self.last_scan_s == 0.0 || now_secs - self.last_scan_s >= 2.0;
@@ -209,7 +201,7 @@ mod tests {
         };
         cache.job().inject_done_for_test(expected.clone());
 
-        let got = cache.tick(1.0, false, None);
+        let got = cache.tick(1.0, false);
 
         assert_eq!(got.vosk_folders, expected.vosk_folders);
         assert!(!cache.job().is_running());
@@ -218,7 +210,7 @@ mod tests {
     #[test]
     fn tick_starts_background_scan_when_active_and_due() {
         let mut cache = ModelScanCache::default();
-        cache.tick(1.0, true, None);
+        cache.tick(1.0, true);
         assert_eq!(cache.last_scan_s_for_test(), 1.0);
     }
 
@@ -232,7 +224,7 @@ mod tests {
         }));
         cache.set_last_scan_s_for_test(1.0);
 
-        cache.tick(3.0, true, None);
+        cache.tick(3.0, true);
 
         assert!(cache.job().is_running());
         assert_eq!(cache.last_scan_s_for_test(), 1.0);
@@ -242,23 +234,23 @@ mod tests {
     #[test]
     fn tick_does_not_schedule_when_inactive() {
         let mut cache = ModelScanCache::default();
-        cache.tick(1.0, false, None);
+        cache.tick(1.0, false);
         assert_eq!(cache.last_scan_s_for_test(), 0.0);
     }
 
     #[test]
     fn tick_respects_two_second_interval() {
         let mut cache = ModelScanCache::default();
-        cache.tick(1.0, true, None);
+        cache.tick(1.0, true);
         assert_eq!(cache.last_scan_s_for_test(), 1.0);
         cache
             .job()
             .inject_done_for_test(ModelSuggestions::default());
-        cache.tick(2.0, true, None);
+        cache.tick(2.0, true);
         assert_eq!(cache.last_scan_s_for_test(), 1.0);
-        cache.tick(2.5, true, None);
+        cache.tick(2.5, true);
         assert_eq!(cache.last_scan_s_for_test(), 1.0);
-        cache.tick(3.0, true, None);
+        cache.tick(3.0, true);
         assert_eq!(cache.last_scan_s_for_test(), 3.0);
     }
 
