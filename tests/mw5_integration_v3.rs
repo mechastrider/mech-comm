@@ -1081,6 +1081,27 @@ fn analyze_exact_phrases_from_preset() {
             )],
         ),
         (
+            "отдаёт занять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
+            "это яд за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "follow_me"],
+            )],
+        ),
+        (
+            "а тогда звонил позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "go_there"],
+            )],
+        ),
+        (
             "и так отряд занять позицию",
             vec![ExpectedCommand::compound(
                 "order",

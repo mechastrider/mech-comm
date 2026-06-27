@@ -101,6 +101,10 @@ pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["отряд", "занять"],
     },
     SttConfusionPattern {
+        from: &["отдает", "занять"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
         from: &["а", "то", "я"],
         to: &["отряд"],
     },
@@ -193,6 +197,10 @@ pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["отряд", "занять"],
     },
     SttConfusionPattern {
+        from: &["а", "тогда", "звонил"],
+        to: &["отряд", "занять"],
+    },
+    SttConfusionPattern {
         from: &["матвет", "занят", "позицию"],
         to: &["отряд", "занять", "позицию"],
     },
@@ -214,7 +222,13 @@ pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
     },
 ];
 
-pub(super) const SLOT_SUBJECT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[SttConfusionPattern {
-    from: &["это", "я"],
-    to: &["отряд"],
-}];
+pub(super) const SLOT_SUBJECT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
+    SttConfusionPattern {
+        from: &["это", "я"],
+        to: &["отряд"],
+    },
+    SttConfusionPattern {
+        from: &["это", "яд"],
+        to: &["отряд"],
+    },
+];

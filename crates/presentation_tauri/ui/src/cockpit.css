@@ -10,6 +10,13 @@
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
+  button:focus,
+  button:focus-visible,
+  [role="button"]:focus,
+  [role="button"]:focus-visible {
+    outline: none;
+  }
+
   :root {
     --panel-bg:       #1a1a1e;   /* [egui: Visuals::panel_fill] */
     --surface:        #242428;
@@ -114,6 +121,8 @@
     cursor: pointer;
     user-select: none;
     transition: all 0.05s;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
   }
   .btn-physical:active, .btn-physical.pressed {
     border-top-color: #222;
@@ -501,6 +510,8 @@
     font-size: 12px;
     line-height: 1;
     cursor: pointer;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
   }
   .win-btn:hover { color: var(--text-primary); border-color: var(--border-glow); }
   .win-btn-close:hover { color: var(--red-bright); border-color: var(--red-alert); }
