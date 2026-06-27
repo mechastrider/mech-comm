@@ -8,7 +8,7 @@ name = "mech_comm_presentation_tauri"
 path = "src/lib.rs"
 
 # Standalone demo binary: real UiController wired to noop adapters, launched
-# through the Tauri webview. Mirrors presentation_desktop's `mech-comm-ui`.
+# through the Tauri webview, using noop adapters.
 [[bin]]
 name = "mech-comm-tauri"
 path = "src/bin/demo.rs"

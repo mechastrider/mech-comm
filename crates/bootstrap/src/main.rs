@@ -28,14 +28,11 @@ use mech_comm_domain::{
 };
 use mech_comm_infrastructure::command::InfrastructurePresetComposition;
 use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
-use mech_comm_presentation_desktop::app::MechCommApp;
-use mech_comm_presentation_desktop::app_view_state::ApplyJob;
-use mech_comm_presentation_desktop::app_view_state::SharedViewState;
-use mech_comm_presentation_desktop::controller::{
+use mech_comm_presentation_core::app_view_state::{ApplyJob, SharedViewState};
+use mech_comm_presentation_core::controller::{
     spawn_event_processor, ChannelEventSink, UiController, UiDependencies,
 };
-use mech_comm_presentation_desktop::desktop_system_command_effects::DesktopSystemCommandEffects;
-use mech_comm_presentation_desktop::window_options::native_options;
+use mech_comm_presentation_core::desktop_system_command_effects::DesktopSystemCommandEffects;
 
 #[derive(Parser)]
 #[command(name = "mech-comm", version, about = "Voice-controlled game input")]
@@ -77,20 +74,14 @@ fn main() {
         "mech-comm bootstrap starting"
     );
 
-    let options = native_options();
-
     if cli.fake {
-        run_with_fake(options, repo, initial);
+        run_with_fake(repo, initial);
     } else {
-        run_with_real(options, repo, initial);
+        run_with_real(repo, initial);
     }
 }
 
-fn run_with_fake(
-    options: eframe::NativeOptions,
-    repo: Arc<dyn ConfigRepository>,
-    initial: AppConfig,
-) {
+fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     let (rx, sink) = ChannelEventSink::create();
     let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
@@ -170,14 +161,10 @@ fn run_with_fake(
         apply_job,
     }));
 
-    launch_gui(options, controller);
+    mech_comm_presentation_tauri::run(controller);
 }
 
-fn run_with_real(
-    options: eframe::NativeOptions,
-    repo: Arc<dyn ConfigRepository>,
-    initial: AppConfig,
-) {
+fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     let (rx, sink) = ChannelEventSink::create();
     let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
@@ -287,7 +274,7 @@ fn run_with_real(
         apply_job,
     }));
 
-    launch_gui(options, controller);
+    mech_comm_presentation_tauri::run(controller);
 }
 
 fn create_stt_engine_or_fake(
@@ -351,16 +338,6 @@ fn create_sherpa_stt_engine(
     Err(mech_comm_domain::AppError::Stt {
         msg: "Sherpa feature not enabled".into(),
     })
-}
-
-fn launch_gui(options: eframe::NativeOptions, controller: Arc<UiController>) {
-    if let Err(e) = eframe::run_native(
-        "Mech-Comm",
-        options,
-        Box::new(move |_cc| Ok(Box::new(MechCommApp::new(controller)))),
-    ) {
-        tracing::error!(error = %e, "eframe exited with error");
-    }
 }
 
 fn init_telemetry(log_level: &Option<String>) {

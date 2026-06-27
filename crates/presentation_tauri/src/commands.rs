@@ -41,7 +41,9 @@ pub fn open_advanced_settings(state: State<'_, AppState>) {
 
 #[tauri::command]
 pub fn cancel_advanced_settings(state: State<'_, AppState>) {
-    state.controller.handle(AppUiCommand::CancelAdvancedSettings);
+    state
+        .controller
+        .handle(AppUiCommand::CancelAdvancedSettings);
 }
 
 #[tauri::command]
@@ -97,10 +99,12 @@ pub fn change_device(state: State<'_, AppState>, device_id: String) {
 
 #[tauri::command]
 pub fn persist_event_log_filter(state: State<'_, AppState>, filter: EventFilter) {
-    state.controller.handle(AppUiCommand::PersistEventLogFilter {
-        filter,
-        now_secs: now_secs(),
-    });
+    state
+        .controller
+        .handle(AppUiCommand::PersistEventLogFilter {
+            filter,
+            now_secs: now_secs(),
+        });
 }
 
 #[tauri::command]
@@ -112,10 +116,12 @@ pub fn report_stt_issue(state: State<'_, AppState>, event_id: u64) {
 
 #[tauri::command]
 pub fn persist_side_panel_state(state: State<'_, AppState>, side_panel: SidePanelState) {
-    state.controller.handle(AppUiCommand::PersistSidePanelState {
-        state: side_panel,
-        now_secs: now_secs(),
-    });
+    state
+        .controller
+        .handle(AppUiCommand::PersistSidePanelState {
+            state: side_panel,
+            now_secs: now_secs(),
+        });
 }
 
 #[tauri::command]

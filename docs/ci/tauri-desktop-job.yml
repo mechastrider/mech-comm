@@ -1,0 +1,68 @@
+# Desktop-app (Tauri) CI job — paste into `.github/workflows/ci.yml` under `jobs:`.
+#
+# Kept here as a snippet rather than committed straight into the workflow file
+# because updating `.github/workflows/**` requires a token with the `workflow`
+# scope. A maintainer should copy this block into ci.yml.
+#
+# Rationale: `presentation_tauri` and `bootstrap` are excluded from the Cargo
+# workspace (they need Node + webkit2gtk and embed a built frontend via
+# generate_context!), so the existing `test` job (`cargo test --workspace`) does
+# not build them. This job builds the frontend, the Tauri lib + demo binary, and
+# the production bootstrap binary, and fmt-checks the excluded crates.
+
+desktop-app:
+  name: Desktop app (Tauri)
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt
+
+    - name: Install Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    # presentation_tauri and bootstrap are excluded from the workspace, so the
+    # fmt job does not see them; check their formatting explicitly.
+    - name: Check formatting (excluded crates)
+      run: |
+        cargo fmt --manifest-path crates/presentation_tauri/Cargo.toml --all --check
+        cargo fmt --manifest-path crates/bootstrap/Cargo.toml --all --check
+
+    - name: Install Tauri/Linux dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          libwebkit2gtk-4.1-dev \
+          libgtk-3-dev \
+          libsoup-3.0-dev \
+          libjavascriptcoregtk-4.1-dev \
+          librsvg2-dev \
+          libasound2-dev \
+          patchelf
+
+    - name: Cache cargo
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          crates/presentation_tauri
+          crates/bootstrap
+
+    - name: Install frontend dependencies
+      working-directory: crates/presentation_tauri/ui
+      run: npm ci
+
+    - name: Build frontend
+      working-directory: crates/presentation_tauri/ui
+      run: npm run build
+
+    # generate_context! embeds crates/presentation_tauri/ui/dist (built above).
+    - name: Build Tauri library + demo binary
+      run: cargo build --manifest-path crates/presentation_tauri/Cargo.toml
+
+    - name: Build production binary (bootstrap)
+      run: cargo build --manifest-path crates/bootstrap/Cargo.toml

@@ -1,7 +1,7 @@
 //! Standalone demo of the Tauri UI wired to noop adapters (no audio/STT/keyboard).
 //!
-//! Mirrors `presentation_desktop`'s `mech-comm-ui` demo so the webview frontend
-//! can be exercised without the real composition root (`bootstrap`).
+//! Lets the webview frontend run without the real composition root (bootstrap),
+//! using in-memory noop audio/VAD/STT/keyboard adapters.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};

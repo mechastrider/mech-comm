@@ -18,9 +18,8 @@ whisper = ["mech-comm-infrastructure/whisper"]
 mech-comm-domain = { path = "../domain" }
 mech-comm-application = { path = "../application" }
 mech-comm-infrastructure = { path = "../infrastructure" }
-mech-comm-presentation-desktop = { path = "../presentation_desktop" }
-eframe = "0.31"
-egui = "0.31"
+mech-comm-presentation-core = { path = "../presentation_core" }
+mech-comm-presentation-tauri = { path = "../presentation_tauri" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tracing-appender = "0.2"
