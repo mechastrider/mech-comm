@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>MechComm Operator Dock</title>
+  <base href="/dock/">
+  <link rel="stylesheet" href="dock.css">
+</head>
+<body>
+  <div id="dock" class="dock" data-layout="auto" data-density="normal">
+    <header class="dock-controls" aria-label="Управление">
+      <div class="dock-status-row">
+        <span id="status-lamp" class="light light-yellow" aria-hidden="true"></span>
+        <span id="status-label" class="status-label">IDLE</span>
+      </div>
+      <div class="dock-buttons">
+        <button id="btn-comms" class="btn-physical btn-start" type="button">START COMMS</button>
+        <button id="btn-voice" class="btn-physical channel-gate armed" type="button">
+          <span id="voice-lamp" class="light light-green" aria-hidden="true"></span>
+          <span id="voice-label">VOICE ARMED</span>
+        </button>
+      </div>
+      <canvas id="scope" class="carrier-scope" role="img" aria-label="Voice carrier scope"></canvas>
+    </header>
+    <section class="dock-log" aria-label="Event log">
+      <div class="console-header">
+        <span class="heading">Event Log</span>
+        <span class="filter-toggle active" data-filter="audio">Audio</span>
+        <span class="filter-toggle active" data-filter="speech">Speech</span>
+        <span class="filter-toggle active" data-filter="stt">STT</span>
+        <span class="filter-toggle active" data-filter="command">Cmd</span>
+        <span class="filter-toggle active" data-filter="error">Err</span>
+      </div>
+      <div id="log-body" class="console-body"></div>
+    </section>
+    <p id="connection-status" class="connection-status" role="status" aria-live="polite">Connecting…</p>
+  </div>
+  <script src="dock.js" defer></script>
+</body>
+</html>

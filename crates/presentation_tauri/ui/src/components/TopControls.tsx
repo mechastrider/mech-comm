@@ -1,11 +1,15 @@
+import { useState } from "react";
+
 import { startListening, stopListening, toggleVoiceInput } from "../api";
 import { pipelineView, stageHover, stageLight, statusIsIdle, type UiSnapshot } from "../types";
 import { AudioScope } from "./AudioScope";
 import { Indicator } from "./Lamp";
+import { ObsDockModal } from "./ObsDockModal";
 
 /// Top control row: brand, Start/Stop, pipeline status lamp, voice-gate toggle,
 /// and the MIC/VAD/STT/INP stage indicators. Mirrors egui `top_panel_controls`.
 export function TopControls({ snap }: { snap: UiSnapshot }) {
+  const [obsOpen, setObsOpen] = useState(false);
   const idle = statusIsIdle(snap.status);
   const status = pipelineView(snap.status);
   const running = !idle && status.label === "RUNNING";
@@ -44,6 +48,15 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
         {snap.voice_input_enabled ? "VOICE ARMED" : "MUTED"}
       </button>
 
+      <button
+        className="btn-physical btn-amber"
+        type="button"
+        title="OBS Custom Browser Dock settings"
+        onClick={() => setObsOpen(true)}
+      >
+        OBS
+      </button>
+
       <div className="stages-row">
         <Indicator
           light={stageLight(snap.stages.mic)}
@@ -66,6 +79,7 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           title={stageHover(snap.stages.input, "Command to keyboard / game input.")}
         />
       </div>
+      {obsOpen && <ObsDockModal snap={snap} onClose={() => setObsOpen(false)} />}
     </div>
   );
 }

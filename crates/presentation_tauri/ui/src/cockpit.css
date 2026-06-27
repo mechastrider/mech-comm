@@ -745,3 +745,161 @@
     background: var(--yellow-warn);
     opacity: 1;
   }
+
+  /* ---- OBS operator dock modal ---- */
+  .modal-panel:has(.obs-dialog) {
+    width: min(920px, 96vw);
+  }
+
+  .obs-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .obs-tabs {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .obs-tab {
+    padding: 4px 14px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border: 1px solid var(--border-color);
+    background: var(--surface-raised);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+
+  .obs-tab.active {
+    color: var(--amber);
+    border-color: var(--amber-dim);
+  }
+
+  .obs-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .obs-panel--split {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(280px, 1.2fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  @media (max-width: 720px) {
+    .obs-panel--split {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .panel-intro {
+    color: var(--text-dim);
+    font-size: 11px;
+    line-height: 1.45;
+    margin: 0 0 4px;
+  }
+
+  .obs-url-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex: 1;
+  }
+
+  .obs-url-row .adv-text {
+    flex: 1;
+  }
+
+  .obs-port-input {
+    max-width: 120px;
+  }
+
+  .obs-status {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .obs-status--running {
+    color: var(--green-bright);
+  }
+
+  .obs-status--failed {
+    color: var(--red-bright);
+  }
+
+  .obs-steps {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: var(--text-dim);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .obs-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .obs-preview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .obs-preview-controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .obs-preview-dim {
+    width: 72px;
+  }
+
+  .obs-preview-viewport {
+    max-width: 100%;
+    border: 2px solid var(--border-color);
+    background: #101014;
+    overflow: hidden;
+    margin: 0 auto;
+  }
+
+  .obs-preview-viewport iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+
+  .obs-preview-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    margin: 0;
+    padding: 16px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.45;
+  }
+
+  .obs-preview-note {
+    margin: 0;
+    font-size: 10px;
+    color: var(--text-dim);
+    line-height: 1.4;
+  }

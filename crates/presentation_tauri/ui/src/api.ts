@@ -44,3 +44,27 @@ export const dismissLastError = () => invoke<void>("dismiss_last_error");
 export const copyEventLog = () => invoke<string>("copy_event_log");
 export const listModelSuggestions = () =>
   invoke<ModelSuggestions>("list_model_suggestions");
+
+export interface ObsOverlayStatus {
+  enabled: boolean;
+  state: string;
+  listen_port: number;
+  url: string;
+  error: string | null;
+}
+
+export interface ObsOverlayConfig {
+  enabled: boolean;
+  listen_port: number;
+  layout: string;
+  density: string;
+  log_mode: string;
+  max_events: number;
+  font_size_px: number;
+}
+
+export const getObsOverlayStatus = () =>
+  invoke<ObsOverlayStatus>("get_obs_overlay_status");
+
+export const persistObsOverlayConfig = (obsOverlay: ObsOverlayConfig) =>
+  invoke<void>("persist_obs_overlay_config", { obsOverlay });

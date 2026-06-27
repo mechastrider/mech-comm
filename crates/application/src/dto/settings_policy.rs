@@ -6,6 +6,7 @@ pub fn merge_safe_into_active(source: &AppConfig, active: &mut AppConfig) {
     active.active_preset_id = source.active_preset_id.clone();
     active.audio.device_id = source.audio.device_id.clone();
     active.ui = source.ui.clone();
+    active.obs_overlay = source.obs_overlay.clone();
 }
 
 /// Copy safe fields from `active` into `draft` so draft does not carry stale quick settings.
@@ -14,6 +15,7 @@ pub fn sync_draft_safe_from_active(active: &AppConfig, draft: &mut AppConfig) {
     draft.active_preset_id = active.active_preset_id.clone();
     draft.audio.device_id = active.audio.device_id.clone();
     draft.ui = active.ui.clone();
+    draft.obs_overlay = active.obs_overlay.clone();
 }
 
 pub fn copy_risky_from(from: &AppConfig, to: &mut AppConfig) {

@@ -28,6 +28,11 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+axum = { version = "0.7", features = ["ws"] }
+futures-util = "0.3"
+rust-embed = "8"
+mime_guess = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"

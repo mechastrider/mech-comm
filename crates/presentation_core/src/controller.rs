@@ -20,6 +20,10 @@ use crate::app_ui_command::{
 };
 use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
 use crate::muted_command_cue;
+use crate::obs_dock_snapshot::{
+    build_obs_dock_snapshot, touch_dock_revision, touch_dock_revision_if_running,
+    ObsDockSnapshotDto,
+};
 use crate::problem_report::write_stt_problem_report;
 use crate::recoverable_error::RecoverableError;
 
@@ -93,6 +97,22 @@ impl UiController {
             .load(std::sync::atomic::Ordering::SeqCst);
         dto.apply_running = self.deps.apply_job.is_running();
         dto
+    }
+
+    /// Serializable snapshot for the OBS operator browser dock.
+    pub fn obs_dock_snapshot(&self) -> ObsDockSnapshotDto {
+        let view = self.deps.view_state.read().unwrap();
+        let obs_config = view.settings_draft.obs_overlay.clone();
+        let voice = self
+            .deps
+            .voice_input_enabled
+            .load(std::sync::atomic::Ordering::SeqCst);
+        build_obs_dock_snapshot(&view, &obs_config, voice)
+    }
+
+    fn bump_dock_revision(&self) {
+        let mut s = self.deps.view_state.write().unwrap();
+        touch_dock_revision(&mut s);
     }
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
@@ -283,6 +303,7 @@ impl UiController {
             let mut s = self.deps.view_state.write().unwrap();
             s.metrics.dropped_chunks = m.dropped;
             s.metrics.audio_level = (m.last_rms * 18.0).clamp(0.0, 1.0);
+            touch_dock_revision_if_running(&mut s);
         }
     }
 
@@ -291,11 +312,13 @@ impl UiController {
             Ok(()) => {
                 let mut s = self.deps.view_state.write().unwrap();
                 apply_start_running(&mut s);
+                touch_dock_revision(&mut s);
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to start pipeline");
                 let mut s = self.deps.view_state.write().unwrap();
                 apply_start_error(&mut s, e.to_string());
+                touch_dock_revision(&mut s);
             }
         }
     }
@@ -306,6 +329,7 @@ impl UiController {
         }
         let mut s = self.deps.view_state.write().unwrap();
         apply_stop(&mut s);
+        touch_dock_revision(&mut s);
     }
 
     fn toggle_voice_input(&self) {
@@ -314,6 +338,7 @@ impl UiController {
             .voice_input_enabled
             .fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
         tracing::info!(enabled = !was_enabled, "voice command channel toggled");
+        self.bump_dock_revision();
     }
 
     fn open_advanced_settings_modal(&self) {
@@ -380,6 +405,7 @@ impl UiController {
             s.settings_draft = d;
         }
         apply_event_log_filter(&mut s, filter);
+        touch_dock_revision(&mut s);
     }
 
     fn report_stt_issue(&self, event_id: u64) {

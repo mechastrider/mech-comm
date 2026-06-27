@@ -13,6 +13,7 @@ pub mod desktop_system_command_effects;
 pub mod event_log;
 pub mod model_scan;
 pub mod muted_command_cue;
+pub mod obs_dock_snapshot;
 pub mod problem_report;
 pub mod recoverable_error;
 pub mod snapshot_dto;

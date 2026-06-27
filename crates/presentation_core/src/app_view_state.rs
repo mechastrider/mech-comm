@@ -9,6 +9,7 @@ use mech_comm_application::dto::{
 use mech_comm_domain::AudioDevice;
 
 use crate::event_log::LoggedPipelineEvent;
+use crate::obs_dock_snapshot::touch_dock_revision;
 
 const MAX_EVENTS: usize = 1000;
 const LATENCY_WINDOW: usize = 32;
@@ -27,7 +28,7 @@ pub enum StageStatus {
     Error(String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct StageStates {
     pub mic: StageStatus,
     pub vad: StageStatus,
@@ -207,6 +208,8 @@ pub struct AppViewState {
     pub stt_model_status: SttModelStatus,
     /// Last recoverable user-facing error (dismissible banner).
     pub last_error: Option<String>,
+    /// Monotonic counter for OBS dock WebSocket push deduplication.
+    pub dock_revision: u64,
 }
 
 impl Default for AppViewState {
@@ -230,6 +233,7 @@ impl Default for AppViewState {
             config_save_state: ConfigSaveState::Idle,
             stt_model_status: SttModelStatus::Unknown,
             last_error: None,
+            dock_revision: 0,
         }
     }
 }
@@ -251,6 +255,7 @@ impl AppViewState {
         let id = self.next_event_id;
         self.next_event_id = self.next_event_id.saturating_add(1);
         self.events.push(LoggedPipelineEvent::new(id, event));
+        touch_dock_revision(self);
     }
 }
 

@@ -4,12 +4,14 @@
 
 use tauri::State;
 
-use mech_comm_application::dto::{AppConfig, SidePanelState};
+use mech_comm_application::dto::{AppConfig, ObsOverlayConfig, SidePanelState};
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
 use mech_comm_presentation_core::model_scan::{scan_model_suggestions, ModelSuggestions};
 use mech_comm_presentation_core::snapshot_dto::UiSnapshotDto;
+use serde::Serialize;
 
+use crate::obs_server::{self, ObsServerState};
 use crate::state::AppState;
 
 fn now_secs() -> f64 {
@@ -175,4 +177,102 @@ pub fn copy_event_log(state: State<'_, AppState>) -> String {
         .map(|e| e.formatted.as_str())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ObsOverlayStatusDto {
+    pub enabled: bool,
+    pub state: String,
+    pub listen_port: u16,
+    pub url: String,
+    pub error: Option<String>,
+}
+
+fn obs_state_label(state: ObsServerState) -> &'static str {
+    match state {
+        ObsServerState::Stopped => "stopped",
+        ObsServerState::Running => "running",
+        ObsServerState::Failed => "failed",
+    }
+}
+
+#[tauri::command]
+pub fn get_obs_overlay_status(state: State<'_, AppState>) -> ObsOverlayStatusDto {
+    let config = state
+        .controller
+        .settings()
+        .draft_snapshot()
+        .map(|d| d.obs_overlay)
+        .unwrap_or_default();
+
+    if let Ok(guard) = state.obs_server.lock() {
+        if let Some(handle) = guard.as_ref() {
+            let status = obs_server::status(handle.shared().as_ref(), &config);
+            return ObsOverlayStatusDto {
+                enabled: config.enabled,
+                state: obs_state_label(status.state).to_string(),
+                listen_port: status.listen_port,
+                url: status.url,
+                error: status.error,
+            };
+        }
+    }
+
+    ObsOverlayStatusDto {
+        enabled: config.enabled,
+        state: if config.enabled {
+            "stopped".to_string()
+        } else {
+            "stopped".to_string()
+        },
+        listen_port: config.listen_port,
+        url: format!("http://127.0.0.1:{}/dock", config.listen_port),
+        error: None,
+    }
+}
+
+#[tauri::command]
+pub fn persist_obs_overlay_config(state: State<'_, AppState>, obs_overlay: ObsOverlayConfig) {
+    let Ok(mut draft) = state.controller.settings().draft_snapshot() else {
+        return;
+    };
+    let previous = draft.obs_overlay.clone();
+    draft.obs_overlay = obs_overlay.clone();
+    if state.controller.settings().set_draft(draft.clone()).is_err() {
+        return;
+    }
+    if state
+        .controller
+        .settings()
+        .apply_safe_from(&draft, now_secs())
+        .is_err()
+    {
+        return;
+    }
+    {
+        let mut view = state.controller.view_state().write().expect("view state lock");
+        view.settings_draft.obs_overlay = obs_overlay.clone();
+    }
+
+    let Ok(mut guard) = state.obs_server.lock() else {
+        return;
+    };
+
+    if obs_overlay.enabled {
+        let needs_restart =
+            !previous.enabled || previous.listen_port != obs_overlay.listen_port;
+        if needs_restart {
+            if let Some(handle) = guard.take() {
+                handle.shutdown();
+            }
+            *guard = Some(obs_server::spawn(
+                state.controller.clone(),
+                obs_overlay.clone(),
+            ));
+        } else if let Some(handle) = guard.as_ref() {
+            obs_server::update_config(handle.shared().as_ref(), obs_overlay);
+        }
+    } else if let Some(handle) = guard.take() {
+        handle.shutdown();
+    }
 }

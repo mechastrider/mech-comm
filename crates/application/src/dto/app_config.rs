@@ -20,6 +20,65 @@ pub struct AppConfig {
     pub command_analyzer: CommandAnalyzerConfig,
     #[serde(default)]
     pub dev: DevConfig,
+    #[serde(default)]
+    pub obs_overlay: ObsOverlayConfig,
+}
+
+/// OBS Custom Browser Dock (operator-only panel).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ObsOverlayConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_obs_listen_port")]
+    pub listen_port: u16,
+    #[serde(default)]
+    pub layout: ObsOverlayLayout,
+    #[serde(default)]
+    pub density: ObsOverlayDensity,
+    #[serde(default)]
+    pub log_mode: ObsOverlayLogMode,
+    #[serde(default = "default_obs_max_events")]
+    pub max_events: usize,
+    #[serde(default = "default_obs_font_size_px")]
+    pub font_size_px: u16,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ObsOverlayLayout {
+    #[default]
+    Auto,
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ObsOverlayDensity {
+    #[default]
+    Normal,
+    Compact,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ObsOverlayLogMode {
+    Stream,
+    Debug,
+    #[default]
+    MirrorApp,
+}
+
+fn default_obs_listen_port() -> u16 {
+    17878
+}
+
+fn default_obs_max_events() -> usize {
+    50
+}
+
+fn default_obs_font_size_px() -> u16 {
+    12
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -311,6 +370,21 @@ impl Default for AppConfig {
             ui: UiPreferences::default(),
             command_analyzer: CommandAnalyzerConfig::default(),
             dev: DevConfig::default(),
+            obs_overlay: ObsOverlayConfig::default(),
+        }
+    }
+}
+
+impl Default for ObsOverlayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            listen_port: default_obs_listen_port(),
+            layout: ObsOverlayLayout::Auto,
+            density: ObsOverlayDensity::Normal,
+            log_mode: ObsOverlayLogMode::MirrorApp,
+            max_events: default_obs_max_events(),
+            font_size_px: default_obs_font_size_px(),
         }
     }
 }
@@ -402,6 +476,7 @@ mod tests {
                 execution_gate: CommandExecutionGateConfig::default(),
             },
             dev: DevConfig::default(),
+            obs_overlay: ObsOverlayConfig::default(),
         };
 
         let json = serde_json::to_string(&config).unwrap();

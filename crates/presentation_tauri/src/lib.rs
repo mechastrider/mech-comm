@@ -6,6 +6,7 @@
 //! [`run`], the analogue of the old `launch_gui`.
 
 mod commands;
+mod obs_server;
 mod state;
 
 use std::sync::Arc;
@@ -80,6 +81,8 @@ pub fn run(controller: Arc<UiController>) {
             commands::get_snapshot,
             commands::list_model_suggestions,
             commands::copy_event_log,
+            commands::get_obs_overlay_status,
+            commands::persist_obs_overlay_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mech-Comm Tauri application");
