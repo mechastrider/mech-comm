@@ -13,15 +13,22 @@ if (-not $OutputPath) {
 }
 
 $rustRoot = $RepoRoot
-$exePath = Join-Path $rustRoot "target/debug/mech-comm.exe"
+# Use the release binary: it embeds ui/dist (generate_context!) and needs no
+# Vite dev server, unlike a debug build. bootstrap is excluded from the
+# workspace, so it builds by manifest path under crates/bootstrap/target.
+$exePath = Join-Path $rustRoot "crates/bootstrap/target/release/mech-comm.exe"
+$ui = Join-Path $rustRoot "crates/presentation_tauri/ui"
 $outDir = Split-Path -Parent $OutputPath
 New-Item -ItemType Directory -Force $outDir | Out-Null
 
 if (-not $SkipBuild) {
-    Write-Host "Building mech-comm-bootstrap..."
     Push-Location $rustRoot
     try {
-        cargo build -p mech-comm-bootstrap
+        Write-Host "Building frontend (ui/dist)..."
+        if (-not (Test-Path (Join-Path $ui "node_modules"))) { npm --prefix $ui ci }
+        npm --prefix $ui run build
+        Write-Host "Building mech-comm (release)..."
+        cargo build --release --manifest-path crates/bootstrap/Cargo.toml
     }
     finally {
         Pop-Location

@@ -1,0 +1,91 @@
+# Updated Release workflow — replace `.github/workflows/release.yml` with this.
+#
+# Kept here as a snippet rather than committed straight into the workflow file
+# because updating `.github/workflows/**` requires a token with the `workflow`
+# scope. A maintainer should overwrite release.yml with this content.
+#
+# What changed after the Tauri migration:
+#   * `bootstrap` is excluded from the Cargo workspace, so it is built by
+#     `--manifest-path crates/bootstrap/Cargo.toml`, not `-p mech-comm-bootstrap`.
+#   * The React frontend must be built (Node 22 + npm) before the cargo build,
+#     because generate_context! embeds `crates/presentation_tauri/ui/dist`.
+#   * The binary now lands under `crates/bootstrap/target/...`, not root `target/`.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/bootstrap/target
+          key: ${{ runner.os }}-cargo-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-release-
+
+      - name: Build frontend
+        run: |
+          npm --prefix crates/presentation_tauri/ui ci
+          npm --prefix crates/presentation_tauri/ui run build
+
+      # bootstrap is excluded from the workspace; build by manifest path. Its
+      # artifacts land under crates/bootstrap/target, not the root target/.
+      - name: Build release
+        run: cargo build --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Prepare dist
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^v',''
+          $distName = "mech-comm-$version-win-x64"
+          $distPath = "dist/$distName"
+
+          New-Item -ItemType Directory -Path $distPath -Force
+
+          Copy-Item "crates/bootstrap/target/x86_64-pc-windows-msvc/release/mech-comm.exe" "$distPath/mech-comm.exe"
+          Copy-Item "config.example.yaml" $distPath
+
+          if (Test-Path "presets") {
+            Copy-Item "presets" "$distPath/presets" -Recurse
+          } else {
+            New-Item -ItemType Directory -Path "$distPath/presets" -Force
+          }
+
+          Copy-Item "dist-readme.txt" "$distPath/README.txt"
+          Copy-Item "LICENSE" $distPath
+
+          Compress-Archive -Path $distPath -DestinationPath "dist/$distName.zip"
+
+          $size = (Get-Item "dist/$distName.zip").Length / 1MB
+          Write-Host "Archive: dist/$distName.zip ($([math]::Round($size,1)) MB)"
+
+      - name: Upload release artifact
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
