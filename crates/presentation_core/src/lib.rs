@@ -15,3 +15,4 @@ pub mod model_scan;
 pub mod muted_command_cue;
 pub mod problem_report;
 pub mod recoverable_error;
+pub mod snapshot_dto;

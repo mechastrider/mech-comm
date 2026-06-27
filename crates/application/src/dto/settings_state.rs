@@ -78,7 +78,7 @@ pub struct UiPreferences {
     pub side_panel: SidePanelState,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ConfigSaveState {
     Idle,
     Saving,
@@ -96,7 +96,7 @@ pub enum SettingsApplyState {
     Failed(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum SttModelStatus {
     #[default]
     Unknown,

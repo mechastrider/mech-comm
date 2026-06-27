@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::sync::RwLock;
 
+use serde::{Deserialize, Serialize};
+
 use mech_comm_application::dto::{
     AppConfig, ConfigSaveState, DevConfig, EventLogFilter, PipelineEvent, SttModelStatus,
 };
@@ -11,21 +13,21 @@ use crate::event_log::LoggedPipelineEvent;
 const MAX_EVENTS: usize = 1000;
 const LATENCY_WINDOW: usize = 32;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum PipelineStatus {
     Idle,
     Running,
     Error(String),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum StageStatus {
     Idle,
     Ok,
     Error(String),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StageStates {
     pub mic: StageStatus,
     pub vad: StageStatus,
@@ -93,7 +95,7 @@ impl PipelineMetrics {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum EventCategory {
     Audio,
     Speech,
@@ -117,7 +119,7 @@ impl From<&PipelineEvent> for EventCategory {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct EventFilter {
     pub audio: bool,
     pub speech: bool,
