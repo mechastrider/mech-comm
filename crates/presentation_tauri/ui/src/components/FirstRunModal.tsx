@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { changeDevice, closeFirstRun, completeFirstRun } from "../api";
 import { setIn } from "../draft";
+import { useModelSuggestions } from "../store";
 import type { AppConfig, UiSnapshot } from "../types";
 import { Modal, ModelPathRow } from "./Modal";
 
@@ -18,6 +19,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
   const seed = snap.first_run_draft ?? snap.settings_draft;
   const [draft, setDraft] = useState<AppConfig>(() => structuredClone(seed));
   const set = (path: string[], value: unknown) => setDraft((d) => setIn(d, path, value));
+  const models = useModelSuggestions();
 
   const stt = draft.stt ?? {};
   const sherpa = stt.sherpa ?? {};
@@ -94,7 +96,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
               label="Sherpa dir"
               listId="first-sherpa"
               value={sherpa.model_dir ?? ""}
-              suggestions={[]}
+              suggestions={models.sherpa_folders}
               onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
             />
           </>
@@ -103,7 +105,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
             label="Vosk folder"
             listId="first-vosk"
             value={stt.model_path ?? ""}
-            suggestions={[]}
+            suggestions={models.vosk_folders}
             onChange={(v) => set(["stt", "model_path"], v)}
           />
         )}
@@ -111,7 +113,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
           label="Silero ONNX"
           listId="first-vad"
           value={vad.model_path ?? ""}
-          suggestions={[]}
+          suggestions={models.vad_onnx}
           onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
         />
       </div>

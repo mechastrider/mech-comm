@@ -675,3 +675,22 @@
     font-size: 12px;
   }
   .dirty-warn { color: var(--yellow-bright); font-size: 11px; margin-left: auto; }
+
+  /* ---- Phase 4: STT-issue report marker (dev mode) ---- */
+  .stt-issue-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px; height: 15px;
+    margin-right: 6px;
+    padding: 0;
+    background: var(--surface-raised);
+    border: 1px solid var(--yellow-bright);
+    color: var(--yellow-bright);
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  .stt-issue-btn:hover { background: var(--yellow-warn); }

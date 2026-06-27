@@ -81,6 +81,12 @@ export interface UiSnapshot {
   apply_running: boolean;
 }
 
+export interface ModelSuggestions {
+  vosk_folders: string[];
+  sherpa_folders: string[];
+  vad_onnx: string[];
+}
+
 export interface SidePanelSections {
   audio: boolean;
   presets: boolean;

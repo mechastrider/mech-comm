@@ -1,7 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
-import { getSnapshot, refreshInitial, tick } from "./api";
-import { statusIsRunning, type UiSnapshot } from "./types";
+import { getSnapshot, listModelSuggestions, refreshInitial, tick } from "./api";
+import {
+  statusIsRunning,
+  type ModelSuggestions,
+  type UiSnapshot,
+} from "./types";
+
+const EMPTY_SUGGESTIONS: ModelSuggestions = {
+  vosk_folders: [],
+  sherpa_folders: [],
+  vad_onnx: [],
+};
+
+/// Fetch model-path suggestions once when a modal mounts (scans ./models).
+export function useModelSuggestions(): ModelSuggestions {
+  const [models, setModels] = useState<ModelSuggestions>(EMPTY_SUGGESTIONS);
+  useEffect(() => {
+    listModelSuggestions()
+      .then(setModels)
+      .catch((e) => console.error("list_model_suggestions failed", e));
+  }, []);
+  return models;
+}
 
 const FAST_MS = 33; // ~30 fps while active, mirrors egui's 33ms running repaint
 const IDLE_MS = 250; // ~4 fps when idle, mirrors egui's 100ms idle repaint (relaxed)

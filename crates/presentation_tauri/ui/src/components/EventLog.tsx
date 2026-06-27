@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { copyEventLog, persistEventLogFilter } from "../api";
+import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
 import {
   logLineClass,
   type EventCategory,
@@ -80,14 +80,26 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
       <div className="console-body" ref={bodyRef}>
         {snap.events
           .filter((e) => matches(filter, e.category))
-          .map((e) => (
-            <div
-              key={e.id}
-              className={`log-line ${logLineClass(e.category, e.event.type)}`}
-            >
-              {e.formatted}
-            </div>
-          ))}
+          .map((e) => {
+            const canReport = snap.dev_enabled && e.event.type === "FinalText";
+            return (
+              <div
+                key={e.id}
+                className={`log-line ${logLineClass(e.category, e.event.type)}`}
+              >
+                {canReport && (
+                  <button
+                    className="stt-issue-btn"
+                    title="Mark STT issue"
+                    onClick={() => reportSttIssue(e.id)}
+                  >
+                    !
+                  </button>
+                )}
+                {e.formatted}
+              </div>
+            );
+          })}
       </div>
     </div>
   );

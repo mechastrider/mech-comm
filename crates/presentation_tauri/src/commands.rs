@@ -7,6 +7,7 @@ use tauri::State;
 use mech_comm_application::dto::{AppConfig, SidePanelState};
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
+use mech_comm_presentation_core::model_scan::{scan_model_suggestions, ModelSuggestions};
 use mech_comm_presentation_core::snapshot_dto::UiSnapshotDto;
 
 use crate::state::AppState;
@@ -149,6 +150,13 @@ pub fn refresh_stt_model_status(state: State<'_, AppState>) {
 #[tauri::command]
 pub fn get_snapshot(state: State<'_, AppState>) -> UiSnapshotDto {
     state.controller.snapshot_dto()
+}
+
+/// Scan `./models` for Vosk/Sherpa folders and Silero ONNX files to populate the
+/// model pickers. Runs the scan on demand (the webview calls it when a modal opens).
+#[tauri::command]
+pub fn list_model_suggestions() -> ModelSuggestions {
+    scan_model_suggestions()
 }
 
 /// Event-log text for the clipboard, honouring the active category filter.

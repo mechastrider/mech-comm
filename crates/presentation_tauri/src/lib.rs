@@ -42,6 +42,7 @@ pub fn run(controller: Arc<UiController>) {
             commands::tick,
             commands::refresh_stt_model_status,
             commands::get_snapshot,
+            commands::list_model_suggestions,
             commands::copy_event_log,
         ])
         .run(tauri::generate_context!())

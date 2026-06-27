@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { applyRiskySettings, cancelAdvancedSettings } from "../api";
 import { setIn, riskyDiffers } from "../draft";
+import { useModelSuggestions } from "../store";
 import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
 import { Modal, ModelPathRow, Slider } from "./Modal";
 
@@ -18,6 +19,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
   const seed = snap.advanced_settings_draft ?? snap.settings_draft;
   const [draft, setDraft] = useState<AppConfig>(() => structuredClone(seed));
   const set = (path: string[], value: unknown) => setDraft((d) => setIn(d, path, value));
+  const models = useModelSuggestions();
 
   const stt = draft.stt ?? {};
   const sherpa = stt.sherpa ?? {};
@@ -87,7 +89,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               label="Sherpa dir"
               listId="adv-sherpa"
               value={sherpa.model_dir ?? ""}
-              suggestions={[]}
+              suggestions={models.sherpa_folders}
               onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
             />
             <div className="adv-row">
@@ -155,7 +157,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               label="Vosk folder"
               listId="adv-vosk"
               value={stt.model_path ?? ""}
-              suggestions={[]}
+              suggestions={models.vosk_folders}
               onChange={(v) => set(["stt", "model_path"], v)}
             />
             <div className="adv-row">
@@ -176,7 +178,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
           label="Silero ONNX"
           listId="adv-vad"
           value={vad.model_path ?? ""}
-          suggestions={[]}
+          suggestions={models.vad_onnx}
           onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
         />
         <Slider
