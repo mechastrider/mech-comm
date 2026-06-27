@@ -1,7 +1,7 @@
 // Typed wrappers over the Tauri command surface (see crates/presentation_tauri/src/commands.rs).
 import { invoke } from "@tauri-apps/api/core";
 
-import type { AppConfig, EventFilter, UiSnapshot } from "./types";
+import type { AppConfig, EventFilter, SidePanelState, UiSnapshot } from "./types";
 
 export const getSnapshot = () => invoke<UiSnapshot>("get_snapshot");
 export const tick = () => invoke<void>("tick");
@@ -31,7 +31,7 @@ export const persistEventLogFilter = (filter: EventFilter) =>
   invoke<void>("persist_event_log_filter", { filter });
 export const reportSttIssue = (eventId: number) =>
   invoke<void>("report_stt_issue", { eventId });
-export const persistSidePanelState = (sidePanel: { collapsed: boolean }) =>
+export const persistSidePanelState = (sidePanel: SidePanelState) =>
   invoke<void>("persist_side_panel_state", { sidePanel });
 export const dismissLastError = () => invoke<void>("dismiss_last_error");
 

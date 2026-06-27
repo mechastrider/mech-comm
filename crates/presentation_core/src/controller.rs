@@ -91,6 +91,7 @@ impl UiController {
             .deps
             .voice_input_enabled
             .load(std::sync::atomic::Ordering::SeqCst);
+        dto.apply_running = self.deps.apply_job.is_running();
         dto
     }
 

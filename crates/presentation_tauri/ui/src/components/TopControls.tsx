@@ -1,5 +1,6 @@
 import { startListening, stopListening, toggleVoiceInput } from "../api";
 import { pipelineView, stageHover, stageLight, statusIsIdle, type UiSnapshot } from "../types";
+import { AudioScope } from "./AudioScope";
 import { Indicator } from "./Lamp";
 
 /// Top control row: brand, Start/Stop, pipeline status lamp, voice-gate toggle,
@@ -24,6 +25,12 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
       </button>
 
       <Indicator light={status.light} label={status.label} title={status.hover} />
+
+      <AudioScope
+        level={snap.metrics.audio_level}
+        active={running}
+        muted={!snap.voice_input_enabled}
+      />
 
       <button
         className={`btn-physical channel-gate ${snap.voice_input_enabled ? "armed" : "muted"}`}
@@ -58,8 +65,6 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           title={stageHover(snap.stages.input, "Command to keyboard / game input.")}
         />
       </div>
-
-      {running && <span className="carrier-scope-hint" />}
     </div>
   );
 }

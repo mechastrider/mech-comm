@@ -1,5 +1,6 @@
 import { EventLog } from "./components/EventLog";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { SidePanel } from "./components/SidePanel";
 import { StatusBar } from "./components/StatusBar";
 import { Titlebar } from "./components/Titlebar";
 import { TopControls } from "./components/TopControls";
@@ -17,7 +18,7 @@ export function App() {
           {snap.last_error && <ErrorBanner message={snap.last_error} />}
           <div className="main-area">
             <EventLog snap={snap} />
-            {/* Side panel + metrics land in Phase 2. */}
+            <SidePanel snap={snap} />
           </div>
           <StatusBar snap={snap} />
         </>

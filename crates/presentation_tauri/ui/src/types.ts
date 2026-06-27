@@ -78,6 +78,40 @@ export interface UiSnapshot {
   last_error: string | null;
   dev_enabled: boolean;
   voice_input_enabled: boolean;
+  apply_running: boolean;
+}
+
+export interface SidePanelSections {
+  audio: boolean;
+  presets: boolean;
+  vad: boolean;
+  stt: boolean;
+  keyboard: boolean;
+}
+
+export interface SidePanelState {
+  collapsed: boolean;
+  sections: SidePanelSections;
+}
+
+// KeyInputMode serializes snake_case; egui shows these display labels.
+export function keyboardModeLabel(mode: string): string {
+  switch (mode) {
+    case "vk":
+      return "VK";
+    case "scan_code":
+      return "ScanCode";
+    case "scan_code_with_extended":
+      return "ScanCode+Extended";
+    default:
+      return mode;
+  }
+}
+
+export function saveStateLabel(s: ConfigSaveState): string {
+  if (s === "Saving") return "Config: saving…";
+  if (s === "Saved") return "Config: saved";
+  return "";
 }
 
 export type Light = "green" | "yellow" | "red" | "off";

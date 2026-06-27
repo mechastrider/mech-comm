@@ -93,6 +93,9 @@ pub struct UiSnapshotDto {
     /// `AtomicBool` on the controller), so it is filled in by
     /// [`crate::controller::UiController::snapshot_dto`] after `capture`.
     pub voice_input_enabled: bool,
+    /// Whether a risky-settings apply job is running. Like `voice_input_enabled`
+    /// this lives on the controller, not `AppViewState`.
+    pub apply_running: bool,
 }
 
 impl UiSnapshotDto {
@@ -124,8 +127,10 @@ impl UiSnapshotDto {
             config_save_state: view.config_save_state.clone(),
             stt_model_status: view.stt_model_status,
             last_error: view.last_error.clone(),
-            // Filled in by `UiController::snapshot_dto`, which holds the atomic.
+            // Filled in by `UiController::snapshot_dto`, which holds the atomic
+            // and the apply job.
             voice_input_enabled: false,
+            apply_running: false,
         }
     }
 }
