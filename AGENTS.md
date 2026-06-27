@@ -150,6 +150,10 @@ then `npm --prefix crates/presentation_tauri/ui run build` — `generate_context
   `cargo run --manifest-path crates/presentation_tauri/Cargo.toml --bin mech-comm-tauri`.
 - Production binary (real adapters, `--fake` for noop): build the frontend, then
   `cargo run --manifest-path crates/bootstrap/Cargo.toml -- --fake`.
+- One-shot helpers that build the frontend and run the release binary:
+  `scripts/run.ps1` / `scripts/run.sh` (e.g. `./scripts/run.ps1 --features sherpa -- --config config.yaml`).
+  `cargo app -- <args>` is an alias for `cargo run --release --manifest-path crates/bootstrap/Cargo.toml`
+  (build the frontend first). Excluded-crate builds land under `crates/bootstrap/target`.
 
 **Background GUI:** use tmux (`tmux -f /exec-daemon/tmux.portal.conf`) for long-running `mech-comm` processes.
 

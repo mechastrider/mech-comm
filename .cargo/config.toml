@@ -1,0 +1,11 @@
+# `bootstrap` and `presentation_tauri` are excluded from the workspace (they need
+# Node + webkit2gtk/WebView2 and embed a built frontend), so `cargo run -p
+# mech-comm-bootstrap` no longer resolves. This alias runs the production binary
+# in release (which serves the embedded ui/dist) via its manifest path.
+#
+#   cargo app --features sherpa -- --config config.yaml
+#
+# Build the frontend first (scripts/run.ps1 / run.sh do both in one step):
+#   npm --prefix crates/presentation_tauri/ui run build
+[alias]
+app = "run --release --manifest-path crates/bootstrap/Cargo.toml"
