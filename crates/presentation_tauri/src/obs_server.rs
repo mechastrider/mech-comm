@@ -34,6 +34,7 @@ pub struct ObsServerStatus {
     pub state: ObsServerState,
     pub listen_port: u16,
     pub url: String,
+    pub overlay_url: String,
     pub error: Option<String>,
 }
 
@@ -146,6 +147,7 @@ pub fn status(shared: &ObsServerShared, config: &ObsOverlayConfig) -> ObsServerS
         state,
         listen_port: port,
         url: format!("http://127.0.0.1:{port}/dock"),
+        overlay_url: format!("http://127.0.0.1:{port}/overlay"),
         error: runtime.error.clone(),
     }
 }
@@ -241,6 +243,12 @@ fn build_router(shared: Arc<ObsServerShared>) -> Router {
         .route("/dock/", get(serve_dock_index))
         .route("/dock/dock.css", get(serve_dock_css))
         .route("/dock/dock.js", get(serve_dock_js))
+        .route("/dock/scope-draw.js", get(serve_scope_draw_js))
+        .route("/overlay", get(serve_overlay_index))
+        .route("/overlay/", get(serve_overlay_index))
+        .route("/overlay/overlay.css", get(serve_overlay_css))
+        .route("/overlay/overlay.js", get(serve_overlay_js))
+        .route("/overlay/scope-draw.js", get(serve_scope_draw_js))
         .with_state(shared)
 }
 
@@ -414,6 +422,22 @@ async fn serve_dock_js() -> impl IntoResponse {
     serve_embedded("dock.js")
 }
 
+async fn serve_scope_draw_js() -> impl IntoResponse {
+    serve_embedded("scope-draw.js")
+}
+
+async fn serve_overlay_index(_uri: Uri) -> impl IntoResponse {
+    serve_embedded("overlay.html")
+}
+
+async fn serve_overlay_css() -> impl IntoResponse {
+    serve_embedded("overlay.css")
+}
+
+async fn serve_overlay_js() -> impl IntoResponse {
+    serve_embedded("overlay.js")
+}
+
 fn serve_embedded(path: &str) -> Response {
     let path = path.trim_start_matches('/');
     let asset = ObsDockAssets::get(path).or_else(|| ObsDockAssets::get("index.html"));
@@ -448,6 +472,22 @@ mod tests {
         assert!(
             ObsDockAssets::get("dock.js").is_some(),
             "dock.js missing from embed"
+        );
+        assert!(
+            ObsDockAssets::get("scope-draw.js").is_some(),
+            "scope-draw.js missing from embed"
+        );
+        assert!(
+            ObsDockAssets::get("overlay.html").is_some(),
+            "overlay.html missing from embed"
+        );
+        assert!(
+            ObsDockAssets::get("overlay.css").is_some(),
+            "overlay.css missing from embed"
+        );
+        assert!(
+            ObsDockAssets::get("overlay.js").is_some(),
+            "overlay.js missing from embed"
         );
     }
 }

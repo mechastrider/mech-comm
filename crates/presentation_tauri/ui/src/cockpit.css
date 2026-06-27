@@ -745,6 +745,17 @@
     background: var(--yellow-warn);
     opacity: 1;
   }
+  .stt-reported {
+    opacity: 0.72;
+    cursor: default;
+    border-left-color: var(--green-ok);
+  }
+  .stt-issue-marker--saved {
+    border-color: var(--green-ok);
+    color: var(--green-bright);
+    background: rgba(28, 110, 58, 0.35);
+    opacity: 1;
+  }
 
   /* ---- OBS operator dock modal ---- */
   .modal-panel:has(.obs-dialog) {

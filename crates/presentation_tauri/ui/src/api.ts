@@ -50,6 +50,7 @@ export interface ObsOverlayStatus {
   state: string;
   listen_port: number;
   url: string;
+  overlay_url: string;
   error: string | null;
 }
 

@@ -117,6 +117,8 @@ export function ObsDockModal({
   }, [tab]);
 
   const dockUrl = status?.url ?? `http://127.0.0.1:${draft.listen_port}/dock`;
+  const overlayUrl =
+    status?.overlay_url ?? `http://127.0.0.1:${draft.listen_port}/overlay`;
   const previewLive = status?.state === "running";
 
   const previewSrc = useMemo(
@@ -138,7 +140,17 @@ export function ObsDockModal({
   const copyUrl = async () => {
     try {
       await navigator.clipboard.writeText(dockUrl);
-      setCopyNote("URL copied.");
+      setCopyNote("Dock URL copied.");
+    } catch (e) {
+      console.error("copy failed", e);
+      setCopyNote("Copy failed.");
+    }
+  };
+
+  const copyOverlayUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(overlayUrl);
+      setCopyNote("Overlay URL copied.");
     } catch (e) {
       console.error("copy failed", e);
       setCopyNote("Copy failed.");
@@ -241,6 +253,28 @@ export function ObsDockModal({
               </div>
             </div>
             <div className="adv-row">
+              <label>Stream overlay URL</label>
+              <div className="obs-url-row">
+                <input
+                  className="adv-text"
+                  type="text"
+                  readOnly
+                  value={overlayUrl}
+                />
+                <button
+                  className="btn-physical"
+                  type="button"
+                  onClick={() => void copyOverlayUrl()}
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <p className="panel-intro">
+              Browser Source on scene: voice carrier scope (same look as the desktop
+              app). Recommended size ~178×36 px or wider.
+            </p>
+            <div className="adv-row">
               <label>Server status</label>
               <span className={`obs-status obs-status--${status?.state ?? "stopped"}`}>
                 {statusLabel(status)}
@@ -248,9 +282,9 @@ export function ObsDockModal({
               </span>
             </div>
             <ol className="obs-steps">
-              <li>OBS → Docks → Custom Browser Docks → [+]</li>
-              <li>Paste the dock URL (use 127.0.0.1, not localhost)</li>
-              <li>Save settings here, then reload the dock if the port changed</li>
+              <li>OBS → Docks → Custom Browser Docks → [+] — paste the dock URL</li>
+              <li>OBS → Sources → Browser — paste the stream overlay URL for viewers</li>
+              <li>Use 127.0.0.1, not localhost; save settings here after port changes</li>
             </ol>
           </section>
         )}

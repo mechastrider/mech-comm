@@ -185,6 +185,7 @@ pub struct ObsOverlayStatusDto {
     pub state: String,
     pub listen_port: u16,
     pub url: String,
+    pub overlay_url: String,
     pub error: Option<String>,
 }
 
@@ -213,20 +214,18 @@ pub fn get_obs_overlay_status(state: State<'_, AppState>) -> ObsOverlayStatusDto
                 state: obs_state_label(status.state).to_string(),
                 listen_port: status.listen_port,
                 url: status.url,
+                overlay_url: status.overlay_url,
                 error: status.error,
             };
         }
     }
 
-    ObsOverlayStatusDto {
+  ObsOverlayStatusDto {
         enabled: config.enabled,
-        state: if config.enabled {
-            "stopped".to_string()
-        } else {
-            "stopped".to_string()
-        },
+        state: "stopped".to_string(),
         listen_port: config.listen_port,
         url: format!("http://127.0.0.1:{}/dock", config.listen_port),
+        overlay_url: format!("http://127.0.0.1:{}/overlay", config.listen_port),
         error: None,
     }
 }

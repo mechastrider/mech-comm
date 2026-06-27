@@ -10,17 +10,8 @@
     finalText: "final_text",
     commandBlocked: "command_blocked",
   };
-
-  const COLORS = {
-    amber: "#d4a017",
-    amberDim: "#8a6a10",
-    border: "#444444",
-    console: "#0d0d10",
-    green: "#33cc66",
-    greenDim: "#1c6e3a",
-    surface: "#2e2e34",
-    textDim: "#888888",
-  };
+  const STT_REPORT_FLASH_MS = 2400;
+  const scopeDraw = window.MechScopeDraw;
 
   const params = new URLSearchParams(window.location.search);
   const samplePreview = params.get("preview") === "sample";
@@ -32,6 +23,7 @@
   const voiceLamp = document.getElementById("voice-lamp");
   const statusLamp = document.getElementById("status-lamp");
   const statusLabel = document.getElementById("status-label");
+  const commsAction = document.getElementById("comms-action");
   const logBody = document.getElementById("log-body");
   const connectionStatus = document.getElementById("connection-status");
   const scopeCanvas = document.getElementById("scope");
@@ -52,11 +44,14 @@
   };
   let snapshot = null;
   let scopeState = { level: 0, listening: false, speaking: false, muted: false };
-  let scopeTimer = 0;
-  let smoothedLevel = 0;
+  let scopeDrawState = scopeDraw.createState();
+  let scopeFrameId = 0;
   let controlPending = false;
   let controlPendingTimer = null;
   let lastRenderedLogKey = "";
+  const reportedSttEvents = new Set();
+  let connectionFlashTimer = null;
+  let connectionBaseText = "Connecting…";
 
   function wsURL() {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -85,10 +80,40 @@
   }
 
   function scopeLabel(listening, speaking, muted) {
-    if (!listening) return "STANDBY";
-    if (muted) return "MUTED";
-    if (speaking) return "VOICE";
-    return "MONITOR";
+    return scopeDraw.scopeLabel(listening, speaking, muted);
+  }
+
+  function flashConnectionStatus(text) {
+    if (connectionFlashTimer !== null) {
+      window.clearTimeout(connectionFlashTimer);
+    }
+    setConnectionText(text, false);
+    connectionStatus.classList.add("is-flash");
+    connectionFlashTimer = window.setTimeout(function () {
+      connectionFlashTimer = null;
+      connectionStatus.classList.remove("is-flash");
+      setConnectionText(connectionBaseText, connectionStatus.classList.contains("is-error"));
+    }, STT_REPORT_FLASH_MS);
+  }
+
+  function markSttReported(eventId, lineEl) {
+    reportedSttEvents.add(eventId);
+    if (!lineEl) return;
+    lineEl.classList.remove("stt-reportable");
+    lineEl.classList.add("stt-reported");
+    lineEl.removeAttribute("title");
+    const marker = lineEl.querySelector(".stt-issue-marker");
+    if (marker) {
+      marker.textContent = "✓";
+      marker.classList.add("stt-issue-marker--saved");
+    }
+  }
+
+  function submitSttReport(eventId, lineEl) {
+    if (reportedSttEvents.has(eventId)) return;
+    markSttReported(eventId, lineEl);
+    sendControl("report_stt_issue", { event_id: eventId });
+    flashConnectionStatus("Report saved");
   }
 
   function pipelineView(status) {
@@ -160,6 +185,9 @@
   }
 
   function setConnectionText(text, isError) {
+    if (connectionFlashTimer === null) {
+      connectionBaseText = text;
+    }
     connectionStatus.textContent = text;
     connectionStatus.classList.toggle("is-error", Boolean(isError));
   }
@@ -170,10 +198,12 @@
     const view = pipelineView(snap.status);
     statusLabel.textContent = view.label;
     statusLamp.className = "light light-" + view.light;
-
-    btnComms.textContent = idle ? "START COMMS" : "STOP COMMS";
+    commsAction.textContent = idle ? "START COMMS" : "STOP COMMS";
     btnComms.className =
-      "btn-physical " + (idle ? "btn-start" : "btn-stop");
+      "btn-physical btn-comms " + (idle ? "btn-start" : "btn-stop");
+    btnComms.title = idle
+      ? "Pipeline idle — start comms"
+      : "Pipeline " + view.label.toLowerCase() + " — stop comms";
 
     const armed = snap.voice_input_enabled;
     btnVoice.className =
@@ -234,22 +264,27 @@
     logBody.innerHTML = "";
     (snap.events || []).forEach(function (line) {
       const div = document.createElement("div");
+      const reported = reportedSttEvents.has(line.id);
       const canReport =
-        devEnabled && line.event && line.event.type === PIPELINE_EVENT_TYPE.finalText;
+        !reported &&
+        devEnabled &&
+        line.event &&
+        line.event.type === PIPELINE_EVENT_TYPE.finalText;
       div.className =
         "log-line " +
         logLineClass(line.category, line.event ? line.event.type : "") +
-        (canReport ? " stt-reportable" : "");
+        (reported ? " stt-reported" : canReport ? " stt-reportable" : "");
       if (canReport) {
         div.title = "Click to save an STT problem report";
         div.addEventListener("click", function () {
-          sendControl("report_stt_issue", { event_id: line.id });
+          submitSttReport(line.id, div);
         });
       }
-      if (canReport) {
+      if (canReport || reported) {
         const marker = document.createElement("span");
-        marker.className = "stt-issue-marker";
-        marker.textContent = "!";
+        marker.className =
+          "stt-issue-marker" + (reported ? " stt-issue-marker--saved" : "");
+        marker.textContent = reported ? "✓" : "!";
         div.appendChild(marker);
       }
       div.appendChild(document.createTextNode(line.formatted));
@@ -271,12 +306,11 @@
     setControlsPending(false);
   }
 
-  function drawScope() {
+  function drawScopeFrame(nowMs) {
     const canvas = scopeCanvas;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const state = scopeState;
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
@@ -290,73 +324,15 @@
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-
-    const time = performance.now() / 1000;
-    const targetLevel = state.listening
-      ? Math.min(1, Math.max(0, state.level))
-      : 0;
-    smoothedLevel += (targetLevel - smoothedLevel) * (state.speaking ? 0.32 : 0.16);
-    const energy = Math.max(smoothedLevel, state.speaking ? 0.22 : 0);
-
-    ctx.fillStyle = COLORS.surface;
-    ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = COLORS.border;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
-
-    const screen = { x: 5.5, y: 4.5, w: width - 11, h: height - 9 };
-    ctx.fillStyle = COLORS.console;
-    ctx.fillRect(screen.x, screen.y, screen.w, screen.h);
-    ctx.strokeStyle = COLORS.amberDim;
-    ctx.strokeRect(screen.x, screen.y, screen.w, screen.h);
-
-    const signal = !state.listening
-      ? COLORS.textDim
-      : state.muted
-        ? COLORS.amber
-        : state.speaking
-          ? COLORS.green
-          : COLORS.greenDim;
-    const scope = {
-      x: screen.x + 8,
-      y: screen.y + 3,
-      w: screen.w - 16,
-      h: screen.h - 6,
-    };
-    const centerY = scope.y + scope.h / 2;
-    const amplitude = scope.h * (0.08 + energy * 0.44);
-
-    ctx.beginPath();
-    for (let i = 0; i < 96; i += 1) {
-      const t = i / 95;
-      const x = scope.x + scope.w * t;
-      const carrier =
-        Math.sin(t * 42 + time * 7) * 0.55 +
-        Math.sin(t * 83 - time * 4.2) * 0.3 +
-        Math.cos(t * 131 + time * 2.1) * 0.15;
-      const envelope = 0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * 2));
-      const y = centerY - carrier * envelope * amplitude;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    scopeDraw.draw(ctx, width, height, scopeState, scopeDrawState, nowMs);
+    if (shouldRun) {
+      scopeFrameId = window.requestAnimationFrame(drawScopeFrame);
     }
-    ctx.strokeStyle = signal;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+  }
 
-    ctx.font = "8px MechMono, Consolas, monospace";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = COLORS.amber;
-    ctx.fillText("VOICE CARRIER", screen.x + 5, screen.y + 1);
-    ctx.fillStyle = signal;
-    ctx.textAlign = "right";
-    ctx.fillText(
-      scopeLabel(state.listening, state.speaking, state.muted),
-      screen.x + screen.w - 5,
-      screen.y + 1
-    );
-    ctx.textAlign = "left";
-
-    scopeTimer = window.setTimeout(drawScope, state.listening ? 33 : 250);
+  function startScopeLoop() {
+    window.cancelAnimationFrame(scopeFrameId);
+    scopeFrameId = window.requestAnimationFrame(drawScopeFrame);
   }
 
   function handleSocketMessage(event) {
@@ -534,18 +510,20 @@
     if (pollTimer !== null) {
       window.clearTimeout(pollTimer);
     }
-    window.clearTimeout(scopeTimer);
+    if (connectionFlashTimer !== null) {
+      window.clearTimeout(connectionFlashTimer);
+    }
+    window.cancelAnimationFrame(scopeFrameId);
     if (socket) socket.close();
   });
 
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(function () {
-      window.clearTimeout(scopeTimer);
-      drawScope();
+      startScopeLoop();
     }).observe(scopeCanvas);
   }
 
-  drawScope();
+  startScopeLoop();
 
   if (samplePreview) {
     applyAppearance({

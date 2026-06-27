@@ -11,17 +11,17 @@
 <body>
   <div id="dock" class="dock" data-layout="auto" data-density="normal">
     <header class="dock-controls" aria-label="Управление">
-      <div class="dock-status-row">
+      <button id="btn-comms" class="btn-physical btn-start btn-comms" type="button">
         <span id="status-lamp" class="light light-yellow" aria-hidden="true"></span>
-        <span id="status-label" class="status-label">IDLE</span>
-      </div>
-      <div class="dock-buttons">
-        <button id="btn-comms" class="btn-physical btn-start" type="button">START COMMS</button>
-        <button id="btn-voice" class="btn-physical channel-gate armed" type="button">
-          <span id="voice-lamp" class="light light-green" aria-hidden="true"></span>
-          <span id="voice-label">VOICE ARMED</span>
-        </button>
-      </div>
+        <span class="btn-comms-body">
+          <span id="status-label" class="btn-comms-status">IDLE</span>
+          <span id="comms-action" class="btn-comms-action">START COMMS</span>
+        </span>
+      </button>
+      <button id="btn-voice" class="btn-physical channel-gate armed" type="button">
+        <span id="voice-lamp" class="light light-green" aria-hidden="true"></span>
+        <span id="voice-label">VOICE ARMED</span>
+      </button>
       <canvas id="scope" class="carrier-scope" role="img" aria-label="Voice carrier scope"></canvas>
     </header>
     <section class="dock-log" aria-label="Event log">
@@ -37,6 +37,7 @@
     </section>
     <p id="connection-status" class="connection-status" role="status" aria-live="polite">Connecting…</p>
   </div>
+  <script src="scope-draw.js" defer></script>
   <script src="dock.js" defer></script>
 </body>
 </html>

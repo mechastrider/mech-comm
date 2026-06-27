@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
 import {
@@ -36,6 +36,9 @@ function matches(filter: EventFilter, cat: EventCategory): boolean {
 /// stick-to-bottom log. Mirrors egui `central_panel_events`.
 export function EventLog({ snap }: { snap: UiSnapshot }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [reportedIds, setReportedIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
   const filter = snap.event_filter;
 
   useEffect(() => {
@@ -57,6 +60,8 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
   };
 
   const markSttIssue = (eventId: number) => {
+    if (reportedIds.has(eventId)) return;
+    setReportedIds((prev) => new Set(prev).add(eventId));
     reportSttIssue(eventId).catch((e) => {
       console.error("STT problem report failed", e);
     });
@@ -88,13 +93,16 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
         {snap.events
           .filter((e) => matches(filter, e.category))
           .map((e) => {
+            const reported = reportedIds.has(e.id);
             const canReport =
-              snap.dev_enabled && e.event.type === PIPELINE_EVENT_TYPE.finalText;
+              !reported &&
+              snap.dev_enabled &&
+              e.event.type === PIPELINE_EVENT_TYPE.finalText;
             return (
               <div
                 key={e.id}
                 className={`log-line ${logLineClass(e.category, e.event.type)} ${
-                  canReport ? "stt-reportable" : ""
+                  reported ? "stt-reported" : canReport ? "stt-reportable" : ""
                 }`}
                 onClick={canReport ? () => markSttIssue(e.id) : undefined}
                 onKeyDown={
@@ -109,11 +117,20 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
                 }
                 role={canReport ? "button" : undefined}
                 tabIndex={canReport ? 0 : undefined}
-                title={canReport ? "Click to save an STT problem report" : undefined}
+                title={
+                  reported
+                    ? "STT problem report saved"
+                    : canReport
+                      ? "Click to save an STT problem report"
+                      : undefined
+                }
               >
-                {canReport && (
-                  <span className="stt-issue-marker" aria-hidden="true">
-                    !
+                {(canReport || reported) && (
+                  <span
+                    className={`stt-issue-marker${reported ? " stt-issue-marker--saved" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {reported ? "✓" : "!"}
                   </span>
                 )}
                 {e.formatted}

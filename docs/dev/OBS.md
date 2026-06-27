@@ -1,6 +1,6 @@
 # OBS-интеграция MechComm
 
-Документ описывает **operator dock** — панель для стримера в OBS Custom Browser Dock. Зрительский overlay на сцене пока **не реализован** (см. [Идеи на будущее](#идеи-на-будущее)).
+Документ описывает **operator dock** (панель стримера в OBS Custom Browser Dock) и **stream overlay** (зрительский Browser Source на сцене).
 
 ## Operator dock
 
@@ -45,7 +45,7 @@
 
 Dock использует CSS container queries на корневом `.dock`:
 
-- **`layout: auto`** — при aspect-ratio > 1.15: управление и scope в верхней строке, лог снизу; иначе колонка: кнопки → scope → лог
+- **`layout: auto`** — при aspect-ratio > 1.15: кнопки COMMS (со статусом IDLE/RUNNING) и Voice + scope в одной строке, лог снизу; иначе две кнопки в ряд, scope под ними, лог занимает остаток высоты
 - **`vertical` / `horizontal`** — явный override
 - **`density: compact`** — меньше отступы и шрифт
 - Узкая ширина (&lt; 220px) — кнопки столбиком
@@ -82,7 +82,9 @@ Dock использует CSS container queries на корневом `.dock`:
 | Путь | Назначение |
 |------|------------|
 | `GET /dock` | HTML operator dock |
-| `GET /dock/*` | CSS/JS |
+| `GET /dock/*` | CSS/JS dock |
+| `GET /overlay` | HTML stream overlay (waveform only) |
+| `GET /overlay/*` | CSS/JS overlay |
 | `GET /api/overlay/config` | appearance config (JSON) |
 
 ### Безопасность
@@ -95,19 +97,32 @@ Dock использует CSS container queries на корневом `.dock`:
 
 ---
 
-## Идеи на будущее
+## Stream overlay (Browser Source)
 
-### Зрительский HUD (Browser Source на сцене)
+Зрительский HUD: **voice carrier scope** — тот же виджет, что `AudioScope` в десктопе (рамка, подписи `VOICE CARRIER` / `STANDBY`·`MONITOR`·`VOICE`·`MUTED`, сетка, бары, waveform). Подключается к тому же WebSocket `/ws`, что и dock (read-only).
 
-**Не реализован.** Возможный сценарий:
+### Установка в OBS
 
-- Прозрачный фон, без кнопок управления
-- Waveform + последняя выполненная команда (или короткий лог в `log_mode: stream`)
-- Отдельный URL `/overlay` с read-only WS
+1. Включить OBS-сервер в MechComm (как для dock) → **Save**
+2. Скопировать **Stream overlay URL** (`http://127.0.0.1:17878/overlay`)
+3. OBS → **Sources** → **Browser** → вставить URL
+4. Задать размер (рекомендуется **178×36** px или шире, например 320×48) и расположить на сцене
+5. В свойствах Browser Source: прозрачный фон страницы; область вокруг canvas прозрачна, сам scope рисует панель
 
-**Почему отложено:** на стриме обычно не нужен полный операторский интерфейс; риск случайно показать лишний debug-текст; отдельный UX и тестирование прозрачности в OBS.
+### Query-параметры
+
+| Параметр | Пример | Описание |
+|----------|--------|----------|
+| `preview` | `preview=sample` | Демо-анимация без запущенного пайплайна |
+
+При активном голосе waveform и статус подсвечиваются зелёным; при mute — янтарным (как `AudioScope` в десктопе).
+
+### Идеи на будущее
+
+- Последняя выполненная команда или короткий stream-log поверх waveform
+- Отдельные пресеты цвета/стиля в config.yaml
 
 ### Связанные материалы
 
 - CommRelay overlay skill: layout-правила для OBS Browser Source (очередь сообщений, fade, container sizing)
-- Десктоп: `TopControls`, `EventLog`, `AudioScope` — эталон поведения dock
+- Десктоп: `AudioScope` — эталон отрисовки carrier waveform
