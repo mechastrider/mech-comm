@@ -34,8 +34,10 @@
   let pollTimer = null;
   let wsFailCount = 0;
   const WS_FAILS_BEFORE_HTTP = 2;
+  const WS_RETRY_WHILE_POLLING_MS = 15000;
   let reconnectDelayMs = INITIAL_RECONNECT_MS;
   let reconnectTimer = null;
+  let wsRetryTimer = null;
   let appearance = {
     layout: "auto",
     density: "normal",
@@ -358,6 +360,34 @@
     }
   }
 
+  function clearWsRetryTimer() {
+    if (wsRetryTimer !== null) {
+      window.clearTimeout(wsRetryTimer);
+      wsRetryTimer = null;
+    }
+  }
+
+  // While degraded to HTTP polling, keep probing for the WebSocket so a
+  // transient drop does not strand the dock on polling forever.
+  function scheduleWsRetryWhilePolling() {
+    clearWsRetryTimer();
+    wsRetryTimer = window.setTimeout(function () {
+      wsRetryTimer = null;
+      if (!shouldRun || !useHttpPolling) return;
+      connect();
+    }, WS_RETRY_WHILE_POLLING_MS);
+  }
+
+  function stopHttpPolling() {
+    if (!useHttpPolling) return;
+    useHttpPolling = false;
+    clearWsRetryTimer();
+    if (pollTimer !== null) {
+      window.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+  }
+
   function startHttpPolling() {
     if (useHttpPolling && pollTimer !== null) {
       return;
@@ -402,9 +432,15 @@
 
   function scheduleReconnect() {
     if (!shouldRun) return;
+    if (useHttpPolling) {
+      // A background WS probe failed; stay on polling and try again later.
+      scheduleWsRetryWhilePolling();
+      return;
+    }
     wsFailCount += 1;
     if (wsFailCount >= WS_FAILS_BEFORE_HTTP) {
       startHttpPolling();
+      scheduleWsRetryWhilePolling();
       return;
     }
     setConnectionText("Reconnecting…", true);
@@ -433,6 +469,8 @@
     socket.addEventListener("open", function () {
       wsFailCount = 0;
       reconnectDelayMs = INITIAL_RECONNECT_MS;
+      // A probe that succeeded while polling takes over the live feed.
+      stopHttpPolling();
       setConnectionText("Connected", false);
     });
     socket.addEventListener("message", handleSocketMessage);
@@ -507,6 +545,7 @@
   window.addEventListener("beforeunload", function () {
     shouldRun = false;
     clearReconnectTimer();
+    clearWsRetryTimer();
     if (pollTimer !== null) {
       window.clearTimeout(pollTimer);
     }

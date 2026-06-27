@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { applyRiskySettings, cancelAdvancedSettings } from "../api";
-import { setIn, riskyDiffers } from "../draft";
+import { setIn, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
 import { useModelSuggestions } from "../store";
 import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
 import { Modal, ModelPathRow, Slider } from "./Modal";
@@ -26,13 +26,30 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
   const vad = draft.vad ?? {};
   const audio = draft.audio ?? {};
   const kb = draft.keyboard ?? {};
-  const dirty = riskyDiffers(draft, snap.settings_draft);
+  // Compare against the baseline the modal opened with, not the live active
+  // config, so the warning reflects the operator's own edits.
+  const dirty = riskyDiffers(draft, seed);
+
+  // Clamp risky numeric fields to their valid ranges before applying.
+  const sanitize = (d: AppConfig): AppConfig => {
+    const out = structuredClone(d);
+    if (out.stt?.sherpa) {
+      out.stt.sherpa.num_threads = clampInt(out.stt.sherpa.num_threads, 1, 16, 1);
+      out.stt.sherpa.hotwords_score = clampNum(
+        out.stt.sherpa.hotwords_score,
+        0,
+        20,
+        0,
+      );
+    }
+    return out;
+  };
 
   const footer = (
     <>
       <button
         className="btn-physical btn-start"
-        onClick={() => applyRiskySettings(draft)}
+        onClick={() => applyRiskySettings(sanitize(draft))}
       >
         APPLY
       </button>
@@ -109,7 +126,10 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
                 max={16}
                 value={sherpa.num_threads ?? 1}
                 onChange={(e) =>
-                  set(["stt", "sherpa", "num_threads"], Number(e.target.value))
+                  set(
+                    ["stt", "sherpa", "num_threads"],
+                    numOr(e.target.value, sherpa.num_threads ?? 1),
+                  )
                 }
               />
             </div>
@@ -146,7 +166,10 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
                 max={20}
                 value={sherpa.hotwords_score ?? 0}
                 onChange={(e) =>
-                  set(["stt", "sherpa", "hotwords_score"], Number(e.target.value))
+                  set(
+                    ["stt", "sherpa", "hotwords_score"],
+                    numOr(e.target.value, sherpa.hotwords_score ?? 0),
+                  )
                 }
               />
             </div>

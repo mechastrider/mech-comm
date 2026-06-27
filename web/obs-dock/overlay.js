@@ -4,6 +4,7 @@
   const INITIAL_RECONNECT_MS = 1000;
   const MAX_RECONNECT_MS = 30000;
   const WS_FAILS_BEFORE_HTTP = 2;
+  const WS_RETRY_WHILE_POLLING_MS = 15000;
   const scopeDraw = window.MechScopeDraw;
 
   const params = new URLSearchParams(window.location.search);
@@ -18,6 +19,7 @@
   let wsFailCount = 0;
   let reconnectDelayMs = INITIAL_RECONNECT_MS;
   let reconnectTimer = null;
+  let wsRetryTimer = null;
   let scopeState = { level: 0, listening: false, speaking: false, muted: false };
   let scopeDrawState = scopeDraw.createState();
   let scopeFrameId = 0;
@@ -94,6 +96,34 @@
     }
   }
 
+  function clearWsRetryTimer() {
+    if (wsRetryTimer !== null) {
+      window.clearTimeout(wsRetryTimer);
+      wsRetryTimer = null;
+    }
+  }
+
+  // While degraded to HTTP polling, keep probing for the WebSocket so a
+  // transient drop does not strand the overlay on polling forever.
+  function scheduleWsRetryWhilePolling() {
+    clearWsRetryTimer();
+    wsRetryTimer = window.setTimeout(function () {
+      wsRetryTimer = null;
+      if (!shouldRun || !useHttpPolling) return;
+      connect();
+    }, WS_RETRY_WHILE_POLLING_MS);
+  }
+
+  function stopHttpPolling() {
+    if (!useHttpPolling) return;
+    useHttpPolling = false;
+    clearWsRetryTimer();
+    if (pollTimer !== null) {
+      window.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+  }
+
   function startHttpPolling() {
     if (useHttpPolling && pollTimer !== null) {
       return;
@@ -130,9 +160,14 @@
 
   function scheduleReconnect() {
     if (!shouldRun) return;
+    if (useHttpPolling) {
+      scheduleWsRetryWhilePolling();
+      return;
+    }
     wsFailCount += 1;
     if (wsFailCount >= WS_FAILS_BEFORE_HTTP) {
       startHttpPolling();
+      scheduleWsRetryWhilePolling();
       return;
     }
     clearReconnectTimer();
@@ -160,6 +195,7 @@
     socket.addEventListener("open", function () {
       wsFailCount = 0;
       reconnectDelayMs = INITIAL_RECONNECT_MS;
+      stopHttpPolling();
     });
     socket.addEventListener("message", handleSocketMessage);
     socket.addEventListener("close", scheduleReconnect);
@@ -181,6 +217,7 @@
   window.addEventListener("beforeunload", function () {
     shouldRun = false;
     clearReconnectTimer();
+    clearWsRetryTimer();
     if (pollTimer !== null) {
       window.clearTimeout(pollTimer);
     }
