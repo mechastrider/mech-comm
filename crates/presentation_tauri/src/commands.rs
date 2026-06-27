@@ -168,15 +168,11 @@ pub fn list_model_suggestions() -> ModelSuggestions {
 }
 
 /// Event-log text for the clipboard, honouring the active category filter.
+/// Reads the full ring buffer (the per-poll snapshot is capped) so a copy never
+/// silently drops older lines.
 #[tauri::command]
 pub fn copy_event_log(state: State<'_, AppState>) -> String {
-    let snap = state.controller.snapshot_dto();
-    snap.events
-        .iter()
-        .filter(|e| snap.event_filter.matches_category(e.category))
-        .map(|e| e.formatted.as_str())
-        .collect::<Vec<_>>()
-        .join("\n")
+    state.controller.event_log_text()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -220,7 +216,7 @@ pub fn get_obs_overlay_status(state: State<'_, AppState>) -> ObsOverlayStatusDto
         }
     }
 
-  ObsOverlayStatusDto {
+    ObsOverlayStatusDto {
         enabled: config.enabled,
         state: "stopped".to_string(),
         listen_port: config.listen_port,
@@ -237,7 +233,12 @@ pub fn persist_obs_overlay_config(state: State<'_, AppState>, obs_overlay: ObsOv
     };
     let previous = draft.obs_overlay.clone();
     draft.obs_overlay = obs_overlay.clone();
-    if state.controller.settings().set_draft(draft.clone()).is_err() {
+    if state
+        .controller
+        .settings()
+        .set_draft(draft.clone())
+        .is_err()
+    {
         return;
     }
     if state
@@ -249,7 +250,11 @@ pub fn persist_obs_overlay_config(state: State<'_, AppState>, obs_overlay: ObsOv
         return;
     }
     {
-        let mut view = state.controller.view_state().write().expect("view state lock");
+        let mut view = state
+            .controller
+            .view_state()
+            .write()
+            .expect("view state lock");
         view.settings_draft.obs_overlay = obs_overlay.clone();
     }
 
@@ -258,8 +263,7 @@ pub fn persist_obs_overlay_config(state: State<'_, AppState>, obs_overlay: ObsOv
     };
 
     if obs_overlay.enabled {
-        let needs_restart =
-            !previous.enabled || previous.listen_port != obs_overlay.listen_port;
+        let needs_restart = !previous.enabled || previous.listen_port != obs_overlay.listen_port;
         if needs_restart {
             if let Some(handle) = guard.take() {
                 handle.shutdown();

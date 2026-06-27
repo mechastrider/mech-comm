@@ -6,7 +6,7 @@ import {
   type ObsOverlayConfig,
   type ObsOverlayStatus,
 } from "../api";
-import { setIn } from "../draft";
+import { setIn, numOr, clampInt } from "../draft";
 import type { UiSnapshot } from "../types";
 import { Modal } from "./Modal";
 
@@ -159,8 +159,16 @@ export function ObsDockModal({
 
   const save = async () => {
     setSaving(true);
+    // Enforce valid ranges before persisting; per-keystroke editing stays free.
+    const sanitized: ObsOverlayConfig = {
+      ...draft,
+      listen_port: clampInt(draft.listen_port, 1024, 65535, defaultObsConfig().listen_port),
+      max_events: clampInt(draft.max_events, 5, 200, defaultObsConfig().max_events),
+      font_size_px: clampInt(draft.font_size_px, 9, 18, defaultObsConfig().font_size_px),
+    };
+    setDraft(sanitized);
     try {
-      await persistObsOverlayConfig(draft);
+      await persistObsOverlayConfig(sanitized);
       refreshStatus();
       setCopyNote("Settings saved.");
     } catch (e) {
@@ -240,7 +248,9 @@ export function ObsDockModal({
                 min={1024}
                 max={65535}
                 value={draft.listen_port}
-                onChange={(e) => set(["listen_port"], Number(e.target.value))}
+                onChange={(e) =>
+                  set(["listen_port"], numOr(e.target.value, draft.listen_port))
+                }
               />
             </div>
             <div className="adv-row">
@@ -335,7 +345,9 @@ export function ObsDockModal({
                   min={5}
                   max={200}
                   value={draft.max_events}
-                  onChange={(e) => set(["max_events"], Number(e.target.value))}
+                  onChange={(e) =>
+                    set(["max_events"], numOr(e.target.value, draft.max_events))
+                  }
                 />
               </div>
               <div className="adv-row">
@@ -346,7 +358,9 @@ export function ObsDockModal({
                   min={9}
                   max={18}
                   value={draft.font_size_px}
-                  onChange={(e) => set(["font_size_px"], Number(e.target.value))}
+                  onChange={(e) =>
+                    set(["font_size_px"], numOr(e.target.value, draft.font_size_px))
+                  }
                 />
               </div>
             </div>
@@ -382,7 +396,7 @@ export function ObsDockModal({
                       min={180}
                       max={1200}
                       value={previewW}
-                      onChange={(e) => setPreviewW(Number(e.target.value))}
+                      onChange={(e) => setPreviewW(numOr(e.target.value, previewW))}
                     />
                     <span>×</span>
                     <input
@@ -391,7 +405,7 @@ export function ObsDockModal({
                       min={180}
                       max={1200}
                       value={previewH}
-                      onChange={(e) => setPreviewH(Number(e.target.value))}
+                      onChange={(e) => setPreviewH(numOr(e.target.value, previewH))}
                     />
                   </>
                 )}

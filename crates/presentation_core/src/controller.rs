@@ -83,12 +83,30 @@ impl UiController {
         &self.deps.view_state
     }
 
+    /// Read the shared view state, recovering from lock poisoning rather than
+    /// panicking. A panic in one UI operation must not cascade into a crash on
+    /// every subsequent snapshot/command (mirrors `BackgroundJob`'s tolerance).
+    fn read_view(&self) -> std::sync::RwLockReadGuard<'_, AppViewState> {
+        self.deps
+            .view_state
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Write the shared view state, recovering from lock poisoning.
+    fn write_view(&self) -> std::sync::RwLockWriteGuard<'_, AppViewState> {
+        self.deps
+            .view_state
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Serializable snapshot of the current view state for the IPC boundary,
     /// built under a single read lock (the webview's per-poll equivalent of the
     /// egui frontend's `UiFrameSnapshot::capture`).
     pub fn snapshot_dto(&self) -> crate::snapshot_dto::UiSnapshotDto {
         let mut dto = {
-            let view = self.deps.view_state.read().unwrap();
+            let view = self.read_view();
             crate::snapshot_dto::UiSnapshotDto::capture(&view)
         };
         dto.voice_input_enabled = self
@@ -101,7 +119,7 @@ impl UiController {
 
     /// Serializable snapshot for the OBS operator browser dock.
     pub fn obs_dock_snapshot(&self) -> ObsDockSnapshotDto {
-        let view = self.deps.view_state.read().unwrap();
+        let view = self.read_view();
         let obs_config = view.settings_draft.obs_overlay.clone();
         let voice = self
             .deps
@@ -111,8 +129,16 @@ impl UiController {
     }
 
     fn bump_dock_revision(&self) {
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         touch_dock_revision(&mut s);
+    }
+
+    /// Full event-log text for the clipboard, honouring the active category
+    /// filter. Reads the complete ring buffer directly (the per-poll snapshot is
+    /// capped, so copying must not go through it).
+    pub fn event_log_text(&self) -> String {
+        let view = self.read_view();
+        crate::event_log::filtered_lines_for_copy(&view.events, &view.event_filter)
     }
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
@@ -120,12 +146,12 @@ impl UiController {
     }
 
     fn report_error(&self, error: RecoverableError) {
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         report_recoverable_error(&mut s, error);
     }
 
     fn clear_recoverable_error(&self) {
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         clear_last_error(&mut s);
     }
 
@@ -167,7 +193,7 @@ impl UiController {
                 self.persist_side_panel_state(state, now_secs)
             }
             AppUiCommand::DismissLastError => {
-                let mut s = self.deps.view_state.write().unwrap();
+                let mut s = self.write_view();
                 apply_dismiss_last_error(&mut s);
             }
         }
@@ -179,7 +205,7 @@ impl UiController {
             self.report_error(RecoverableError::PersistSettings(e.to_string()));
         }
         if let Ok(snap) = self.deps.settings.save_state_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.config_save_state = snap;
         }
     }
@@ -188,7 +214,7 @@ impl UiController {
         let Some(opt_err) = self.deps.apply_job.poll_done() else {
             return;
         };
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         match opt_err {
             None => {
                 if let Ok(d) = self.deps.settings.draft_snapshot() {
@@ -224,19 +250,19 @@ impl UiController {
         };
         let status = stt_model_status_for_path(&path);
         tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         s.stt_model_status = status;
         status
     }
 
     fn stt_draft_snapshot(&self) -> SttConfig {
-        stt_config_for_status_snapshot(&self.deps.view_state.read().unwrap())
+        stt_config_for_status_snapshot(&self.read_view())
     }
 
     pub fn refresh_devices(&self) {
         if let Ok(audio) = self.deps.audio.lock() {
             if let Ok(devs) = audio.list_devices() {
-                let mut s = self.deps.view_state.write().unwrap();
+                let mut s = self.write_view();
                 s.devices = devs;
             }
         }
@@ -249,7 +275,7 @@ impl UiController {
         let _ = self.deps.settings.sync_draft_from_active();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
             let event_filter = EventFilter::from(d.ui.event_log_filter);
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.settings_draft = d;
             s.event_filter = event_filter;
         }
@@ -257,7 +283,7 @@ impl UiController {
         if let Ok(cfg) = self.deps.settings.active_snapshot() {
             if let Some(ref saved_id) = cfg.audio.device_id {
                 let idx = {
-                    let s = self.deps.view_state.read().unwrap();
+                    let s = self.read_view();
                     s.devices.iter().position(|d| d.id == saved_id.as_str())
                 };
                 if let Some(idx) = idx {
@@ -265,7 +291,7 @@ impl UiController {
                         if let Err(e) = audio.set_device(Some(idx as u32)) {
                             tracing::warn!(error = %e, "failed to restore saved audio device");
                         } else {
-                            let mut s = self.deps.view_state.write().unwrap();
+                            let mut s = self.write_view();
                             s.selected_device_id = Some(saved_id.clone());
                         }
                     }
@@ -284,14 +310,14 @@ impl UiController {
 
         self.refresh_stt_model_status();
         if let Ok(snap) = self.deps.settings.save_state_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.config_save_state = snap;
         }
     }
 
     pub fn refresh_presets(&self) {
         if let Ok(names) = self.deps.load_preset_uc.list_presets() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.presets = names;
         }
     }
@@ -300,7 +326,7 @@ impl UiController {
         if let Ok(audio) = self.deps.audio.lock() {
             let m = audio.metrics();
             drop(audio);
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.metrics.dropped_chunks = m.dropped;
             s.metrics.audio_level = (m.last_rms * 18.0).clamp(0.0, 1.0);
             touch_dock_revision_if_running(&mut s);
@@ -310,13 +336,13 @@ impl UiController {
     fn start_listening(&self) {
         match self.deps.start_uc.execute() {
             Ok(()) => {
-                let mut s = self.deps.view_state.write().unwrap();
+                let mut s = self.write_view();
                 apply_start_running(&mut s);
                 touch_dock_revision(&mut s);
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to start pipeline");
-                let mut s = self.deps.view_state.write().unwrap();
+                let mut s = self.write_view();
                 apply_start_error(&mut s, e.to_string());
                 touch_dock_revision(&mut s);
             }
@@ -327,7 +353,7 @@ impl UiController {
         if let Err(e) = self.deps.stop_uc.execute() {
             tracing::error!(error = %e, "failed to stop pipeline");
         }
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         apply_stop(&mut s);
         touch_dock_revision(&mut s);
     }
@@ -344,13 +370,13 @@ impl UiController {
     fn open_advanced_settings_modal(&self) {
         let _ = self.deps.settings.sync_draft_from_active();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             apply_open_advanced_settings(&mut s, d);
         }
     }
 
     fn close_advanced_settings_modal(&self) {
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         apply_close_advanced_settings(&mut s);
     }
 
@@ -366,7 +392,7 @@ impl UiController {
         }
         let _ = self.deps.settings.sync_draft_from_active();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             apply_begin_first_run(&mut s, d);
         }
     }
@@ -380,7 +406,7 @@ impl UiController {
             .unwrap_or_default();
         ui.first_run_completed = true;
         let _ = self.deps.settings.set_ui_preferences(ui, now_secs);
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
             apply_finish_first_run(&mut s, d);
         } else {
@@ -400,7 +426,7 @@ impl UiController {
             self.report_error(RecoverableError::EventFilterPersist(e.to_string()));
             return;
         }
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
             s.settings_draft = d;
         }
@@ -410,7 +436,7 @@ impl UiController {
 
     fn report_stt_issue(&self, event_id: u64) {
         let events = {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             s.events.clone()
         };
         let Ok(config) = self.deps.settings.active_snapshot() else {
@@ -420,7 +446,7 @@ impl UiController {
             return;
         };
         let selected_preset = {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             s.selected_preset.clone()
         };
         match write_stt_problem_report(&events, event_id, &config, selected_preset.as_deref()) {
@@ -449,14 +475,14 @@ impl UiController {
             return;
         }
         if let Ok(d) = self.deps.settings.draft_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.settings_draft = d;
         }
     }
 
     fn change_device(&self, device_id: &str, now_secs: f64) {
         let idx = {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             s.devices.iter().position(|d| d.id == device_id)
         };
         let Some(idx) = idx else {
@@ -488,7 +514,7 @@ impl UiController {
                 return;
             }
         }
-        let mut s = self.deps.view_state.write().unwrap();
+        let mut s = self.write_view();
         s.selected_device_id = Some(device_id.to_string());
         drop(s);
         self.clear_recoverable_error();
@@ -496,7 +522,7 @@ impl UiController {
 
     fn change_preset(&self, name: &str, now_secs: f64, log_switch: bool) {
         let prev_preset = {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             s.selected_preset.clone()
         };
         let selection_changed = prev_preset.as_deref() != Some(name);
@@ -512,7 +538,7 @@ impl UiController {
         }
 
         {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             s.selected_preset = Some(name.to_string());
         }
 
@@ -520,7 +546,7 @@ impl UiController {
             cfg.active_preset_id = Some(name.to_string());
             if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
                 tracing::error!(error = %e, "failed to persist preset selection");
-                let mut s = self.deps.view_state.write().unwrap();
+                let mut s = self.write_view();
                 s.selected_preset = prev_preset;
                 drop(s);
                 self.report_error(RecoverableError::PresetPersist(e.to_string()));
@@ -540,7 +566,7 @@ impl UiController {
 
     fn reload_selected_preset(&self, now_secs: f64) {
         let selected = {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             s.selected_preset.clone()
         };
         if let Some(name) = selected {
@@ -551,7 +577,7 @@ impl UiController {
 
     fn apply_risky_settings(&self, draft: AppConfig) {
         {
-            let s = self.deps.view_state.read().unwrap();
+            let s = self.read_view();
             if s.status == PipelineStatus::Running {
                 drop(s);
                 self.stop_listening();
@@ -584,7 +610,7 @@ impl UiController {
     fn discard_risky_settings(&self) {
         let _ = self.deps.settings.discard_draft_risky();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
-            let mut s = self.deps.view_state.write().unwrap();
+            let mut s = self.write_view();
             sync_discard_draft_to_view(&mut s, d);
         }
     }
@@ -608,7 +634,7 @@ pub fn spawn_event_processor(
                 }
 
                 let (texts, blocked_cue) = {
-                    let mut s = view_state.write().unwrap();
+                    let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
                     let blocked_cue = batch
                         .iter()
                         .any(|ev| matches!(ev, PipelineEvent::CommandBlocked { .. }));
@@ -633,7 +659,7 @@ pub fn spawn_event_processor(
                 for text in texts {
                     if let Err(e) = execute_uc.execute(&text) {
                         tracing::error!(error = %e, "execute command failed");
-                        let mut s = view_state.write().unwrap();
+                        let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
                         report_recoverable_error(
                             &mut s,
                             RecoverableError::CommandExecution {
@@ -687,7 +713,7 @@ mod tests {
     fn handle_stop_listening_sets_idle() {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         {
-            let mut s = view_state.write().unwrap();
+            let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
             s.status = PipelineStatus::Running;
         }
         let controller = test_controller(view_state.clone());
@@ -803,7 +829,7 @@ mod tests {
 
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         {
-            let mut s = view_state.write().unwrap();
+            let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
             s.selected_device_id = Some("mic-a".into());
             s.devices = vec![AudioDevice {
                 id: "mic-a".into(),
@@ -832,7 +858,7 @@ mod tests {
     fn handle_dismiss_last_error_clears_banner() {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         {
-            let mut s = view_state.write().unwrap();
+            let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
             s.last_error = Some("test error".into());
         }
         let controller = test_controller(view_state.clone());

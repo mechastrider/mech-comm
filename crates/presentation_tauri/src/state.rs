@@ -15,8 +15,10 @@ impl AppState {
         let mut obs_server = Mutex::new(None);
         if let Ok(draft) = controller.settings().draft_snapshot() {
             if draft.obs_overlay.enabled {
-                *obs_server.get_mut().expect("obs server lock") =
-                    Some(crate::obs_server::spawn(controller.clone(), draft.obs_overlay));
+                *obs_server.get_mut().expect("obs server lock") = Some(crate::obs_server::spawn(
+                    controller.clone(),
+                    draft.obs_overlay,
+                ));
             }
         }
         Self {

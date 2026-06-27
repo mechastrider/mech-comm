@@ -14,6 +14,12 @@ use crate::app_view_state::{
 };
 use crate::event_log::LoggedPipelineEvent;
 
+/// Upper bound on the number of event-log lines mirrored into a per-poll
+/// snapshot. The full ring buffer (`AppViewState::MAX_EVENTS`) is kept in Rust
+/// for clipboard export / problem reports; the frontend only needs recent
+/// scrollback, so we avoid cloning + serializing the entire log every frame.
+pub const MAX_SNAPSHOT_EVENTS: usize = 500;
+
 /// Audio input device, mirrored from `mech_comm_domain::AudioDevice` (which is
 /// intentionally `serde`-free to keep the domain layer pure).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -104,7 +110,12 @@ impl UiSnapshotDto {
             status: view.status.clone(),
             stages: view.stages.clone(),
             metrics: MetricsDto::from(&view.metrics),
-            events: view.events.iter().map(LogLineDto::from).collect(),
+            events: view
+                .events
+                .iter()
+                .skip(view.events.len().saturating_sub(MAX_SNAPSHOT_EVENTS))
+                .map(LogLineDto::from)
+                .collect(),
             event_filter: view.event_filter.clone(),
             devices: view
                 .devices
@@ -167,6 +178,27 @@ mod tests {
         assert_eq!(dto.selected_device_id.as_deref(), Some("mic-a"));
         assert_eq!(dto.events.len(), 1);
         assert_eq!(dto.events[0].formatted, "[Final] fire  (12ms)");
+    }
+
+    #[test]
+    fn snapshot_caps_events_and_keeps_most_recent() {
+        let mut view = AppViewState::default();
+        let total = MAX_SNAPSHOT_EVENTS + 50;
+        for i in 0..total {
+            view.push_event(PipelineEvent::FinalText {
+                text: format!("cmd-{i}"),
+                latency_ms: 1,
+            });
+        }
+
+        let dto = UiSnapshotDto::capture(&view);
+
+        assert_eq!(dto.events.len(), MAX_SNAPSHOT_EVENTS);
+        // The cap keeps the newest events: the last line must be the last pushed.
+        assert_eq!(
+            dto.events.last().unwrap().formatted,
+            format!("[Final] cmd-{}  (1ms)", total - 1)
+        );
     }
 
     #[test]

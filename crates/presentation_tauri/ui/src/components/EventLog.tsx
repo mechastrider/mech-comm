@@ -41,10 +41,17 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
   );
   const filter = snap.event_filter;
 
+  // Track the newest event id, not just the count: once the ring buffer is full
+  // the length stops changing while new lines keep arriving, so keying the
+  // auto-scroll on length alone would freeze it exactly when the log is busiest.
+  const lastEventId = snap.events.length
+    ? snap.events[snap.events.length - 1].id
+    : -1;
+
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [snap.events.length]);
+  }, [lastEventId, snap.events.length]);
 
   const toggle = (key: keyof EventFilter) => {
     persistEventLogFilter({ ...filter, [key]: !filter[key] });

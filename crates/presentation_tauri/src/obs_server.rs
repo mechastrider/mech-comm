@@ -1,5 +1,6 @@
 //! Local HTTP + WebSocket server for the OBS operator browser dock.
 
+use std::future::IntoFuture;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -221,13 +222,24 @@ async fn run_server(
         push_loop(push_shared).await;
     });
 
-    let result = axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = shutdown.await;
-        })
-        .await
-        .map_err(|e| format!("obs dock server error: {e}"));
+    // A graceful shutdown would wait for in-flight connections to finish, but
+    // the dock/overlay clients hold long-lived WebSockets that never close on
+    // their own — `with_graceful_shutdown` would then block `shutdown()`/`Drop`
+    // (and app exit) indefinitely. Instead we race the serve loop against the
+    // shutdown signal and stop accepting immediately; dropping this runtime when
+    // the thread exits cancels any remaining per-socket tasks.
+    let result = tokio::select! {
+        res = axum::serve(listener, app).into_future() => {
+            res.map_err(|e| format!("obs dock server error: {e}"))
+        }
+        _ = shutdown => Ok(()),
+    };
 
+    // Drop the client senders so any socket task still polling its channel sees
+    // it close, then stop the push loop.
+    if let Ok(mut clients) = shared.clients.lock() {
+        clients.clear();
+    }
     push_task.abort();
     shared.listening.store(false, Ordering::SeqCst);
     result
@@ -279,7 +291,8 @@ async fn push_loop(shared: Arc<ObsServerShared>) {
     let mut last_revision = u64::MAX;
     loop {
         let snapshot = shared.controller.obs_dock_snapshot();
-        let running = snapshot.status == mech_comm_presentation_core::app_view_state::PipelineStatus::Running;
+        let running =
+            snapshot.status == mech_comm_presentation_core::app_view_state::PipelineStatus::Running;
         let interval = if running { 33 } else { 250 };
 
         if snapshot.revision != last_revision {
@@ -326,17 +339,17 @@ async fn handle_socket(socket: WebSocket, shared: Arc<ObsServerShared>) {
     }))
     .unwrap_or_default();
 
-    if ws_tx.send(Message::Text(hello.into())).await.is_err() {
+    if ws_tx.send(Message::Text(hello)).await.is_err() {
         return;
     }
-    if ws_tx.send(Message::Text(initial.into())).await.is_err() {
+    if ws_tx.send(Message::Text(initial)).await.is_err() {
         return;
     }
 
     loop {
         tokio::select! {
             Some(outbound) = client_rx.recv() => {
-                if ws_tx.send(Message::Text(outbound.into())).await.is_err() {
+                if ws_tx.send(Message::Text(outbound)).await.is_err() {
                     break;
                 }
             }
@@ -383,10 +396,12 @@ fn handle_control_message(shared: &ObsServerShared, text: &str) {
         "persist_event_log_filter" => {
             if let Some(payload) = message.payload {
                 if let Ok(filter) = serde_json::from_value::<EventFilter>(payload) {
-                    shared.controller.handle(AppUiCommand::PersistEventLogFilter {
-                        filter,
-                        now_secs: now_secs(),
-                    });
+                    shared
+                        .controller
+                        .handle(AppUiCommand::PersistEventLogFilter {
+                            filter,
+                            now_secs: now_secs(),
+                        });
                 }
             }
         }
