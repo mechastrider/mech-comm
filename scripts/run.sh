@@ -3,8 +3,10 @@
 #
 # Release embeds ui/dist via generate_context!, so no Vite dev server is needed.
 # All arguments are passed through to the binary's cargo invocation, e.g.:
-#   ./scripts/run.sh --features sherpa -- --config config.yaml
+#   ./scripts/run.sh -- --config config.yaml
 #   ./scripts/run.sh -- --fake
+# For Vite hot reload, run the debug binary with `--no-default-features` while
+# the Vite dev server is running; see README.md.
 #
 # On Linux, building the ONNX runtime (ort) may need libstdc++ on LIBRARY_PATH;
 # see AGENTS.md if linking fails. webkit2gtk-4.1 dev libs + Node 22 are required.

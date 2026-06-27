@@ -286,7 +286,22 @@
     flex-direction: column;
     overflow-y: auto;
     padding: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-glow) var(--panel-bg);
   }
+
+  .side-panel::-webkit-scrollbar { width: 10px; }
+  .side-panel::-webkit-scrollbar-track {
+    background: var(--panel-bg);
+    border-left: 1px solid var(--border-color);
+  }
+  .side-panel::-webkit-scrollbar-thumb {
+    background: var(--border-glow);
+    border: 2px solid var(--panel-bg);
+    border-radius: 2px;
+  }
+  .side-panel::-webkit-scrollbar-thumb:hover { background: var(--amber-dim); }
+  .side-panel::-webkit-scrollbar-button { display: none; }
 
   .panel-heading {
     font-size: 13px;

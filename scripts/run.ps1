@@ -4,12 +4,13 @@
 # All arguments are passed through to the binary's cargo invocation.
 #
 # Examples:
-#   ./scripts/run.ps1 --features sherpa -- --config config.yaml
+#   ./scripts/run.ps1 -- --config config.yaml
 #   ./scripts/run.ps1 -- --fake
 #
 # For UI hot-reload during development use a debug build with a Vite dev server
 # instead (two terminals): `npm --prefix crates/presentation_tauri/ui run dev`
-# and `cargo run --manifest-path crates/bootstrap/Cargo.toml -- --config config.yaml`.
+# and `cargo run --no-default-features --features sherpa --manifest-path
+# crates/bootstrap/Cargo.toml -- --config config.yaml`.
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

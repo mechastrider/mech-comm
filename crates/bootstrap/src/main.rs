@@ -318,7 +318,7 @@ fn create_vosk_stt_engine(
     _config: &mech_comm_application::dto::SttConfig,
 ) -> AppResult<Box<dyn SttEngine>> {
     Err(mech_comm_domain::AppError::Stt {
-        msg: "Vosk feature not enabled".into(),
+        msg: "binary was built without Cargo feature `vosk`; rebuild with `--features vosk`".into(),
     })
 }
 
@@ -336,7 +336,8 @@ fn create_sherpa_stt_engine(
     _config: &mech_comm_application::dto::SttConfig,
 ) -> AppResult<Box<dyn SttEngine>> {
     Err(mech_comm_domain::AppError::Stt {
-        msg: "Sherpa feature not enabled".into(),
+        msg: "binary was built without Cargo feature `sherpa`; rebuild with `--features sherpa`"
+            .into(),
     })
 }
 

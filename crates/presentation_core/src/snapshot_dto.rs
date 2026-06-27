@@ -144,14 +144,16 @@ mod tests {
 
     #[test]
     fn snapshot_reflects_mutated_view_state() {
-        let mut view = AppViewState::default();
-        view.status = PipelineStatus::Running;
-        view.devices = vec![AudioDevice {
-            id: "mic-a".into(),
-            name: "Mic A".into(),
-            is_default: true,
-        }];
-        view.selected_device_id = Some("mic-a".into());
+        let mut view = AppViewState {
+            status: PipelineStatus::Running,
+            devices: vec![AudioDevice {
+                id: "mic-a".into(),
+                name: "Mic A".into(),
+                is_default: true,
+            }],
+            selected_device_id: Some("mic-a".into()),
+            ..AppViewState::default()
+        };
         view.push_event(PipelineEvent::FinalText {
             text: "fire".into(),
             latency_ms: 12,

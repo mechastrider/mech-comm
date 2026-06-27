@@ -11,9 +11,12 @@
 UI собран на React и встраивается в бинарь, поэтому нужен **Node 22**. Проще всего — одной командой собрать фронтенд и запустить релиз (из корня репозитория):
 
 ```powershell
-# полный пайплайн (нужны модели и Cargo features — см. ниже)
-./scripts/run.ps1 --features vosk -- --config config.yaml      # Windows
-./scripts/run.sh  --features vosk -- --config config.yaml      # Linux/macOS
+# Sherpa входит в default features
+./scripts/run.ps1 -- --config config.yaml      # Windows
+./scripts/run.sh  -- --config config.yaml      # Linux/macOS
+
+# Vosk требует установленный native SDK (libvosk.lib + libvosk.dll)
+./scripts/run.ps1 --features vosk -- --config config.yaml
 
 # UI и настройки без микрофона, VAD, STT и клавиатуры
 ./scripts/run.ps1 -- --fake
@@ -24,7 +27,7 @@ UI собран на React и встраивается в бинарь, поэт
 ```powershell
 npm --prefix crates/presentation_tauri/ui ci          # один раз
 npm --prefix crates/presentation_tauri/ui run build   # после каждой правки UI
-cargo app --features vosk -- --config config.yaml     # alias: run --release --manifest-path crates/bootstrap/Cargo.toml
+cargo app -- --config config.yaml                     # alias: run --release --manifest-path crates/bootstrap/Cargo.toml
 ```
 
 > Раньше работало `cargo run -p mech-comm-bootstrap`. После перехода на Tauri `bootstrap` и `presentation_tauri` вынесены из workspace, и `-p` их больше не находит — используйте `cargo app` или скрипты выше.
@@ -33,14 +36,22 @@ cargo app --features vosk -- --config config.yaml     # alias: run --release --m
 
 ```powershell
 npm --prefix crates/presentation_tauri/ui run dev
-cargo run --manifest-path crates/bootstrap/Cargo.toml -- --config config.yaml
+cargo run --no-default-features --features sherpa --manifest-path crates/bootstrap/Cargo.toml -- --config config.yaml
 ```
+
+`custom-protocol` включён по умолчанию: обычный и release-запуск используют
+встроенный `ui/dist`. Флаг `--no-default-features` нужен только для dev-режима,
+чтобы Tauri подключился к Vite на `http://localhost:5173`; нужный STT feature
+в этом режиме указывается явно. Обычная сборка включает `sherpa`; Vosk остаётся
+opt-in, поскольку на Windows требует внешний `libvosk.lib` при линковке и
+`libvosk.dll` рядом с приложением. Активный backend выбирается через
+`stt.engine` в конфиге.
 
 Релиз под Windows MSVC:
 
 ```powershell
 npm --prefix crates/presentation_tauri/ui run build
-cargo build --release --manifest-path crates/bootstrap/Cargo.toml --features vosk --target x86_64-pc-windows-msvc
+cargo build --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
 # бинарь: crates/bootstrap/target/x86_64-pc-windows-msvc/release/mech-comm.exe
 ```
 
@@ -64,8 +75,8 @@ ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps
 
 | Движок | Cargo feature | Заметки |
 |--------|---------------|---------|
-| `vosk` (по умолчанию) | `vosk` | [модели Vosk](https://alphacephei.com/vosk/models) |
-| `sherpa` | `sherpa` | streaming ONNX; см. [docs/SHERPA_ONNX.md](docs/SHERPA_ONNX.md) |
+| `vosk` | `vosk` | Требует native Vosk SDK; [модели Vosk](https://alphacephei.com/vosk/models) |
+| `sherpa` | `sherpa` (в default) | streaming ONNX; см. [docs/SHERPA_ONNX.md](docs/SHERPA_ONNX.md) |
 
 **VAD:** Silero ONNX — [silero-vad](https://github.com/snakers4/silero-vad).
 

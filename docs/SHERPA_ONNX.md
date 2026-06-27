@@ -8,9 +8,12 @@
 
 ```powershell
 # сборка фронтенда + запуск release одной командой (bootstrap исключён из workspace)
-./scripts/run.ps1 --features sherpa -- --config config.yaml
-# или, собрав фронтенд заранее: cargo app --features sherpa -- --config config.yaml
+./scripts/run.ps1 -- --config config.yaml
+# или, собрав фронтенд заранее: cargo app -- --config config.yaml
 ```
+
+Feature `sherpa` входит в default features `bootstrap`; backend выбирается через
+`stt.engine: sherpa` в `config.yaml`.
 
 Минимальный блок `config.yaml`:
 
