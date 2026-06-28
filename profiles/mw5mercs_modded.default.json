@@ -1,0 +1,450 @@
+{
+  "title": "MechWarrior 5 Mercenaries (modded)",
+  "commands": [
+    {
+      "name": "order",
+      "type": "subjectDirective",
+      "max_subjects": 3,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
+        {
+          "name": "to_all_lance",
+          "phrase_variations": [
+            "всем бойцам",
+            "всему отряду",
+            "весь отряд",
+            "весь ленс",
+            "весь ланс",
+            "команда всем",
+            "команда всему копью",
+            "команда всему отряду",
+            "команда ленсу",
+            "команда",
+            "копье",
+            "отряд",
+            "ленс",
+            "всем"
+          ],
+          "groups": [
+            "lance"
+          ],
+          "can_combine": false,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
+        },
+        {
+          "name": "to_first_lancemate",
+          "phrase_variations": [
+            "первый",
+            "альфа"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f2"
+          }
+        },
+        {
+          "name": "to_second_lancemate",
+          "phrase_variations": [
+            "второй",
+            "вторую",
+            "браво"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "to_third_lancemate",
+          "phrase_variations": [
+            "третий",
+            "чарли"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        }
+      ],
+      "directives": [
+        {
+          "name": "attack",
+          "phrase_variations": [
+            "атакуй мою цель",
+            "атакуйте мою цель",
+            "атакуй цель",
+            "атакуйте цель",
+            "атакуй",
+            "атакуйте",
+            "атакуем цель",
+            "атаковать",
+            "атаковать цель",
+            "уничтожить",
+            "уничтожить цель",
+            "открыть огонь",
+            "огонь по противнику",
+            "возьми его на себя",
+            "возьмите его на себя",
+            "стреляй в него",
+            "стреляйте в него",
+            "займитесь противником",
+            "займись противником",
+            "займитесь целью",
+            "займись целью",
+            "займитесь этим",
+            "займись этим",
+            "займитесь им",
+            "займись им",
+            "займитесь врагом",
+            "займись врагом"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
+        },
+        {
+          "name": "follow_me",
+          "phrase_variations": [
+            "следовать за мной",
+            "следуй за мной",
+            "следуйте за мной",
+            "за мной",
+            "ко мне"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f2"
+          }
+        },
+        {
+          "name": "go_there",
+          "phrase_variations": [
+            "пойти в указанную точку",
+            "пойти в точку",
+            "иди на точку",
+            "идите на точку",
+            "иди на позицию",
+            "идите на позицию",
+            "удерживай позицию",
+            "удерживайте позицию",
+            "удерживать позицию",
+            "перейти на позицию",
+            "занять позицию",
+            "займи позицию",
+            "займите позицию",
+            "на позицию",
+            "сходи туда",
+            "сходите туда",
+            "стой тут",
+            "стойте тут"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "toggle_fire",
+          "phrase_variations": [
+            "прекратить огонь",
+            "переключить режим огня",
+            "переключить предохранители",
+            "включить предохранители",
+            "снять предохранители"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cancel_order",
+      "phrase_variations": [
+        "отмена команды",
+        "отмена приказа",
+        "отмена",
+        "отбой"
+      ],
+      "priority": 2,
+      "action": {
+        "type": "key_press",
+        "key": "f5"
+      }
+    },
+    {
+      "name": "overheat",
+      "phrase_variations": [
+        "переключить тепловую перегрузку"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "o"
+      }
+    },
+    {
+      "name": "air_strike_mode",
+      "phrase_variations": [
+        "режим авиаудара"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "h"
+      }
+    },
+    {
+      "name": "night_vision",
+      "phrase_variations": [
+        "переключить ночное видение"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "n"
+      }
+    },
+    {
+      "name": "thermovision",
+      "phrase_variations": [
+        "переключить тепловизор"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "page_down"
+      }
+    },
+    {
+      "name": "light",
+      "phrase_variations": [
+        "переключить фонари"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "l"
+      }
+    },
+    {
+      "name": "call_fighter",
+      "phrase_variations": [
+        "вызываю истребитель",
+        "запрашиваю истребитель"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad3"
+      }
+    },
+    {
+      "name": "recall_fighter",
+      "phrase_variations": [
+        "отозвать истребитель",
+        "истребитель на базу",
+        "истребитель возвращайся на базу"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad3"
+      }
+    },
+    {
+      "name": "request_reinforcements",
+      "phrase_variations": [
+        "запрашиваю поддержку",
+        "запрашиваю подкрепление",
+        "высадить подкрепление",
+        "высадить второй отряд",
+        "высадить второй ленс",
+        "высадить второе копье"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad9"
+      }
+    },
+    {
+      "name": "reinforcement_order",
+      "type": "subjectDirective",
+      "max_subjects": 1,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
+        {
+          "name": "reinforcement_unit",
+          "phrase_variations": [
+            "подкрепление",
+            "второй отряд",
+            "второй ленс",
+            "второе копье"
+          ],
+          "groups": [
+            "reinforcement"
+          ],
+          "can_combine": false,
+          "priority": 1
+        }
+      ],
+      "directives": [
+        {
+          "name": "reinforcement_go_to_position",
+          "phrase_variations": [
+            "на точку",
+            "занять позицию",
+            "на позицию"
+          ],
+          "allowed_subject_groups": [
+            "reinforcement"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad8"
+          }
+        },
+        {
+          "name": "reinforcement_attack_target",
+          "phrase_variations": [
+            "атаковать",
+            "атаковать цель",
+            "уничтожить",
+            "уничтожить цель",
+            "атакуй"
+          ],
+          "allowed_subject_groups": [
+            "reinforcement"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tank_order",
+      "type": "subjectDirective",
+      "max_subjects": 1,
+      "subject_noise_words": [
+        "и"
+      ],
+      "subjects": [
+        {
+          "name": "tank_unit",
+          "phrase_variations": [
+            "танки"
+          ],
+          "groups": [
+            "tank"
+          ],
+          "can_combine": false,
+          "priority": 1
+        }
+      ],
+      "directives": [
+        {
+          "name": "tank_follow_me",
+          "phrase_variations": [
+            "следовать за мной",
+            "следуй за мной",
+            "следуйте за мной",
+            "за мной",
+            "ко мне"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad6"
+          }
+        },
+        {
+          "name": "tank_go_to_position",
+          "phrase_variations": [
+            "на точку",
+            "занять позицию",
+            "на позицию"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad5"
+          }
+        },
+        {
+          "name": "tank_attack_target",
+          "phrase_variations": [
+            "атаковать",
+            "атаковать цель",
+            "уничтожить",
+            "уничтожить цель",
+            "атакуй"
+          ],
+          "allowed_subject_groups": [
+            "tank"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "numpad4"
+          }
+        }
+      ]
+    }
+  ]
+}

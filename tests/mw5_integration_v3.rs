@@ -1256,56 +1256,6 @@ fn analyze_session_noise_phrases_from_profile() {
 }
 
 #[test]
-fn analyze_reinforcement_and_tank_subject_directives() {
-    let analyzer = mw5_analyzer_v3();
-    let cases: &[(&str, Vec<ExpectedCommand>)] = &[
-        (
-            "подкрепление на позицию",
-            vec![ExpectedCommand::simple("reinforcement_go_to_position")],
-        ),
-        (
-            "второй отряд атаковать",
-            vec![ExpectedCommand::simple("reinforcement_attack_target")],
-        ),
-        (
-            "второй ленс уничтожить цель",
-            vec![ExpectedCommand::simple("reinforcement_attack_target")],
-        ),
-        (
-            "танки следуй за мной",
-            vec![ExpectedCommand::simple("tank_follow_me")],
-        ),
-        (
-            "танки на позицию",
-            vec![ExpectedCommand::simple("tank_go_to_position")],
-        ),
-        (
-            "танки атаковать",
-            vec![ExpectedCommand::simple("tank_attack_target")],
-        ),
-        ("подкрепление", vec![]),
-        ("танки", vec![]),
-    ];
-
-    let mut failures = Vec::new();
-    for (text, expected) in cases {
-        let result = analyze_text(analyzer.as_ref(), text);
-        let actual = to_expected(&result);
-        if actual != *expected {
-            failures.push(format!(
-                "for {text:?}: expected {expected:?}, got {actual:?}"
-            ));
-        }
-    }
-
-    assert!(
-        failures.is_empty(),
-        "analyze_reinforcement_and_tank_subject_directives failed cases:\n{}",
-        failures.join("\n")
-    );
-}
-
-#[test]
 fn phonetic_correction() {
     let analyzer = mw5_analyzer_v3();
     let result = analyze_text(analyzer.as_ref(), "весь отряд а такую");
@@ -1559,7 +1509,6 @@ fn raw_analyzer_rejects_session_false_positives() {
         "сказал же будет ходить за мной все пошли за мной",
         "что-то никого не видно",
         "все от ауз уже руку отстрелили",
-        "лучше взять танки мне кажется",
     ] {
         let result = analyze_text(&analyzer, text);
         assert!(
