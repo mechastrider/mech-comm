@@ -40,21 +40,6 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const toggleSection = (key: keyof SidePanelSections) =>
     persist({ sections: { ...sections, [key]: !sections[key] } });
 
-  if (collapsed) {
-    return (
-      <div className="side-panel-shell" style={{ width: 26 }}>
-        <div
-          className="collapse-strip"
-          onClick={() => persist({ collapsed: false })}
-          title="Expand settings"
-        >
-          <div>◀</div>
-          <div className="collapse-vert">SETTINGS</div>
-        </div>
-      </div>
-    );
-  }
-
   const vad = cfg.vad ?? {};
   const stt = cfg.stt ?? {};
   const sherpa = stt.sherpa ?? {};
@@ -63,16 +48,17 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const saveLabel = saveStateLabel(snap.config_save_state);
 
   return (
-    <div className="side-panel-shell">
+    <div className={`side-panel-shell${collapsed ? " collapsed" : ""}`}>
       <div
         className="collapse-strip"
-        onClick={() => persist({ collapsed: true })}
-        title="Collapse settings"
+        onClick={() => persist({ collapsed: !collapsed })}
+        title={collapsed ? "Expand settings" : "Collapse settings"}
       >
-        ▶
+        <div>{collapsed ? "◀" : "▶"}</div>
+        {collapsed && <div className="collapse-vert">SETTINGS</div>}
       </div>
       <div className="side-panel-separator" />
-      <div className="side-panel">
+      <div className="side-panel" aria-hidden={collapsed}>
         <div className="panel-heading">Settings</div>
         {saveLabel && <div className="save-status">{saveLabel}</div>}
         {snap.apply_running && (
