@@ -30,5 +30,6 @@
 ## Прочее
 
 - [dev/OBS.md](dev/OBS.md) — OBS Custom Browser Dock (operator panel)
+- [dev/PERFORMANCE_DIAGNOSTICS.md](dev/PERFORMANCE_DIAGNOSTICS.md) — сбор и анализ задержек pipeline
 - [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)
 - [ui-mockups/](ui-mockups/) — HTML-макеты интерфейса

@@ -1,11 +1,15 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use mech_comm_application::dto::{
-    settings_policy, AppConfig, PipelineEvent, SttConfig, SttEngineKind, SttModelStatus,
+    settings_policy, AppConfig, DiagnosticEvent, PipelineEvent, SttConfig, SttEngineKind,
+    SttModelStatus,
 };
-use mech_comm_application::ports::{AudioCapture, EventSink};
+use mech_comm_application::ports::{
+    AudioCapture, EventSink, NoopRuntimeDiagnostics, RuntimeDiagnostics,
+};
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, LoadProfileUseCase, SettingsUseCase, StartListeningUseCase,
     StopListeningUseCase,
@@ -31,21 +35,112 @@ const CHANNEL_BOUND: usize = 500;
 const MAX_BATCH: usize = 100;
 
 pub struct ChannelEventSink {
-    tx: SyncSender<PipelineEvent>,
+    tx: SyncSender<QueuedPipelineEvent>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
+    next_seq: AtomicU64,
+    depth: Arc<AtomicUsize>,
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct VecDiagnostics {
+        events: Mutex<Vec<DiagnosticEvent>>,
+    }
+
+    impl RuntimeDiagnostics for VecDiagnostics {
+        fn try_record(&self, event: DiagnosticEvent) {
+            self.events.lock().unwrap().push(event);
+        }
+    }
+
+    #[test]
+    fn channel_preserves_trace_and_reports_overflow() {
+        let diagnostics = Arc::new(VecDiagnostics::default());
+        let (rx, sink) = ChannelEventSink::create_with_diagnostics(diagnostics.clone());
+        sink.emit_traced(PipelineEvent::AudioStopped, Some(17));
+
+        let queued = rx.recv().unwrap();
+        assert_eq!(queued.utterance_id, Some(17));
+        queued.depth.fetch_sub(1, Ordering::Relaxed);
+
+        for _ in 0..CHANNEL_BOUND {
+            sink.emit(PipelineEvent::AudioStopped);
+        }
+        sink.emit_traced(PipelineEvent::AudioStopped, Some(99));
+
+        assert!(diagnostics.events.lock().unwrap().iter().any(|event| {
+            matches!(
+                event,
+                DiagnosticEvent::EventChannelDrop {
+                    utterance_id: Some(99),
+                    ..
+                }
+            )
+        }));
+    }
+}
+
+pub struct QueuedPipelineEvent {
+    event: PipelineEvent,
+    utterance_id: Option<u64>,
+    channel_seq: u64,
+    enqueued_at: Instant,
+    depth: Arc<AtomicUsize>,
 }
 
 impl ChannelEventSink {
-    pub fn create() -> (Receiver<PipelineEvent>, Arc<Self>) {
+    pub fn create() -> (Receiver<QueuedPipelineEvent>, Arc<Self>) {
+        Self::create_with_diagnostics(Arc::new(NoopRuntimeDiagnostics))
+    }
+
+    pub fn create_with_diagnostics(
+        diagnostics: Arc<dyn RuntimeDiagnostics>,
+    ) -> (Receiver<QueuedPipelineEvent>, Arc<Self>) {
         let (tx, rx) = sync_channel(CHANNEL_BOUND);
-        (rx, Arc::new(Self { tx }))
+        (
+            rx,
+            Arc::new(Self {
+                tx,
+                diagnostics,
+                next_seq: AtomicU64::new(1),
+                depth: Arc::new(AtomicUsize::new(0)),
+            }),
+        )
+    }
+
+    fn emit_inner(&self, event: PipelineEvent, utterance_id: Option<u64>) {
+        let channel_seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
+        let depth = self.depth.fetch_add(1, Ordering::Relaxed) + 1;
+        let queued = QueuedPipelineEvent {
+            event,
+            utterance_id,
+            channel_seq,
+            enqueued_at: Instant::now(),
+            depth: self.depth.clone(),
+        };
+        if let Err(error) = self.tx.try_send(queued) {
+            self.depth.fetch_sub(1, Ordering::Relaxed);
+            self.diagnostics
+                .try_record(DiagnosticEvent::EventChannelDrop {
+                    channel_seq,
+                    utterance_id,
+                    queue_depth: depth.saturating_sub(1),
+                });
+            tracing::warn!(%error, "event channel full or closed, dropping event");
+        }
     }
 }
 
 impl EventSink for ChannelEventSink {
     fn emit(&self, event: PipelineEvent) {
-        if let Err(e) = self.tx.try_send(event) {
-            tracing::warn!(%e, "event channel full or closed, dropping event");
-        }
+        self.emit_inner(event, None);
+    }
+
+    fn emit_traced(&self, event: PipelineEvent, utterance_id: Option<u64>) {
+        self.emit_inner(event, utterance_id);
     }
 }
 
@@ -617,9 +712,23 @@ impl UiController {
 }
 
 pub fn spawn_event_processor(
-    rx: Receiver<PipelineEvent>,
+    rx: Receiver<QueuedPipelineEvent>,
     view_state: Arc<SharedViewState>,
     execute_uc: Arc<ExecuteCommandUseCase>,
+) {
+    spawn_event_processor_with_diagnostics(
+        rx,
+        view_state,
+        execute_uc,
+        Arc::new(NoopRuntimeDiagnostics),
+    );
+}
+
+pub fn spawn_event_processor_with_diagnostics(
+    rx: Receiver<QueuedPipelineEvent>,
+    view_state: Arc<SharedViewState>,
+    execute_uc: Arc<ExecuteCommandUseCase>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 ) {
     std::thread::Builder::new()
         .name("event-processor".into())
@@ -633,19 +742,35 @@ pub fn spawn_event_processor(
                     }
                 }
 
+                for queued in &batch {
+                    let queue_depth = queued
+                        .depth
+                        .fetch_sub(1, Ordering::Relaxed)
+                        .saturating_sub(1);
+                    diagnostics.try_record(DiagnosticEvent::PipelineEvent {
+                        event: queued.event.clone(),
+                        channel_seq: queued.channel_seq,
+                        utterance_id: queued.utterance_id,
+                        queue_depth,
+                        queue_wait_us: Some(queued.enqueued_at.elapsed().as_micros() as u64),
+                    });
+                }
+
                 let (texts, blocked_cue) = {
                     let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
                     let blocked_cue = batch
                         .iter()
-                        .any(|ev| matches!(ev, PipelineEvent::CommandBlocked { .. }));
-                    for ev in &batch {
-                        s.push_event(ev.clone());
-                        apply_event_to_stages(&mut s, ev);
+                        .any(|ev| matches!(ev.event, PipelineEvent::CommandBlocked { .. }));
+                    for queued in &batch {
+                        s.push_event(queued.event.clone());
+                        apply_event_to_stages(&mut s, &queued.event);
                     }
-                    let texts: Vec<String> = batch
+                    let texts: Vec<(String, Option<u64>, Instant)> = batch
                         .iter()
-                        .filter_map(|ev| match ev {
-                            PipelineEvent::FinalText { text, .. } => Some(text.clone()),
+                        .filter_map(|queued| match &queued.event {
+                            PipelineEvent::FinalText { text, .. } => {
+                                Some((text.clone(), queued.utterance_id, queued.enqueued_at))
+                            }
                             _ => None,
                         })
                         .collect();
@@ -656,8 +781,10 @@ pub fn spawn_event_processor(
                     muted_command_cue::play();
                 }
 
-                for text in texts {
-                    if let Err(e) = execute_uc.execute(&text) {
+                for (text, utterance_id, final_enqueued_at) in texts {
+                    if let Err(e) =
+                        execute_uc.execute_traced(&text, utterance_id, Some(final_enqueued_at))
+                    {
                         tracing::error!(error = %e, "execute command failed");
                         let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
                         report_recoverable_error(

@@ -1,8 +1,9 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::{bounded, Receiver, Sender};
-use mech_comm_application::ports::AudioCapture;
+use mech_comm_application::dto::DiagnosticEvent;
+use mech_comm_application::ports::{AudioCapture, NoopRuntimeDiagnostics, RuntimeDiagnostics};
 use mech_comm_domain::{AppError, AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -163,7 +164,22 @@ struct SharedState {
     listening: AtomicBool,
     captured: AtomicU64,
     dropped: AtomicU64,
+    queue_depth: AtomicUsize,
+    queue_high_water: AtomicUsize,
     last_rms: parking_lot::Mutex<f32>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
+}
+
+fn record_queue_metrics(state: &SharedState, depth: usize) {
+    state.queue_depth.store(depth, Ordering::Relaxed);
+    state.queue_high_water.fetch_max(depth, Ordering::Relaxed);
+    state.diagnostics.try_record(DiagnosticEvent::AudioQueue {
+        captured: state.captured.load(Ordering::Relaxed),
+        dropped: state.dropped.load(Ordering::Relaxed),
+        depth,
+        high_water: state.queue_high_water.load(Ordering::Relaxed),
+        capacity: CHANNEL_CAPACITY,
+    });
 }
 
 pub struct CpalAudioCapture {
@@ -181,13 +197,20 @@ impl Default for CpalAudioCapture {
 
 impl CpalAudioCapture {
     pub fn new() -> Self {
+        Self::new_with_diagnostics(Arc::new(NoopRuntimeDiagnostics))
+    }
+
+    pub fn new_with_diagnostics(diagnostics: Arc<dyn RuntimeDiagnostics>) -> Self {
         Self {
             state: Arc::new(SharedState {
                 stream: parking_lot::Mutex::new(None),
                 listening: AtomicBool::new(false),
                 captured: AtomicU64::new(0),
                 dropped: AtomicU64::new(0),
+                queue_depth: AtomicUsize::new(0),
+                queue_high_water: AtomicUsize::new(0),
                 last_rms: parking_lot::Mutex::new(0.0),
+                diagnostics,
             }),
             selected_device_name: None,
             rx: parking_lot::Mutex::new(None),
@@ -244,6 +267,7 @@ impl CpalAudioCapture {
                     } else {
                         state.captured.fetch_add(1, Ordering::Relaxed);
                     }
+                    record_queue_metrics(&state, tx.len());
                 },
                 |err| {
                     tracing::error!("audio stream error: {err}");
@@ -273,6 +297,7 @@ impl CpalAudioCapture {
                     } else {
                         state.captured.fetch_add(1, Ordering::Relaxed);
                     }
+                    record_queue_metrics(&state, tx.len());
                 },
                 |err| {
                     tracing::error!("audio stream error: {err}");
@@ -334,6 +359,7 @@ impl CpalAudioCapture {
                 while state.listening.load(Ordering::Relaxed) {
                     match rx.recv_timeout(std::time::Duration::from_millis(50)) {
                         Ok(chunk) => {
+                            state.queue_depth.store(rx.len(), Ordering::Relaxed);
                             if let Some(cb) = on_audio.lock().as_mut() {
                                 cb(chunk);
                             }
@@ -461,6 +487,9 @@ impl AudioCapture for CpalAudioCapture {
             captured: self.state.captured.load(Ordering::Relaxed),
             dropped: self.state.dropped.load(Ordering::Relaxed),
             last_rms: *self.state.last_rms.lock(),
+            queue_depth: self.state.queue_depth.load(Ordering::Relaxed),
+            queue_high_water: self.state.queue_high_water.load(Ordering::Relaxed),
+            queue_capacity: CHANNEL_CAPACITY,
         }
     }
 
@@ -739,7 +768,10 @@ mod tests {
             listening: AtomicBool::new(true),
             captured: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
+            queue_depth: AtomicUsize::new(0),
+            queue_high_water: AtomicUsize::new(0),
             last_rms: parking_lot::Mutex::new(0.0),
+            diagnostics: Arc::new(NoopRuntimeDiagnostics),
         });
 
         let received = Arc::new(AtomicUsize::new(0));

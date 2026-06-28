@@ -2,6 +2,10 @@ use crate::dto::PipelineEvent;
 
 pub trait EventSink: Send + Sync {
     fn emit(&self, event: PipelineEvent);
+
+    fn emit_traced(&self, event: PipelineEvent, _utterance_id: Option<u64>) {
+        self.emit(event);
+    }
 }
 
 #[cfg(test)]

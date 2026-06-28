@@ -20,6 +20,7 @@ pub struct WhisperSttEngine {
     utterance_audio: Vec<f32>,
     utterance_start_ms: u64,
     last_audio_timestamp_ms: u64,
+    utterance_id: Option<u64>,
 }
 
 impl WhisperSttEngine {
@@ -45,6 +46,7 @@ impl WhisperSttEngine {
             utterance_audio: Vec::new(),
             utterance_start_ms: 0,
             last_audio_timestamp_ms: 0,
+            utterance_id: None,
         })
     }
 
@@ -179,6 +181,15 @@ impl SttEngine for WhisperSttEngine {
         Ok(())
     }
 
+    fn on_utterance_start_traced(
+        &mut self,
+        utterance_id: u64,
+        prebuffer_chunks: usize,
+    ) -> AppResult<()> {
+        self.utterance_id = Some(utterance_id);
+        self.on_utterance_start(prebuffer_chunks)
+    }
+
     fn finalize_utterance(&mut self) -> AppResult<()> {
         if !self.streaming {
             return Ok(());
@@ -197,6 +208,7 @@ impl SttEngine for WhisperSttEngine {
                 cb(RecognitionResult {
                     text,
                     is_final: true,
+                    utterance_id: self.utterance_id,
                     started_at_ms: self.utterance_start_ms,
                     ended_at_ms: self.last_audio_timestamp_ms,
                     latency_from_end_ms: self

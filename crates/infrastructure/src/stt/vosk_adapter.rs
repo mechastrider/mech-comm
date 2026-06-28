@@ -30,6 +30,7 @@ fn build_result(
     Some(RecognitionResult {
         text,
         is_final,
+        utterance_id: None,
         started_at_ms: utterance_start_ms,
         ended_at_ms: timestamp_ms,
         latency_from_end_ms: latency,
@@ -47,6 +48,7 @@ pub struct VoskSttEngine {
     on_result: Option<Box<dyn FnMut(RecognitionResult) + Send>>,
     streaming: bool,
     utterance_start_ms: u64,
+    utterance_id: Option<u64>,
 }
 
 #[cfg(test)]
@@ -101,6 +103,7 @@ impl VoskSttEngine {
             on_result: None,
             streaming: false,
             utterance_start_ms: 0,
+            utterance_id: None,
         })
     }
 
@@ -212,7 +215,10 @@ impl VoskSttEngine {
     }
 
     fn emit(&mut self, text: String, is_final: bool, timestamp_ms: u64) {
-        if let Some(result) = build_result(text, is_final, self.utterance_start_ms, timestamp_ms) {
+        if let Some(mut result) =
+            build_result(text, is_final, self.utterance_start_ms, timestamp_ms)
+        {
+            result.utterance_id = self.utterance_id;
             if let Some(ref mut cb) = self.on_result {
                 cb(result);
             }
@@ -340,6 +346,16 @@ impl SttEngine for VoskSttEngine {
         self.utterance_start_ms = 0;
 
         tracing::debug!("utterance finalized, recognizer reset");
+        Ok(())
+    }
+
+    fn on_utterance_start_traced(
+        &mut self,
+        utterance_id: u64,
+        _prebuffer_chunks: usize,
+    ) -> AppResult<()> {
+        self.utterance_id = Some(utterance_id);
+        self.utterance_start_ms = 0;
         Ok(())
     }
 

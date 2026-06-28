@@ -1,12 +1,17 @@
+use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
 };
+use std::time::Instant;
 
 use mech_comm_domain::{AppResult, AudioChunk, VadResult};
 
-use crate::dto::PipelineEvent;
-use crate::ports::{AudioCapture, Clock, EventSink, SttEngine, VoiceActivityDetector};
+use crate::dto::{DiagnosticEvent, PipelineEvent};
+use crate::ports::{
+    AudioCapture, Clock, EventSink, NoopRuntimeDiagnostics, RuntimeDiagnostics, SttEngine,
+    VoiceActivityDetector,
+};
 
 const UNSET_TIMESTAMP_MS: u64 = u64::MAX;
 // Align with Silero VAD (512 samples @ 16 kHz mono): ~32 ms per frame.
@@ -19,6 +24,8 @@ pub struct StartListeningUseCase {
     stt: Arc<Mutex<Box<dyn SttEngine>>>,
     sink: Arc<dyn EventSink>,
     clock: Arc<dyn Clock>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
+    next_utterance_id: Arc<AtomicU64>,
 }
 
 impl StartListeningUseCase {
@@ -35,7 +42,14 @@ impl StartListeningUseCase {
             stt,
             sink,
             clock,
+            diagnostics: Arc::new(NoopRuntimeDiagnostics),
+            next_utterance_id: Arc::new(AtomicU64::new(1)),
         }
+    }
+
+    pub fn with_diagnostics(mut self, diagnostics: Arc<dyn RuntimeDiagnostics>) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 
     pub fn execute(&self) -> AppResult<()> {
@@ -53,6 +67,11 @@ impl StartListeningUseCase {
         let clock = self.clock.clone();
         let vad_shared = self.vad.clone();
         let stt_shared = self.stt.clone();
+        let diagnostics = self.diagnostics.clone();
+        let utterance_sequence = self.next_utterance_id.clone();
+        let active_utterance_id = Arc::new(AtomicU64::new(0));
+        let speech_end_instants: Arc<Mutex<HashMap<u64, Instant>>> =
+            Arc::new(Mutex::new(HashMap::new()));
         let speech_end_at_ms = Arc::new(AtomicU64::new(UNSET_TIMESTAMP_MS));
         let audio_wall_offset_ms = Arc::new(AtomicU64::new(UNSET_TIMESTAMP_MS));
 
@@ -63,6 +82,8 @@ impl StartListeningUseCase {
             let speech_end_cb = speech_end_at_ms.clone();
             let audio_wall_offset_cb = audio_wall_offset_ms.clone();
             let clock_cb = clock.clone();
+            let diagnostics_cb = diagnostics.clone();
+            let speech_end_instants_cb = speech_end_instants.clone();
             let mut stt = self
                 .stt
                 .lock()
@@ -85,15 +106,36 @@ impl StartListeningUseCase {
                     } else {
                         speech_end_ms
                     };
-                    let latency_ms = now_ms.saturating_sub(end_ms);
+                    let latency_ms = result
+                        .utterance_id
+                        .and_then(|id| {
+                            speech_end_instants_cb
+                                .lock()
+                                .ok()
+                                .and_then(|mut ends| ends.remove(&id))
+                        })
+                        .map(|ended| ended.elapsed().as_millis() as u64)
+                        .unwrap_or_else(|| now_ms.saturating_sub(end_ms));
+                    diagnostics_cb.try_record(DiagnosticEvent::SttResult {
+                        utterance_id: result.utterance_id,
+                        is_final: true,
+                        latency_ms,
+                        text_len: result.text.len(),
+                    });
                     PipelineEvent::FinalText {
                         text: result.text,
                         latency_ms,
                     }
                 } else {
+                    diagnostics_cb.try_record(DiagnosticEvent::SttResult {
+                        utterance_id: result.utterance_id,
+                        is_final: false,
+                        latency_ms: 0,
+                        text_len: result.text.len(),
+                    });
                     PipelineEvent::PartialText { text: result.text }
                 };
-                sink_cb.emit(event);
+                sink_cb.emit_traced(event, result.utterance_id);
             }))?;
         }
 
@@ -106,8 +148,14 @@ impl StartListeningUseCase {
                 })?;
             let pcm_remainder_cb = pcm_remainder.clone();
             let audio_wall_offset_cb = audio_wall_offset_ms.clone();
+            let diagnostics_cb = diagnostics.clone();
+            let active_utterance_cb = active_utterance_id.clone();
+            let utterance_sequence_cb = utterance_sequence.clone();
+            let speech_end_instants_cb = speech_end_instants.clone();
+            let clock_audio = clock.clone();
             audio.start(Box::new(move |chunk| {
-                let offset = clock.now_ms().saturating_sub(chunk.timestamp_ms);
+                let callback_started = Instant::now();
+                let offset = clock_audio.now_ms().saturating_sub(chunk.timestamp_ms);
                 let _ = audio_wall_offset_cb.compare_exchange(
                     UNSET_TIMESTAMP_MS,
                     offset,
@@ -121,6 +169,8 @@ impl StartListeningUseCase {
                 rem.extend_from_slice(&chunk.samples);
 
                 let mut frame_idx: u64 = 0;
+                let mut vad_us = 0_u64;
+                let mut stt_us = 0_u64;
                 while rem.len() >= VAD_FRAME_SAMPLES {
                     let frame_samples: Vec<i16> = rem.drain(..VAD_FRAME_SAMPLES).collect();
                     let ts = chunk
@@ -134,6 +184,7 @@ impl StartListeningUseCase {
                         timestamp_ms: ts,
                     };
 
+                    let vad_started = Instant::now();
                     let vad_results = {
                         let mut v = match vad_shared.lock() {
                             Ok(g) => g,
@@ -141,10 +192,14 @@ impl StartListeningUseCase {
                         };
                         v.process_chunk(&frame)
                     };
+                    vad_us = vad_us.saturating_add(vad_started.elapsed().as_micros() as u64);
 
                     for vad_result in vad_results {
                         match vad_result {
                             VadResult::SpeechStart => {
+                                let utterance_id =
+                                    utterance_sequence_cb.fetch_add(1, Ordering::Relaxed);
+                                active_utterance_cb.store(utterance_id, Ordering::Relaxed);
                                 speech_end_at_ms.store(UNSET_TIMESTAMP_MS, Ordering::Relaxed);
                                 let pre_chunks = {
                                     let mut v = match vad_shared.lock() {
@@ -154,7 +209,10 @@ impl StartListeningUseCase {
                                     v.take_pre_buffer()
                                 };
                                 if let Ok(mut s) = stt_shared.lock() {
-                                    if let Err(e) = s.on_utterance_start(pre_chunks.len()) {
+                                    let stt_started = Instant::now();
+                                    if let Err(e) =
+                                        s.on_utterance_start_traced(utterance_id, pre_chunks.len())
+                                    {
                                         tracing::error!(error = %e, "STT on_utterance_start error");
                                     }
                                     let frame_already_in_prebuffer =
@@ -169,38 +227,77 @@ impl StartListeningUseCase {
                                             tracing::error!(error = %e, "STT process audio error");
                                         }
                                     }
+                                    stt_us = stt_us
+                                        .saturating_add(stt_started.elapsed().as_micros() as u64);
                                 }
-                                sink.emit(PipelineEvent::SpeechStart {
-                                    at_ms: audio_timestamp_to_wall_ms(
-                                        frame.timestamp_ms,
-                                        audio_wall_offset_cb.load(Ordering::Relaxed),
-                                    ),
-                                });
+                                sink.emit_traced(
+                                    PipelineEvent::SpeechStart {
+                                        at_ms: audio_timestamp_to_wall_ms(
+                                            frame.timestamp_ms,
+                                            audio_wall_offset_cb.load(Ordering::Relaxed),
+                                        ),
+                                    },
+                                    Some(utterance_id),
+                                );
                             }
                             VadResult::Speech => {
                                 if let Ok(mut s) = stt_shared.lock() {
+                                    let stt_started = Instant::now();
                                     if let Err(e) = s.process_audio(frame.clone()) {
                                         tracing::error!(error = %e, "STT process audio error");
                                     }
+                                    stt_us = stt_us
+                                        .saturating_add(stt_started.elapsed().as_micros() as u64);
                                 }
                             }
                             VadResult::SpeechEnd => {
+                                let utterance_id = active_utterance_cb.swap(0, Ordering::Relaxed);
                                 let end_ms = audio_timestamp_to_wall_ms(
                                     frame.timestamp_ms.saturating_add(VAD_FRAME_MS),
                                     audio_wall_offset_cb.load(Ordering::Relaxed),
                                 );
                                 speech_end_at_ms.store(end_ms, Ordering::Relaxed);
-                                sink.emit(PipelineEvent::SpeechEnd { at_ms: end_ms });
+                                if utterance_id != 0 {
+                                    if let Ok(mut ends) = speech_end_instants_cb.lock() {
+                                        ends.retain(|id, _| {
+                                            id.saturating_add(1024) >= utterance_id
+                                        });
+                                        ends.insert(utterance_id, Instant::now());
+                                    }
+                                }
+                                sink.emit_traced(
+                                    PipelineEvent::SpeechEnd { at_ms: end_ms },
+                                    (utterance_id != 0).then_some(utterance_id),
+                                );
                                 if let Ok(mut s) = stt_shared.lock() {
+                                    let stt_started = Instant::now();
                                     if let Err(e) = s.finalize_utterance() {
                                         tracing::error!(error = %e, "STT finalize_utterance error");
                                     }
+                                    stt_us = stt_us
+                                        .saturating_add(stt_started.elapsed().as_micros() as u64);
                                 }
                             }
                             VadResult::Silence => {}
                         }
                     }
                 }
+                let callback_us = callback_started.elapsed().as_micros() as u64;
+                let audio_duration_ms =
+                    (chunk.samples.len() as u64 * 1000) / u64::from(chunk.sample_rate.max(1));
+                let chunk_wall_ms = audio_timestamp_to_wall_ms(
+                    chunk.timestamp_ms,
+                    audio_wall_offset_cb.load(Ordering::Relaxed),
+                );
+                diagnostics_cb.try_record(DiagnosticEvent::AudioWork {
+                    utterance_id: (active_utterance_cb.load(Ordering::Relaxed) != 0)
+                        .then_some(active_utterance_cb.load(Ordering::Relaxed)),
+                    queue_age_ms: clock_audio.now_ms().saturating_sub(chunk_wall_ms),
+                    audio_duration_ms,
+                    vad_us,
+                    stt_us,
+                    callback_us,
+                });
             }))?;
         }
 
@@ -389,6 +486,7 @@ mod tests {
             cb(RecognitionResult {
                 text: text.to_string(),
                 is_final,
+                utterance_id: None,
                 started_at_ms: 0,
                 ended_at_ms: 0,
                 latency_from_end_ms: 0,

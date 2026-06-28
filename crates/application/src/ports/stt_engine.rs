@@ -12,6 +12,14 @@ pub trait SttEngine: Send {
     fn on_utterance_start(&mut self, _prebuffer_chunks: usize) -> AppResult<()> {
         Ok(())
     }
+    fn on_utterance_start_traced(
+        &mut self,
+        utterance_id: u64,
+        prebuffer_chunks: usize,
+    ) -> AppResult<()> {
+        let _ = utterance_id;
+        self.on_utterance_start(prebuffer_chunks)
+    }
     fn finalize_utterance(&mut self) -> AppResult<()>;
     fn stop_streaming(&mut self) -> AppResult<()>;
     fn is_streaming(&self) -> bool;

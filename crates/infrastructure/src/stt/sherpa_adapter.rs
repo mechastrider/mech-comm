@@ -4,9 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Instant;
 
-use mech_comm_application::dto::{SherpaConfig, SherpaHotwordsMode, SherpaMode, SttConfig};
-use mech_comm_application::ports::SttEngine;
+use mech_comm_application::dto::{
+    DiagnosticEvent, SherpaConfig, SherpaHotwordsMode, SherpaMode, SttConfig, SttJobPhase,
+};
+use mech_comm_application::ports::{NoopRuntimeDiagnostics, RuntimeDiagnostics, SttEngine};
 use mech_comm_domain::{AppError, AppResult, AudioChunk, RecognitionResult};
 use sherpa_onnx::{
     OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
@@ -65,6 +68,8 @@ pub struct SherpaSttEngine {
     streaming: bool,
     utterance_start_ms: u64,
     last_audio_timestamp_ms: u64,
+    utterance_id: Option<u64>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 }
 
 impl fmt::Debug for SherpaSttEngine {
@@ -79,6 +84,13 @@ impl fmt::Debug for SherpaSttEngine {
 
 impl SherpaSttEngine {
     pub fn new(config: &SttConfig) -> AppResult<Self> {
+        Self::new_with_diagnostics(config, Arc::new(NoopRuntimeDiagnostics))
+    }
+
+    pub fn new_with_diagnostics(
+        config: &SttConfig,
+        diagnostics: Arc<dyn RuntimeDiagnostics>,
+    ) -> AppResult<Self> {
         let files = detect_model_files(&config.sherpa)?;
         Ok(Self {
             config: config.sherpa.clone(),
@@ -89,6 +101,8 @@ impl SherpaSttEngine {
             streaming: false,
             utterance_start_ms: 0,
             last_audio_timestamp_ms: 0,
+            utterance_id: None,
+            diagnostics,
         })
     }
 
@@ -142,6 +156,7 @@ impl SherpaSttEngine {
         let result = RecognitionResult {
             text,
             is_final,
+            utterance_id: self.utterance_id,
             started_at_ms,
             ended_at_ms: timestamp_ms,
             latency_from_end_ms: timestamp_ms.saturating_sub(started_at_ms),
@@ -265,6 +280,15 @@ impl SttEngine for SherpaSttEngine {
         Ok(())
     }
 
+    fn on_utterance_start_traced(
+        &mut self,
+        utterance_id: u64,
+        prebuffer_chunks: usize,
+    ) -> AppResult<()> {
+        self.utterance_id = Some(utterance_id);
+        self.on_utterance_start(prebuffer_chunks)
+    }
+
     fn finalize_utterance(&mut self) -> AppResult<()> {
         if !self.streaming {
             return Ok(());
@@ -299,13 +323,34 @@ impl SttEngine for SherpaSttEngine {
                 let hotwords = self.hotwords.clone();
                 let started_at_ms = self.utterance_start_ms;
                 let ended_at_ms = self.last_audio_timestamp_ms;
+                let utterance_id = self.utterance_id;
                 let Some(callback) = self.on_result.clone() else {
                     self.utterance_start_ms = 0;
                     return Ok(());
                 };
+                let diagnostics = self.diagnostics.clone();
+                let submitted = Instant::now();
+                diagnostics.try_record(DiagnosticEvent::SttJob {
+                    utterance_id,
+                    phase: SttJobPhase::Submitted,
+                    scheduling_us: None,
+                    run_us: None,
+                    audio_ms: Some(ended_at_ms.saturating_sub(started_at_ms)),
+                    outcome: None,
+                });
                 thread::Builder::new()
                     .name("sherpa-offline-stt".into())
                     .spawn(move || {
+                        let scheduling_us = submitted.elapsed().as_micros() as u64;
+                        let run_started = Instant::now();
+                        diagnostics.try_record(DiagnosticEvent::SttJob {
+                            utterance_id,
+                            phase: SttJobPhase::Started,
+                            scheduling_us: Some(scheduling_us),
+                            run_us: None,
+                            audio_ms: None,
+                            outcome: None,
+                        });
                         match recognize_offline(
                             &recognizer_for_thread,
                             &samples,
@@ -315,6 +360,7 @@ impl SttEngine for SherpaSttEngine {
                                 let result = RecognitionResult {
                                     text,
                                     is_final: true,
+                                    utterance_id,
                                     started_at_ms,
                                     ended_at_ms,
                                     latency_from_end_ms: ended_at_ms.saturating_sub(started_at_ms),
@@ -322,10 +368,33 @@ impl SttEngine for SherpaSttEngine {
                                 if let Err(e) = Self::emit_callback(&callback, result) {
                                     tracing::warn!(error = %e, "Sherpa offline callback failed");
                                 }
+                                diagnostics.try_record(DiagnosticEvent::SttJob {
+                                    utterance_id,
+                                    phase: SttJobPhase::Finished,
+                                    scheduling_us: Some(scheduling_us),
+                                    run_us: Some(run_started.elapsed().as_micros() as u64),
+                                    audio_ms: None,
+                                    outcome: Some("text".into()),
+                                });
                             }
-                            Ok(_) => {}
+                            Ok(_) => diagnostics.try_record(DiagnosticEvent::SttJob {
+                                utterance_id,
+                                phase: SttJobPhase::Finished,
+                                scheduling_us: Some(scheduling_us),
+                                run_us: Some(run_started.elapsed().as_micros() as u64),
+                                audio_ms: None,
+                                outcome: Some("empty".into()),
+                            }),
                             Err(e) => {
-                                tracing::warn!(error = %e, "Sherpa offline recognition failed")
+                                tracing::warn!(error = %e, "Sherpa offline recognition failed");
+                                diagnostics.try_record(DiagnosticEvent::SttJob {
+                                    utterance_id,
+                                    phase: SttJobPhase::Failed,
+                                    scheduling_us: Some(scheduling_us),
+                                    run_us: Some(run_started.elapsed().as_micros() as u64),
+                                    audio_ms: None,
+                                    outcome: Some(e.to_string()),
+                                });
                             }
                         }
                     })
@@ -334,6 +403,7 @@ impl SttEngine for SherpaSttEngine {
                     })?;
                 self.backend = Some(SherpaBackend::Offline { recognizer, buffer });
                 self.utterance_start_ms = 0;
+                self.utterance_id = None;
             }
         }
         Ok(())

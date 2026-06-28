@@ -97,7 +97,7 @@ dev:
     include_prebuffer_in_audio: true
 ```
 
-При `enabled: true` создаётся сессия в `var/diag/session-<timestamp>-<pid>/`: `session_meta.json`, `events.jsonl` (события пайплайна), опционально WAV utterance. Старые сессии ротируются по `max_sessions`.
+При `enabled: true` сессия лениво создаётся в `var/diag/session-<timestamp>-<pid>/` при первом событии. Помимо `session_meta.json`, `events.jsonl` и опциональных WAV записываются неблокирующие performance-метрики в `performance.jsonl` и итоговый `summary.json`. Старые сессии ротируются по `max_sessions`. Формат и порядок анализа описаны в [docs/dev/PERFORMANCE_DIAGNOSTICS.md](docs/dev/PERFORMANCE_DIAGNOSTICS.md).
 
 ## Тесты
 

@@ -15,8 +15,8 @@ use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
-    KeyboardController, ProfileRepository, SttEngine, SystemClock, SystemCommandEffects,
-    VoiceActivityDetector,
+    KeyboardController, ProfileRepository, RuntimeDiagnostics, SttEngine, SystemClock,
+    SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandOptions, ExecuteCommandUseCase, LoadProfileUseCase, ProfileBuffers,
@@ -30,7 +30,7 @@ use mech_comm_infrastructure::command::InfrastructureProfileComposition;
 use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
 use mech_comm_presentation_core::app_view_state::{ApplyJob, SharedViewState};
 use mech_comm_presentation_core::controller::{
-    spawn_event_processor, ChannelEventSink, UiController, UiDependencies,
+    spawn_event_processor_with_diagnostics, ChannelEventSink, UiController, UiDependencies,
 };
 use mech_comm_presentation_core::desktop_system_command_effects::DesktopSystemCommandEffects;
 
@@ -82,23 +82,22 @@ fn main() {
 }
 
 fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
-    let (rx, sink) = ChannelEventSink::create();
+    let diagnostics_runtime = dev_diagnostics::start(&initial);
+    let diagnostics = diagnostics_runtime.handle();
+    let (rx, sink) = ChannelEventSink::create_with_diagnostics(diagnostics.clone());
     let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudio::default()));
     let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = Arc::new(Mutex::new(Box::new(FakeVad)));
     let raw_stt: Box<dyn SttEngine> = Box::new(FakeStt);
-    let (sink, stt_wrapped) = dev_diagnostics::setup(&initial, sink, raw_stt);
+    let stt_wrapped = diagnostics_runtime.wrap_stt(raw_stt);
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(stt_wrapped));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
-    let start_uc = Arc::new(StartListeningUseCase::new(
-        audio.clone(),
-        vad,
-        stt.clone(),
-        sink.clone(),
-        clock,
-    ));
+    let start_uc = Arc::new(
+        StartListeningUseCase::new(audio.clone(), vad, stt.clone(), sink.clone(), clock)
+            .with_diagnostics(diagnostics.clone()),
+    );
     let stop_uc = Arc::new(StopListeningUseCase::new(
         audio.clone(),
         stt.clone(),
@@ -117,17 +116,20 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         Arc::new(FakeAnalyzer),
         initial.command_analyzer.execution_gate,
     ));
-    let execute_uc = Arc::new(ExecuteCommandUseCase::new(
-        Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
-        analyzer,
-        sink.clone(),
-        schemas.clone(),
-        ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
-        voice_input_enabled.clone(),
-        system_effects,
-    ));
+    let execute_uc = Arc::new(
+        ExecuteCommandUseCase::new(
+            Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController),
+            analyzer,
+            sink.clone(),
+            schemas.clone(),
+            ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
+            voice_input_enabled.clone(),
+            system_effects,
+        )
+        .with_diagnostics(diagnostics.clone()),
+    );
 
-    spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
+    spawn_event_processor_with_diagnostics(rx, view_state.clone(), execute_uc.clone(), diagnostics);
 
     let profile_buffers = ProfileBuffers {
         schemas,
@@ -165,11 +167,15 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
 }
 
 fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
-    let (rx, sink) = ChannelEventSink::create();
+    let diagnostics_runtime = dev_diagnostics::start(&initial);
+    let diagnostics = diagnostics_runtime.handle();
+    let (rx, sink) = ChannelEventSink::create_with_diagnostics(diagnostics.clone());
     let sink: Arc<dyn mech_comm_application::ports::EventSink> = sink;
 
     let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(
-        mech_comm_infrastructure::audio::CpalAudioCapture::new(),
+        mech_comm_infrastructure::audio::CpalAudioCapture::new_with_diagnostics(
+            diagnostics.clone(),
+        ),
     ));
 
     let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> = {
@@ -182,8 +188,8 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         }
     };
 
-    let raw_stt = create_stt_engine_or_fake(&initial.stt, sink.as_ref());
-    let (sink, stt_wrapped) = dev_diagnostics::setup(&initial, sink, raw_stt);
+    let raw_stt = create_stt_engine_or_fake(&initial.stt, sink.as_ref(), diagnostics.clone());
+    let stt_wrapped = diagnostics_runtime.wrap_stt(raw_stt);
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(stt_wrapped));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
@@ -211,13 +217,10 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         initial.command_analyzer.execution_gate,
     ));
 
-    let start_uc = Arc::new(StartListeningUseCase::new(
-        audio.clone(),
-        vad.clone(),
-        stt.clone(),
-        sink.clone(),
-        clock,
-    ));
+    let start_uc = Arc::new(
+        StartListeningUseCase::new(audio.clone(), vad.clone(), stt.clone(), sink.clone(), clock)
+            .with_diagnostics(diagnostics.clone()),
+    );
     let stop_uc = Arc::new(StopListeningUseCase::new(
         audio.clone(),
         stt.clone(),
@@ -230,17 +233,20 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         stop_listening: stop_uc.clone(),
         view_state: view_state.clone(),
     });
-    let execute_uc = Arc::new(ExecuteCommandUseCase::new(
-        keyboard,
-        analyzer,
-        sink.clone(),
-        schemas.clone(),
-        ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
-        voice_input_enabled.clone(),
-        system_effects,
-    ));
+    let execute_uc = Arc::new(
+        ExecuteCommandUseCase::new(
+            keyboard,
+            analyzer,
+            sink.clone(),
+            schemas.clone(),
+            ExecuteCommandOptions::new(initial.command_analyzer.min_confidence),
+            voice_input_enabled.clone(),
+            system_effects,
+        )
+        .with_diagnostics(diagnostics.clone()),
+    );
 
-    spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
+    spawn_event_processor_with_diagnostics(rx, view_state.clone(), execute_uc.clone(), diagnostics);
 
     let profile_buffers = ProfileBuffers {
         schemas,
@@ -280,8 +286,9 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
 fn create_stt_engine_or_fake(
     config: &mech_comm_application::dto::SttConfig,
     sink: &dyn mech_comm_application::ports::EventSink,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 ) -> Box<dyn SttEngine> {
-    match create_stt_engine(config) {
+    match create_stt_engine(config, diagnostics) {
         Ok(engine) => engine,
         Err(e) => {
             let context = format!("{:?} STT init failed; using fake STT: {e}", config.engine);
@@ -297,10 +304,11 @@ fn create_stt_engine_or_fake(
 
 fn create_stt_engine(
     config: &mech_comm_application::dto::SttConfig,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 ) -> AppResult<Box<dyn SttEngine>> {
     match config.engine {
         SttEngineKind::Vosk => create_vosk_stt_engine(config),
-        SttEngineKind::Sherpa => create_sherpa_stt_engine(config),
+        SttEngineKind::Sherpa => create_sherpa_stt_engine(config, diagnostics),
     }
 }
 
@@ -325,15 +333,17 @@ fn create_vosk_stt_engine(
 #[cfg(feature = "sherpa")]
 fn create_sherpa_stt_engine(
     config: &mech_comm_application::dto::SttConfig,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 ) -> AppResult<Box<dyn SttEngine>> {
     Ok(Box::new(
-        mech_comm_infrastructure::stt::SherpaSttEngine::new(config)?,
+        mech_comm_infrastructure::stt::SherpaSttEngine::new_with_diagnostics(config, diagnostics)?,
     ))
 }
 
 #[cfg(not(feature = "sherpa"))]
 fn create_sherpa_stt_engine(
     _config: &mech_comm_application::dto::SttConfig,
+    _diagnostics: Arc<dyn RuntimeDiagnostics>,
 ) -> AppResult<Box<dyn SttEngine>> {
     Err(mech_comm_domain::AppError::Stt {
         msg: "binary was built without Cargo feature `sherpa`; rebuild with `--features sherpa`"

@@ -18,6 +18,9 @@ pub struct AudioCaptureMetrics {
     pub captured: u64,
     pub dropped: u64,
     pub last_rms: f32,
+    pub queue_depth: usize,
+    pub queue_high_water: usize,
+    pub queue_capacity: usize,
 }
 
 #[cfg(test)]
@@ -52,5 +55,8 @@ mod tests {
         assert_eq!(metrics.captured, 0);
         assert_eq!(metrics.dropped, 0);
         assert_eq!(metrics.last_rms, 0.0);
+        assert_eq!(metrics.queue_depth, 0);
+        assert_eq!(metrics.queue_high_water, 0);
+        assert_eq!(metrics.queue_capacity, 0);
     }
 }

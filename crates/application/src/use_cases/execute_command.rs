@@ -2,13 +2,16 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mech_comm_domain::{AppResult, CommandAction, CommandSchema, RecognizedCommand};
 use tracing::{info, warn};
 
-use crate::dto::{CommandExecution, PipelineEvent};
-use crate::ports::{CommandAnalyzer, EventSink, KeyboardController, SystemCommandEffects};
+use crate::dto::{CommandExecution, DiagnosticEvent, PipelineEvent};
+use crate::ports::{
+    CommandAnalyzer, EventSink, KeyboardController, NoopRuntimeDiagnostics, RuntimeDiagnostics,
+    SystemCommandEffects,
+};
 
 pub struct ExecuteCommandUseCase {
     keyboard: Arc<dyn KeyboardController>,
@@ -18,6 +21,7 @@ pub struct ExecuteCommandUseCase {
     min_confidence: f32,
     voice_input_enabled: Arc<AtomicBool>,
     system_effects: Arc<dyn SystemCommandEffects>,
+    diagnostics: Arc<dyn RuntimeDiagnostics>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -57,15 +61,36 @@ impl ExecuteCommandUseCase {
             min_confidence: options.min_confidence,
             voice_input_enabled,
             system_effects,
+            diagnostics: Arc::new(NoopRuntimeDiagnostics),
         }
     }
 
+    pub fn with_diagnostics(mut self, diagnostics: Arc<dyn RuntimeDiagnostics>) -> Self {
+        self.diagnostics = diagnostics;
+        self
+    }
+
     pub fn execute(&self, text: &str) -> AppResult<Vec<CommandExecution>> {
+        self.execute_traced(text, None, None)
+    }
+
+    pub fn execute_traced(
+        &self,
+        text: &str,
+        utterance_id: Option<u64>,
+        final_enqueued_at: Option<Instant>,
+    ) -> AppResult<Vec<CommandExecution>> {
+        let total_started = Instant::now();
+        let final_to_analysis_ms = final_enqueued_at.map(|at| at.elapsed().as_millis() as u64);
         let words: Vec<String> = text.split_whitespace().map(String::from).collect();
+        let compound_started = Instant::now();
         let compounds = self.filter_overlapping_compounds(self.analyzer.analyze_compound(&words));
+        let compound_us = compound_started.elapsed().as_micros() as u64;
         let compound_spans: Vec<(usize, usize)> = compounds.iter().map(|c| c.word_span).collect();
 
+        let flat_started = Instant::now();
         let flat = self.analyzer.analyze(&words);
+        let flat_us = flat_started.elapsed().as_micros() as u64;
         let flat_filtered: Vec<RecognizedCommand> = flat
             .into_iter()
             .filter(|r| match r.word_span {
@@ -96,6 +121,17 @@ impl ExecuteCommandUseCase {
         }
         work.sort_by(|(a, ka, _), (b, kb, _)| (a, ka).cmp(&(b, kb)));
 
+        self.diagnostics
+            .try_record(DiagnosticEvent::CommandAnalysis {
+                utterance_id,
+                word_count: words.len(),
+                compound_us,
+                flat_us,
+                total_us: total_started.elapsed().as_micros() as u64,
+                matched_count: work.len(),
+                final_to_analysis_ms,
+            });
+
         let schema_map = self.build_schema_map();
         let mut results = Vec::new();
         let mut need_delay = false;
@@ -118,6 +154,8 @@ impl ExecuteCommandUseCase {
                             &schema_map,
                             &mut results,
                             compound_has_system,
+                            utterance_id,
+                            final_enqueued_at,
                         );
                         need_delay = true;
                     }
@@ -126,7 +164,14 @@ impl ExecuteCommandUseCase {
                     if need_delay {
                         thread::sleep(Duration::from_millis(50));
                     }
-                    self.execute_one_recognized(&cmd, &schema_map, &mut results, false);
+                    self.execute_one_recognized(
+                        &cmd,
+                        &schema_map,
+                        &mut results,
+                        false,
+                        utterance_id,
+                        final_enqueued_at,
+                    );
                     need_delay = true;
                 }
             }
@@ -172,6 +217,8 @@ impl ExecuteCommandUseCase {
         schema_map: &HashMap<String, CommandSchema>,
         results: &mut Vec<CommandExecution>,
         compound_contains_any_system: bool,
+        utterance_id: Option<u64>,
+        final_enqueued_at: Option<Instant>,
     ) {
         if cmd.confidence < self.min_confidence {
             return;
@@ -179,10 +226,13 @@ impl ExecuteCommandUseCase {
 
         let Some(schema) = schema_map.get(&cmd.schema_id) else {
             warn!(schema_id = %cmd.schema_id, "schema not found for recognized command");
-            self.event_sink.emit(PipelineEvent::Error {
-                source: "execute_command".into(),
-                context: format!("schema not found: {}", cmd.schema_id),
-            });
+            self.event_sink.emit_traced(
+                PipelineEvent::Error {
+                    source: "execute_command".into(),
+                    context: format!("schema not found: {}", cmd.schema_id),
+                },
+                utterance_id,
+            );
             return;
         };
 
@@ -190,29 +240,49 @@ impl ExecuteCommandUseCase {
         let voice_on = self.voice_input_enabled.load(Ordering::Relaxed);
         if !leaf_should_run(is_system, compound_contains_any_system, voice_on) {
             if is_blocked_by_mute(is_system, compound_contains_any_system, voice_on) {
-                self.event_sink.emit(PipelineEvent::CommandBlocked {
-                    schema_id: cmd.schema_id.clone(),
-                    confidence: cmd.confidence,
-                });
+                self.event_sink.emit_traced(
+                    PipelineEvent::CommandBlocked {
+                        schema_id: cmd.schema_id.clone(),
+                        confidence: cmd.confidence,
+                    },
+                    utterance_id,
+                );
             }
             return;
         }
 
         let action = schema.action.clone();
+        let final_to_keyboard_ms = final_enqueued_at.map(|at| at.elapsed().as_millis() as u64);
+        let keyboard_started = Instant::now();
         let success = self.execute_action(&action);
+        self.diagnostics
+            .try_record(DiagnosticEvent::KeyboardDispatch {
+                utterance_id,
+                schema_id: cmd.schema_id.clone(),
+                action_kind: action_kind(&action).into(),
+                final_to_keyboard_ms,
+                call_us: keyboard_started.elapsed().as_micros() as u64,
+                success,
+            });
 
         if success {
             info!(schema_id = %cmd.schema_id, "command executed");
-            self.event_sink.emit(PipelineEvent::CommandExecuted {
-                schema_id: cmd.schema_id.clone(),
-                action: format!("{:?}", action),
-            });
+            self.event_sink.emit_traced(
+                PipelineEvent::CommandExecuted {
+                    schema_id: cmd.schema_id.clone(),
+                    action: format!("{:?}", action),
+                },
+                utterance_id,
+            );
         } else {
             warn!(schema_id = %cmd.schema_id, "keyboard action failed");
-            self.event_sink.emit(PipelineEvent::Error {
-                source: "keyboard".into(),
-                context: format!("failed to execute action for {}", cmd.schema_id),
-            });
+            self.event_sink.emit_traced(
+                PipelineEvent::Error {
+                    source: "keyboard".into(),
+                    context: format!("failed to execute action for {}", cmd.schema_id),
+                },
+                utterance_id,
+            );
         }
 
         results.push(CommandExecution {
@@ -263,6 +333,15 @@ fn is_blocked_by_mute(is_system: bool, compound_contains_any_system: bool, voice
     !is_system && !compound_contains_any_system && !voice_on
 }
 
+fn action_kind(action: &CommandAction) -> &'static str {
+    match action {
+        CommandAction::KeyPress { .. } => "key_press",
+        CommandAction::KeyHold { .. } => "key_hold",
+        CommandAction::Combo { .. } => "combo",
+        CommandAction::SystemAction { .. } => "system_action",
+    }
+}
+
 fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
     a.0 < b.1 && b.0 < a.1
 }
@@ -294,6 +373,17 @@ mod tests {
 
     impl EventSink for VecSink {
         fn emit(&self, event: PipelineEvent) {
+            self.events.lock().unwrap().push(event);
+        }
+    }
+
+    #[derive(Default)]
+    struct VecDiagnostics {
+        events: Mutex<Vec<DiagnosticEvent>>,
+    }
+
+    impl RuntimeDiagnostics for VecDiagnostics {
+        fn try_record(&self, event: DiagnosticEvent) {
             self.events.lock().unwrap().push(event);
         }
     }
@@ -466,6 +556,38 @@ mod tests {
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         )
+    }
+
+    #[test]
+    fn traced_execution_records_analysis_and_keyboard_with_utterance_id() {
+        let command = RecognizedCommand::new("fire", 1.0, "огонь").unwrap();
+        let diagnostics = Arc::new(VecDiagnostics::default());
+        let uc = make_uc(
+            make_keyboard(),
+            make_analyzer(vec![command]),
+            test_schemas(),
+        )
+        .with_diagnostics(diagnostics.clone());
+
+        uc.execute_traced("огонь", Some(42), Some(Instant::now()))
+            .unwrap();
+
+        let events = diagnostics.events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            DiagnosticEvent::CommandAnalysis {
+                utterance_id: Some(42),
+                ..
+            }
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            DiagnosticEvent::KeyboardDispatch {
+                utterance_id: Some(42),
+                schema_id,
+                ..
+            } if schema_id == "fire"
+        )));
     }
 
     fn make_uc_with_sink(

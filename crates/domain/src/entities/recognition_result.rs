@@ -2,6 +2,8 @@
 pub struct RecognitionResult {
     pub text: String,
     pub is_final: bool,
+    /// Session-local utterance correlation id, when supplied by the pipeline.
+    pub utterance_id: Option<u64>,
     pub started_at_ms: u64,
     pub ended_at_ms: u64,
     pub latency_from_end_ms: u64,
