@@ -93,8 +93,10 @@ impl JsonPresetRepository {
                     return;
                 }
                 "subjectDirective" | "subject_directive" => {
-                    for child in &node.subjects {
-                        Self::collect_leaves(child, out);
+                    for subject in &node.subjects {
+                        if subject.action.is_some() {
+                            Self::collect_leaves(subject, out);
+                        }
                     }
                     for child in &node.directives {
                         Self::collect_leaves(child, out);
