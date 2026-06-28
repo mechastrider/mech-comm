@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mech-Comm — галерея концептов cockpit UI</title>
+<style>
+@layer reset, theme, cards, responsive;
+@layer reset {
+  html { color-scheme: dark; }
+  body, h1, h2, p { margin: 0; }
+  * { box-sizing: border-box; }
+}
+@layer theme {
+  :root {
+    --bg: #090d0f; --surface: #11191d; --surface-2: #182328; --line: #344850;
+    --text: #d8e0e2; --muted: #89999f; --amber: #f0b94d; --cyan: #74cbd2;
+    --display: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+    --ui: "Segoe UI Variable", "Segoe UI", sans-serif; --mono: "Cascadia Mono", Consolas, monospace;
+  }
+  body { min-height: 100dvh; padding: clamp(18px, 4vw, 48px); color: var(--text); font-family: var(--ui); background: radial-gradient(circle at 50% -15%, #1b3038, transparent 38%), var(--bg); }
+}
+@layer cards {
+  header { max-width: 1100px; margin: 0 auto 28px; }
+  .kicker { color: var(--amber); font: 700 .68rem var(--mono); letter-spacing: .18em; text-transform: uppercase; }
+  h1 { margin-top: 7px; font: 800 clamp(2rem, 5vw, 4.5rem)/.95 var(--display); letter-spacing: .03em; text-wrap: balance; }
+  header p { max-width: 70ch; margin-top: 13px; color: var(--muted); line-height: 1.6; }
+  .gallery { max-width: 1500px; margin: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  article { min-width: 0; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 16px 44px rgb(0 0 0 / .3); }
+  .card-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 13px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .number { display: grid; place-items: center; width: 34px; aspect-ratio: 1; border: 1px solid var(--amber); color: var(--amber); font: 800 .7rem var(--mono); transform: rotate(45deg); }
+  .number span { transform: rotate(-45deg); }
+  h2 { font: 800 1.05rem var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .subtitle { margin-top: 3px; color: var(--muted); font: .64rem var(--mono); letter-spacing: .07em; }
+  .open { min-height: 36px; display: inline-flex; align-items: center; padding-inline: 12px; border: 1px solid var(--line); color: var(--cyan); font: 700 .67rem var(--mono); text-decoration: none; text-transform: uppercase; }
+  .open:hover { border-color: var(--cyan); background: rgb(116 203 210 / .08); }
+  .open:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+  .card-actions { display: flex; gap: 6px; }
+  .open.applied { border-color: #8d6522; color: var(--amber); }
+  iframe { display: block; width: 100%; aspect-ratio: 3 / 2; border: 0; background: #050708; }
+  .notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; border-top: 1px solid var(--line); background: var(--line); }
+  .notes span { min-width: 0; padding: 9px 11px; color: var(--muted); background: var(--surface-2); font: .62rem/1.4 var(--mono); }
+  .notes b { display: block; margin-bottom: 2px; color: var(--text); font-weight: 700; }
+  .archive { max-width: 1100px; margin: 32px auto 0; padding: 18px; border: 1px solid var(--line); background: var(--surface); }
+  .archive h2 { margin-bottom: 10px; color: var(--amber); }
+  .archive-links { display: flex; flex-wrap: wrap; gap: 7px; }
+  .archive a { padding: 7px 10px; border: 1px solid var(--line); color: var(--muted); font: .65rem var(--mono); text-decoration: none; }
+  .archive a:hover { color: var(--text); border-color: var(--muted); }
+}
+@layer responsive {
+  @media (max-width: 1050px) { .gallery { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) { body { padding: 12px; } .card-head { grid-template-columns: auto 1fr; } .open { grid-column: 1 / -1; justify-content: center; } .notes { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .number { transform: none; } .number span { transform: none; } }
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="kicker">Mech-Comm / cockpit exploration set 02</span>
+  <h1>Четыре новых панели управления мехом</h1>
+  <p>Это не финальные темы, а разные дизайн-гипотезы. Оценивайте прежде всего компоновку, характер controls и то, куда естественно падает взгляд. Каждый вариант открывается отдельным автономным HTML-файлом.</p>
+</header>
+
+<main class="gallery">
+  <article>
+    <div class="card-head"><div class="number"><span>08</span></div><div><h2>Star League Flight Deck</h2><p class="subtitle">RETRO AEROSPACE / LIGHT HARDWARE</p></div><a class="open" href="variant8-star-league-flight-deck.html">Открыть</a></div>
+    <iframe src="variant8-star-league-flight-deck.html" title="Превью Star League Flight Deck"></iframe>
+    <div class="notes"><span><b>Характер</b>Точная ретро-авионика</span><span><b>Сильная сторона</b>Читаемость и физические controls</span><span><b>Риск</b>Светлая панель непривычна ночью</span></div>
+  </article>
+
+  <article>
+    <div class="card-head"><div class="number"><span>09</span></div><div><h2>Reactor Control Bay</h2><p class="subtitle">ASSAULT MECH / ENERGY SCHEMATIC</p></div><div class="card-actions"><a class="open" href="variant9-reactor-control-bay.html">Концепт</a><a class="open applied" href="variant9-reactor-bay-current-ui.html">Applied UI</a></div></div>
+    <iframe src="variant9-reactor-control-bay.html" title="Превью Reactor Control Bay" loading="lazy"></iframe>
+    <div class="notes"><span><b>Характер</b>Тяжёлый силовой модуль</span><span><b>Сильная сторона</b>Отличимый pipeline и gauges</span><span><b>Риск</b>Много визуальной массы</span></div>
+  </article>
+
+  <article>
+    <div class="card-head"><div class="number"><span>10</span></div><div><h2>Command Holotable</h2><p class="subtitle">TACTICAL SCOPE / COMMANDER VIEW</p></div><a class="open" href="variant10-command-holotable.html">Открыть</a></div>
+    <iframe src="variant10-command-holotable.html" title="Превью Command Holotable" loading="lazy"></iframe>
+    <div class="notes"><span><b>Характер</b>Спокойный high-tech cockpit</span><span><b>Сильная сторона</b>Командный контекст в центре</span><span><b>Риск</b>Scope может быть лишним декором</span></div>
+  </article>
+
+  <article>
+    <div class="card-head"><div class="number"><span>11</span></div><div><h2>Frontier Salvage</h2><p class="subtitle">FIELD REFIT / RUGGED ANALOG</p></div><a class="open" href="variant11-frontier-salvage-cockpit.html">Открыть</a></div>
+    <iframe src="variant11-frontier-salvage-cockpit.html" title="Превью Frontier Salvage Cockpit" loading="lazy"></iframe>
+    <div class="notes"><span><b>Характер</b>Полевой ремонт и характер</span><span><b>Сильная сторона</b>Самый «живой» mech cockpit</span><span><b>Риск</b>Нарочитая асимметрия</span></div>
+  </article>
+</main>
+
+<aside class="archive">
+  <h2>Архивные варианты 01–07</h2>
+  <div class="archive-links"><a href="variant1-retro-cockpit.html">01 Retro Cockpit</a><a href="variant2-neuro-hud.html">02 Neuro HUD</a><a href="variant3-atlas-industrial.html">03 Atlas Industrial</a><a href="variant4-tactical-crt.html">04 Tactical CRT</a><a href="variant5-glass-avionics.html">05 Glass Avionics</a><a href="variant6-atlas-assault-station.html">06 Assault Station</a><a href="variant7-battletech-field-computer.html">07 Field Computer</a></div>
+</aside>
+</body>
+</html>

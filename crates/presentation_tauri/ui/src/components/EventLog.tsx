@@ -75,28 +75,34 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
   };
 
   return (
-    <div className="console-panel">
+    <section className="console-panel" aria-labelledby="event-log-heading">
       <div className="console-header">
-        <span className="heading">Event Log</span>
-        {FILTERS.map((f) => (
-          <span
-            key={f.key}
-            className={`filter-toggle ${filter[f.key] ? "active" : ""}`}
-            onClick={() => toggle(f.key)}
-          >
-            {f.label}
-          </span>
-        ))}
-        <span style={{ flex: 1 }} />
+        <div className="console-title-block">
+          <span className="eyebrow">LIVE TELEMETRY</span>
+          <h2 className="heading" id="event-log-heading">Event Log</h2>
+        </div>
+        <div className="filter-group" aria-label="Event channels">
+          {FILTERS.map((f) => (
+            <button
+              aria-pressed={filter[f.key]}
+              key={f.key}
+              className={`filter-toggle ${filter[f.key] ? "active" : ""}`}
+              type="button"
+              onClick={() => toggle(f.key)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
         <button
-          className="btn-physical"
-          style={{ padding: "2px 10px", fontSize: "10px" }}
+          className="btn-physical copy-button"
+          type="button"
           onClick={doCopy}
         >
           Copy
         </button>
       </div>
-      <div className="console-body" ref={bodyRef}>
+      <div className="console-body" ref={bodyRef} tabIndex={0}>
         {snap.events
           .filter((e) => matches(filter, e.category))
           .map((e) => {
@@ -144,7 +150,13 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
               </div>
             );
           })}
+        {snap.events.length === 0 && (
+          <div className="console-empty">
+            <span>NO SIGNAL TRAFFIC</span>
+            <small>Start comms to receive pipeline events</small>
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

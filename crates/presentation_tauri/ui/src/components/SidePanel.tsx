@@ -48,25 +48,32 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const saveLabel = saveStateLabel(snap.config_save_state);
 
   return (
-    <div className={`side-panel-shell${collapsed ? " collapsed" : ""}`}>
-      <div
+    <aside className={`side-panel-shell${collapsed ? " collapsed" : ""}`} aria-label="Configuration and metrics">
+      <button
+        aria-expanded={!collapsed}
+        aria-controls="settings-panel"
         className="collapse-strip"
+        type="button"
         onClick={() => persist({ collapsed: !collapsed })}
         title={collapsed ? "Expand settings" : "Collapse settings"}
       >
-        <div>{collapsed ? "◀" : "▶"}</div>
-        {collapsed && <div className="collapse-vert">SETTINGS</div>}
-      </div>
+        <span className="collapse-chevron" aria-hidden="true" />
+        {collapsed && <span className="collapse-vert">SETTINGS</span>}
+      </button>
       <div className="side-panel-separator" />
-      <div className="side-panel" aria-hidden={collapsed}>
-        <div className="panel-heading">Settings</div>
-        {saveLabel && <div className="save-status">{saveLabel}</div>}
+      <div className="side-panel" id="settings-panel" aria-hidden={collapsed}>
+        <div className="panel-title-block">
+          <span className="eyebrow">SYSTEM CONFIG</span>
+          <h2 className="panel-heading">Settings</h2>
+        </div>
+        {saveLabel && <div className="save-status" role="status">{saveLabel}</div>}
         {snap.apply_running && (
-          <div className="apply-status">Applying engine settings…</div>
+          <div className="apply-status" role="status">Applying engine settings…</div>
         )}
 
         <button
           className="btn-physical advanced-btn"
+          type="button"
           onClick={() => openAdvancedSettings()}
         >
           ADVANCED…
@@ -113,6 +120,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           <button
             className="btn-physical btn-amber reload-btn"
             disabled={!snap.selected_profile}
+            type="button"
             onClick={() => reloadSelectedProfile()}
           >
             RELOAD PROFILE
@@ -172,7 +180,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           <Row label="Delay" value={`${kb.default_delay_ms ?? 0} ms`} />
         </Section>
 
-        <div className="panel-heading metrics-heading">Metrics</div>
+        <h3 className="panel-heading metrics-heading">Metrics</h3>
         <Gauge
           label="Avg latency"
           fraction={m.avg_latency_ms / 1000}
@@ -195,6 +203,6 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           value={String(m.dropped_chunks)}
         />
       </div>
-    </div>
+    </aside>
   );
 }

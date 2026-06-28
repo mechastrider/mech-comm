@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mech-Comm — Variant 8: Star League Flight Deck</title>
+<style>
+@layer reset, theme, components, responsive;
+
+@layer reset {
+  html { color-scheme: light; }
+  body, h1, h2, h3, p { margin: 0; }
+  button, select { font: inherit; }
+  button { cursor: pointer; }
+  * { box-sizing: border-box; }
+}
+
+@layer theme {
+  :root {
+    --shell: #d8d4c7;
+    --shell-hi: #efede4;
+    --shell-lo: #b9b4a5;
+    --ink: #1b252b;
+    --muted: #5d6869;
+    --navy: #14252c;
+    --navy-2: #0b181e;
+    --line: #687476;
+    --orange: #dc5b2a;
+    --orange-dark: #8f371b;
+    --cyan: #78d1cf;
+    --green: #62be88;
+    --cream: #fffdf3;
+    --red: #b84236;
+    --display: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --ui: "Segoe UI Variable", "Segoe UI", sans-serif;
+  }
+}
+
+@layer components {
+  body {
+    min-width: 620px;
+    min-height: 100dvh;
+    padding: 10px;
+    color: var(--ink);
+    font-family: var(--ui);
+    background: #777c78;
+  }
+
+  .cockpit {
+    min-height: calc(100dvh - 20px);
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    border: 3px solid #313a3b;
+    outline: 1px solid #a7aaa3;
+    background:
+      linear-gradient(90deg, transparent 49.8%, rgb(25 34 36 / .08) 50%, transparent 50.2%),
+      var(--shell);
+    box-shadow: 0 18px 50px rgb(0 0 0 / .38), inset 0 1px var(--cream);
+  }
+
+  .masthead {
+    min-height: 74px;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto;
+    align-items: center;
+    gap: 18px;
+    padding: 12px 18px;
+    border-bottom: 2px solid var(--line);
+    background: linear-gradient(180deg, var(--shell-hi), var(--shell));
+  }
+
+  .brand small, .label, .eyebrow {
+    display: block;
+    color: var(--muted);
+    font: 700 .62rem/1 var(--mono);
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin-top: 4px;
+    font: 800 clamp(1.35rem, 3vw, 2rem)/.95 var(--display);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .brand b { color: var(--orange); }
+
+  .master-control {
+    display: flex;
+    align-items: end;
+    gap: 8px;
+  }
+
+  .key {
+    min-block-size: 44px;
+    min-inline-size: 84px;
+    border: 1px solid #444e50;
+    border-bottom-width: 4px;
+    border-radius: 3px;
+    color: var(--cream);
+    background: var(--navy);
+    font: 800 .76rem var(--display);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .key:hover:not(:disabled) { background: #233940; }
+  .key:active:not(:disabled) { border-bottom-width: 1px; transform: translateY(3px); }
+  .key.primary { border-color: #346e55; color: #b9f3cf; }
+  .key.orange { border-color: var(--orange-dark); background: var(--orange); }
+
+  :is(button, select):focus-visible {
+    outline: 3px solid var(--orange);
+    outline-offset: 3px;
+  }
+
+  .lamp-card {
+    min-width: 116px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    background: var(--shell-hi);
+  }
+
+  .lamp-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font: 800 .78rem var(--mono);
+  }
+
+  .lamp {
+    width: 11px;
+    height: 11px;
+    border: 1px solid #335a46;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e6fff0, var(--green) 38%, #256142 72%);
+    box-shadow: 0 0 8px rgb(98 190 136 / .55);
+  }
+
+  .signal-strip {
+    display: grid;
+    grid-template-columns: auto repeat(4, minmax(75px, 1fr)) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 18px;
+    color: #c6e2df;
+    background: var(--navy);
+    border-bottom: 5px solid var(--orange);
+  }
+
+  .signal-strip .label { color: #93aaa9; }
+  .stage {
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-inline-start: 1px solid #476067;
+    font: 700 .72rem var(--mono);
+    letter-spacing: .08em;
+  }
+  .stage i { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 7px var(--cyan); }
+  .signal-strip strong { color: #ffb78e; font: 800 .7rem var(--mono); letter-spacing: .12em; }
+
+  .workspace {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(230px, .78fr) minmax(330px, 1.35fr) minmax(220px, .72fr);
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .module {
+    min-width: 0;
+    border: 1px solid var(--line);
+    background: var(--shell-hi);
+    box-shadow: inset 0 0 0 3px rgb(255 255 255 / .25);
+  }
+  .module-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--line);
+    font: 800 .78rem var(--display);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+  }
+  .module-head span { color: var(--orange-dark); font: 700 .61rem var(--mono); }
+
+  .voice-card { display: grid; grid-template-rows: auto auto 1fr; }
+  .scope {
+    position: relative;
+    height: 104px;
+    margin: 12px;
+    border: 5px solid #556063;
+    outline: 1px solid #1e292c;
+    background:
+      linear-gradient(rgb(120 209 207 / .1) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(120 209 207 / .1) 1px, transparent 1px),
+      var(--navy-2);
+    background-size: 20px 20px;
+    overflow: hidden;
+  }
+  .scope::after {
+    content: "";
+    position: absolute;
+    inset: 40% 4% auto;
+    height: 2px;
+    background: var(--cyan);
+    box-shadow: 20px -13px 0 -1px var(--cyan), 42px 10px 0 -1px var(--cyan), 70px -6px 0 -1px var(--cyan), 90px 14px 0 -1px var(--cyan);
+    clip-path: polygon(0 45%, 15% 45%, 20% 0, 26% 100%, 33% 45%, 54% 45%, 60% 10%, 67% 75%, 72% 45%, 100% 45%, 100% 55%, 72% 55%, 67% 85%, 60% 20%, 54% 55%, 33% 55%, 26% 100%, 20% 10%, 15% 55%, 0 55%);
+  }
+  .transcript {
+    margin: 0 12px 12px;
+    padding: 12px;
+    color: #b9d8d5;
+    background: var(--navy);
+    font: .72rem/1.65 var(--mono);
+  }
+  .transcript b { color: #fff1c7; }
+
+  .log-module { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+  .filters { display: flex; gap: 5px; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+  .chip {
+    min-block-size: 30px;
+    padding-inline: 10px;
+    border: 1px solid var(--line);
+    background: var(--shell);
+    color: var(--ink);
+    font: 700 .64rem var(--mono);
+  }
+  .chip.active { border-color: var(--orange); background: #fff5e9; color: var(--orange-dark); }
+  .log {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 14px;
+    color: #b9ccc9;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 22px, rgb(120 209 207 / .05) 22px 23px),
+      var(--navy-2);
+    font: .71rem/1.75 var(--mono);
+  }
+  .log p { border-bottom: 1px solid rgb(120 209 207 / .08); }
+  .log time { color: #698d8c; }
+  .log .stt { color: #ffd29d; }
+  .log .cmd { color: #8de2ae; }
+
+  .controls { display: grid; align-content: start; gap: 10px; }
+  .settings { padding: 11px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; margin-bottom: 5px; color: var(--muted); font: 700 .62rem var(--mono); text-transform: uppercase; }
+  select { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); background: var(--cream); color: var(--ink); }
+  .dial-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px; }
+  .dial { display: grid; place-items: center; gap: 5px; font: 700 .6rem var(--mono); color: var(--muted); }
+  .dial i {
+    width: 58px; aspect-ratio: 1; border: 8px solid var(--navy); border-radius: 50%;
+    background: conic-gradient(from -135deg, var(--orange) 0 35%, var(--shell-lo) 35% 75%, var(--navy) 75%);
+    box-shadow: inset 0 0 0 7px var(--shell-hi), 0 2px 0 #777;
+  }
+
+  .footer {
+    min-height: 35px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 18px;
+    border-top: 2px solid var(--line);
+    background: var(--shell-hi);
+    color: var(--muted);
+    font: 700 .65rem var(--mono);
+    letter-spacing: .08em;
+  }
+  .footer span:last-child { margin-inline-start: auto; }
+  .footer b { color: var(--orange-dark); }
+}
+
+@layer responsive {
+  @media (max-width: 800px) {
+    body { overflow: auto; }
+    .cockpit { min-height: 760px; }
+    .workspace { grid-template-columns: minmax(210px, .8fr) 1.4fr; }
+    .controls { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+    .signal-strip { grid-template-columns: auto repeat(4, 1fr); }
+    .signal-strip strong { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .key { transition: none; }
+  }
+  @media (forced-colors: active) {
+    .lamp, .stage i { forced-color-adjust: none; }
+  }
+}
+</style>
+</head>
+<body>
+<main class="cockpit">
+  <header class="masthead">
+    <div class="brand"><small>SLDF avionics / voice operations</small><h1>MECH-<b>COMM</b></h1></div>
+    <div class="master-control">
+      <div><span class="label">Comms link</span><button class="key primary" type="button">Start</button></div>
+      <div class="lamp-card"><span class="label">System</span><div class="lamp-row"><i class="lamp"></i> READY</div></div>
+    </div>
+    <div><span class="label">Command gate</span><button class="key orange" type="button">Voice armed</button></div>
+  </header>
+
+  <section class="signal-strip" aria-label="Signal chain">
+    <span class="label">Signal chain</span>
+    <span class="stage"><i></i>MIC</span><span class="stage"><i></i>VAD</span>
+    <span class="stage"><i></i>STT</span><span class="stage"><i></i>INPUT</span>
+    <strong>GAME LINK / ONLINE</strong>
+  </section>
+
+  <div class="workspace">
+    <section class="module voice-card">
+      <h2 class="module-head">Voice carrier <span>CH 01</span></h2>
+      <div class="scope" aria-label="Voice waveform display"></div>
+      <div class="transcript"><span class="eyebrow">Last reception</span><br><b>“ALL LANCE — FORM ON ME”</b><br>Confidence 0.94 / accepted</div>
+    </section>
+
+    <section class="module log-module">
+      <h2 class="module-head">Flight computer events <span>LIVE BUFFER 042</span></h2>
+      <nav class="filters" aria-label="Event filters">
+        <button class="chip active" type="button">VOICE</button><button class="chip active" type="button">STT</button>
+        <button class="chip active" type="button">CMD</button><button class="chip" type="button">SYS</button>
+      </nav>
+      <div class="log" tabindex="0">
+        <p><time>18:42:11.204</time> AUDIO carrier acquired / -18.4 dB</p>
+        <p class="stt"><time>18:42:11.889</time> STT “all lance form on me”</p>
+        <p class="cmd"><time>18:42:11.902</time> EXEC squad.select_all → F1</p>
+        <p class="cmd"><time>18:42:12.041</time> EXEC squad.follow_me → F2</p>
+        <p><time>18:42:12.210</time> INPUT sequence complete / 2 keys</p>
+        <p><time>18:42:14.770</time> VAD standby / carrier clear</p>
+      </div>
+    </section>
+
+    <aside class="controls">
+      <section class="module">
+        <h2 class="module-head">Mission setup <span>AUX</span></h2>
+        <div class="settings">
+          <div class="field"><label for="v8-device">Audio bus</label><select id="v8-device"><option>Helmet array / default</option></select></div>
+          <div class="field"><label for="v8-profile">Command profile</label><select id="v8-profile"><option>MW5 / Lance operations</option></select></div>
+          <button class="key" type="button">Advanced</button>
+        </div>
+      </section>
+      <section class="module"><h2 class="module-head">Trim controls <span>CAL</span></h2><div class="dial-grid"><span class="dial"><i></i>VAD GAIN</span><span class="dial"><i></i>LATENCY</span></div></section>
+    </aside>
+  </div>
+
+  <footer class="footer"><span><b>MC-8</b> FLIGHT DECK</span><span>UP 00:24:18</span><span>16 KHZ / 30 MS</span><span>LAT 42 MS</span></footer>
+</main>
+</body>
+</html>
+

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mech-Comm — Variant 9: Reactor Control Bay</title>
+<style>
+@layer reset, theme, ui, responsive;
+@layer reset {
+  html { color-scheme: dark; }
+  body, h1, h2, p { margin: 0; }
+  button, select { font: inherit; }
+  button { cursor: pointer; }
+  * { box-sizing: border-box; }
+}
+@layer theme {
+  :root {
+    --void: #090a0b; --iron: #151719; --iron-2: #202326; --iron-3: #292d30;
+    --steel: #485057; --steel-hi: #707981; --text: #d9dedf; --muted: #899397;
+    --heat: #ff7a24; --heat-hi: #ffbb55; --danger: #f04f45; --safe: #69df8f;
+    --screen: #0b1110; --phosphor: #9af0af; --display: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+  }
+}
+@layer ui {
+  body {
+    min-width: 620px; min-height: 100dvh; padding: 8px; color: var(--text); font-family: var(--mono);
+    background: repeating-linear-gradient(135deg, #141617 0 8px, #101112 8px 16px);
+  }
+  .bay {
+    min-height: calc(100dvh - 16px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    border: 4px solid #3d4347; outline: 1px solid #090a0b; background: var(--iron);
+    box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1px #656c70;
+  }
+  .top {
+    display: grid; grid-template-columns: minmax(230px, 1fr) auto minmax(250px, .8fr); align-items: center;
+    gap: 16px; min-height: 88px; padding: 12px 16px; border-bottom: 3px solid var(--steel);
+    background: linear-gradient(180deg, var(--iron-3), var(--iron-2));
+  }
+  .brand { padding-inline-start: 13px; border-inline-start: 5px solid var(--heat); }
+  .kicker, .micro, .label { color: var(--muted); font-size: .61rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin-top: 4px; font: 900 clamp(1.4rem, 3vw, 2.15rem)/1 var(--display); letter-spacing: .08em; }
+  h1 em { color: var(--heat); font-style: normal; }
+  .master { display: flex; gap: 8px; }
+  .switch {
+    min-height: 48px; min-width: 100px; padding-inline: 15px; border: 2px solid var(--steel); border-bottom-color: #0b0c0d;
+    background: linear-gradient(#373c40, #202326); color: var(--text); font: 900 .78rem var(--display); letter-spacing: .09em; text-transform: uppercase;
+    box-shadow: inset 0 1px #697176, 0 3px 0 #08090a;
+  }
+  .switch:hover:not(:disabled) { border-color: var(--heat); color: var(--heat-hi); }
+  .switch.hot { border-color: #8c3c17; color: var(--heat-hi); }
+  .switch.safe { border-color: #286f42; color: var(--safe); }
+  :is(button, select):focus-visible { outline: 3px solid var(--heat-hi); outline-offset: 3px; }
+
+  .power-bus { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+  .bus-node { min-width: 58px; padding: 8px; border: 1px solid var(--steel); background: #121416; text-align: center; font-size: .64rem; }
+  .bus-node i { display: block; width: 9px; height: 9px; margin: 0 auto 6px; border-radius: 50%; background: var(--heat); box-shadow: 0 0 9px var(--heat); }
+  .bus-node.ok i { background: var(--safe); box-shadow: 0 0 8px var(--safe); }
+
+  .main {
+    min-height: 0; display: grid; grid-template-columns: 124px minmax(390px, 1fr) minmax(240px, 310px); gap: 8px; padding: 8px;
+  }
+  .rack, .core, .side { min-height: 0; }
+  .rack { display: grid; grid-template-rows: auto repeat(4, 1fr); gap: 5px; }
+  .hazard {
+    min-height: 34px; display: grid; place-items: center; color: #16110a; font: 900 .67rem var(--display); letter-spacing: .12em;
+    background: repeating-linear-gradient(135deg, var(--heat-hi) 0 12px, #1b1b1b 12px 24px); text-shadow: 0 1px #ffd38d;
+  }
+  .meter {
+    position: relative; display: grid; grid-template-rows: 1fr auto; place-items: center; gap: 6px; padding: 8px;
+    border: 1px solid var(--steel); background: var(--iron-2); overflow: hidden;
+  }
+  .meter::before { content: ""; width: 18px; height: 100%; border: 1px solid #090a0b; background: linear-gradient(to top, var(--heat) var(--v), #0c0d0e var(--v)); box-shadow: inset 0 0 0 4px #202326; }
+  .meter strong { color: var(--heat-hi); font: 800 .65rem var(--mono); }
+  .meter span { position: absolute; inset: 8px auto auto 8px; color: var(--muted); font-size: .55rem; writing-mode: vertical-rl; letter-spacing: .14em; }
+
+  .core { display: grid; grid-template-rows: auto auto minmax(0, 1fr); border: 2px solid var(--steel); background: #101214; }
+  .core-head, .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid var(--steel); background: var(--iron-3); }
+  h2 { font: 900 .78rem var(--display); letter-spacing: .11em; text-transform: uppercase; }
+  .core-head b { color: var(--heat); font-size: .61rem; }
+  .schematic {
+    min-height: 150px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 14px;
+    border-bottom: 1px solid var(--steel); background: radial-gradient(circle at 50% 50%, rgb(255 122 36 / .09), transparent 45%);
+  }
+  .channel { display: grid; gap: 7px; }
+  .channel span { padding: 7px; border: 1px solid var(--steel); background: var(--iron-2); color: var(--muted); font-size: .62rem; text-align: center; }
+  .channel.left span { border-inline-end-color: var(--heat); }
+  .channel.right span { border-inline-start-color: var(--heat); }
+  .reactor {
+    width: 126px; aspect-ratio: 1; display: grid; place-items: center; border: 12px solid var(--iron-3); border-radius: 50%;
+    outline: 2px solid var(--steel); background: conic-gradient(var(--heat) 0 68%, #301b11 68% 100%); box-shadow: 0 0 28px rgb(255 122 36 / .2);
+  }
+  .reactor span { width: 72px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: #121416; color: var(--heat-hi); text-align: center; font: 900 .65rem/1.2 var(--display); }
+  .log { min-height: 0; overflow: auto; padding: 12px 14px; color: #b9c0c2; background: repeating-linear-gradient(0deg, transparent 0 21px, rgb(255 122 36 / .035) 21px 22px), #090a0b; font-size: .69rem; line-height: 1.75; }
+  .log p { border-bottom: 1px solid #222629; }
+  .log b { color: var(--heat-hi); }
+  .log .ok { color: var(--safe); }
+
+  .side { display: grid; align-content: start; gap: 8px; }
+  .panel { border: 1px solid var(--steel); background: var(--iron-2); }
+  .panel-body { padding: 11px; }
+  .guarded { padding: 8px; border: 2px solid #7e2d28; background: repeating-linear-gradient(135deg, #401715 0 8px, #251211 8px 16px); }
+  .guarded .switch { width: 100%; border-color: var(--danger); color: #ffd0cc; background: #6a2420; }
+  .field { margin-bottom: 11px; }
+  .field label { display: block; margin-bottom: 5px; color: var(--muted); font-size: .6rem; text-transform: uppercase; }
+  select { width: 100%; min-height: 38px; padding-inline: 9px; border: 1px solid var(--steel); background: #0b0d0e; color: var(--text); }
+  .readout { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid #353a3e; color: var(--muted); font-size: .63rem; }
+  .readout b { color: var(--heat-hi); }
+
+  footer { min-height: 34px; display: flex; align-items: center; gap: 22px; padding-inline: 15px; border-top: 2px solid var(--steel); color: var(--muted); background: #101214; font-size: .61rem; }
+  footer span:last-child { margin-inline-start: auto; color: var(--safe); }
+}
+@layer responsive {
+  @media (max-width: 820px) { body { overflow: auto; } .bay { min-height: 760px; } .main { grid-template-columns: 95px 1fr; } .side { grid-column: 1 / -1; grid-template-columns: repeat(2, 1fr); } .top { grid-template-columns: 1fr auto; } .power-bus { grid-column: 1 / -1; justify-content: stretch; } .bus-node { flex: 1; } }
+  @media (prefers-reduced-motion: reduce) { .switch { transition: none; } }
+  @media (forced-colors: active) { .bus-node i { forced-color-adjust: none; } }
+}
+</style>
+</head>
+<body>
+<main class="bay">
+  <header class="top">
+    <div class="brand"><span class="kicker">Assault chassis / utility bus 04</span><h1>MECH-COMM <em>REACTOR BAY</em></h1></div>
+    <div class="master"><button class="switch safe" type="button">Start link</button><button class="switch hot" type="button">Voice armed</button></div>
+    <section class="power-bus" aria-label="Pipeline stages"><span class="bus-node ok"><i></i>MIC</span><span class="bus-node ok"><i></i>VAD</span><span class="bus-node"><i></i>STT</span><span class="bus-node ok"><i></i>INPUT</span></section>
+  </header>
+
+  <div class="main">
+    <aside class="rack" aria-label="Thermal meters"><div class="hazard">THERMAL</div><div class="meter" style="--v:74%"><span>VOICE LOAD</span><strong>74%</strong></div><div class="meter" style="--v:38%"><span>VAD DUTY</span><strong>38%</strong></div><div class="meter" style="--v:62%"><span>STT CORE</span><strong>62%</strong></div><div class="meter" style="--v:21%"><span>LATENCY</span><strong>42ms</strong></div></aside>
+
+    <section class="core">
+      <header class="core-head"><h2>Voice reactor schematic</h2><b>OUTPUT BUS: ENERGIZED</b></header>
+      <div class="schematic"><div class="channel left"><span>HELMET ARRAY</span><span>NOISE GATE</span><span>SILERO VAD</span></div><div class="reactor"><span>VOICE<br>CORE</span></div><div class="channel right"><span>SHERPA STT</span><span>COMMAND GATE</span><span>KEYBOARD BUS</span></div></div>
+      <div class="log" tabindex="0"><p>18:42:11 AUDIO carrier acquired / <b>-18.4 dB</b></p><p>18:42:11 VAD speech segment / 842 ms</p><p>18:42:12 STT “target my enemy” / confidence <b>0.91</b></p><p class="ok">18:42:12 EXEC target.attack → F1 / bus acknowledged</p><p class="ok">18:42:12 CORE cycle complete / thermal nominal</p><p>18:42:14 AUDIO carrier idle</p></div>
+    </section>
+
+    <aside class="side">
+      <section class="panel"><header class="panel-head"><h2>Loadout</h2><span class="micro">CONFIG</span></header><div class="panel-body"><div class="field"><label for="v9-audio">Capture bus</label><select id="v9-audio"><option>Helmet array / channel A</option></select></div><div class="field"><label for="v9-profile">Command core</label><select id="v9-profile"><option>MW5 / assault lance</option></select></div><button class="switch" type="button">Tune core</button></div></section>
+      <section class="panel"><header class="panel-head"><h2>Core data</h2><span class="micro">LIVE</span></header><div class="panel-body"><div class="readout"><span>Average latency</span><b>42 ms</b></div><div class="readout"><span>Commands</span><b>128</b></div><div class="readout"><span>Rejected</span><b>03</b></div><div class="readout"><span>Thermal reserve</span><b>61%</b></div></div></section>
+      <div class="guarded"><button class="switch" type="button">Emergency mute</button></div>
+    </aside>
+  </div>
+
+  <footer><span>MC-RCB / 09</span><span>UP 00:24:18</span><span>16 KHZ</span><span>FRAME 30 MS</span><span>ALL SYSTEMS NOMINAL</span></footer>
+</main>
+</body>
+</html>

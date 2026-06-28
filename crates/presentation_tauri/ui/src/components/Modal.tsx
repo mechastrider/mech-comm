@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /// Modal shell: dimmed overlay, bordered panel, header with a CLOSE button.
 /// Mirrors egui's `Modal` + `modal_header`.
@@ -15,12 +15,34 @@ export function Modal({
   children: ReactNode;
   footer: ReactNode;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+    <dialog
+      aria-labelledby={titleId}
+      className="modal-overlay"
+      ref={dialogRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-panel">
         <div className="modal-head">
-          <span className="modal-title">{title}</span>
-          <button className="btn-physical" onClick={onClose}>
+          <h2 className="modal-title" id={titleId}>{title}</h2>
+          <button className="btn-physical" type="button" onClick={onClose}>
             CLOSE
           </button>
         </div>
@@ -29,7 +51,7 @@ export function Modal({
         <div className="modal-body">{children}</div>
         <div className="modal-footer">{footer}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

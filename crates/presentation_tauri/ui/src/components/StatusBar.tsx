@@ -26,14 +26,16 @@ export function StatusBar({ snap }: { snap: UiSnapshot }) {
   const status = pipelineView(snap.status);
 
   return (
-    <div className="status-bar">
-      <span className="tag">VER {VERSION}</span>
-      <span className="tag">{caption(status.label)}</span>
+    <footer className="status-bar" aria-label="Session status">
+      <span className="tag">MC/{VERSION}</span>
+      <span className={`tag status-tag status-${caption(status.label).toLowerCase()}`}>
+        <i aria-hidden="true" />{caption(status.label)}
+      </span>
       <span className="spacer" />
-      <span>UP {uptime(started.current)}</span>
-      <span>{audio.sample_rate ? `${audio.sample_rate} Hz` : "— Hz"}</span>
-      <span>{audio.frame_ms ? `${audio.frame_ms} ms` : "— ms"}</span>
-      <span>{`${Math.round(snap.metrics.avg_latency_ms)} ms`}</span>
-    </div>
+      <span className="status-readout"><b>UP</b> {uptime(started.current)}</span>
+      <span className="status-readout"><b>RATE</b> {audio.sample_rate ? `${audio.sample_rate} Hz` : "—"}</span>
+      <span className="status-readout"><b>FRAME</b> {audio.frame_ms ? `${audio.frame_ms} ms` : "—"}</span>
+      <span className="status-readout"><b>LAT</b> {`${Math.round(snap.metrics.avg_latency_ms)} ms`}</span>
+    </footer>
   );
 }

@@ -15,49 +15,71 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
   const running = !idle && status.label === "RUNNING";
 
   return (
-    <div className="top-bar">
-      <div className="brand-lockup">
-        <span className="brand-name">MECH-COMM</span>
-        <span className="brand-sub">COMBAT VOICE LINK</span>
+    <header className="top-bar" aria-label="Communication controls">
+      <div className="top-bar-primary">
+        <div className="brand-lockup">
+          <span className="brand-kicker">MCC / 01</span>
+          <h1 className="brand-name">MECH-COMM</h1>
+          <span className="brand-sub">COMBAT VOICE LINK</span>
+        </div>
+
+        <div className="control-bank comms-bank">
+          <span className="control-label">COMMS LINK</span>
+          <div className="control-row">
+            <button
+              className={`btn-physical command-toggle ${idle ? "btn-start" : "btn-stop"}`}
+              type="button"
+              onClick={() => (idle ? startListening() : stopListening())}
+            >
+              {idle ? "START" : "STOP"}
+            </button>
+            <Indicator light={status.light} label={status.label} title={status.hover} />
+          </div>
+        </div>
+
+        <div className="scope-module">
+          <span className="control-label">VOICE CARRIER</span>
+          <AudioScope
+            level={snap.metrics.audio_level}
+            listening={running && snap.stages.mic === "Ok"}
+            speaking={snap.stages.vad === "Ok"}
+            muted={!snap.voice_input_enabled}
+          />
+        </div>
+
+        <div className="control-bank gate-bank">
+          <span className="control-label">COMMAND OUTPUT</span>
+          <button
+            aria-pressed={snap.voice_input_enabled}
+            className={`btn-physical channel-gate ${snap.voice_input_enabled ? "armed" : "muted"}`}
+            title="Toggle whether recognized voice commands are sent to the game."
+            type="button"
+            onClick={() => toggleVoiceInput()}
+          >
+            <span
+              aria-hidden="true"
+              className={`light light-${snap.voice_input_enabled ? "green" : "yellow"}`}
+            />
+            {snap.voice_input_enabled ? "ARMED" : "MUTED"}
+          </button>
+        </div>
+
+        <div className="control-bank utility-bank">
+          <span className="control-label">AUX</span>
+          <button
+            className="btn-physical btn-amber obs-button"
+            type="button"
+            title="OBS Custom Browser Dock settings"
+            onClick={() => setObsOpen(true)}
+          >
+            OBS
+          </button>
+        </div>
       </div>
 
-      <button
-        className={`btn-physical ${idle ? "btn-start" : "btn-stop"}`}
-        onClick={() => (idle ? startListening() : stopListening())}
-      >
-        {idle ? "START COMMS" : "STOP COMMS"}
-      </button>
-
-      <Indicator light={status.light} label={status.label} title={status.hover} />
-
-      <AudioScope
-        level={snap.metrics.audio_level}
-        listening={running && snap.stages.mic === "Ok"}
-        speaking={snap.stages.vad === "Ok"}
-        muted={!snap.voice_input_enabled}
-      />
-
-      <button
-        className={`btn-physical channel-gate ${snap.voice_input_enabled ? "armed" : "muted"}`}
-        title="Toggle whether recognized voice commands are sent to the game."
-        onClick={() => toggleVoiceInput()}
-      >
-        <span
-          className={`light light-${snap.voice_input_enabled ? "green" : "yellow"}`}
-        />
-        {snap.voice_input_enabled ? "VOICE ARMED" : "MUTED"}
-      </button>
-
-      <button
-        className="btn-physical btn-amber"
-        type="button"
-        title="OBS Custom Browser Dock settings"
-        onClick={() => setObsOpen(true)}
-      >
-        OBS
-      </button>
-
-      <div className="stages-row">
+      <div className="pipeline-rail" aria-label="Signal chain status">
+        <span className="rail-label">SIGNAL CHAIN</span>
+        <div className="stages-row">
         <Indicator
           light={stageLight(snap.stages.mic)}
           label="MIC"
@@ -78,8 +100,10 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           label="INP"
           title={stageHover(snap.stages.input, "Command to keyboard / game input.")}
         />
+        </div>
+        <span className="rail-end" aria-hidden="true">GAME LINK</span>
       </div>
       {obsOpen && <ObsDockModal snap={snap} onClose={() => setObsOpen(false)} />}
-    </div>
+    </header>
   );
 }

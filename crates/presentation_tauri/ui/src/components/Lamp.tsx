@@ -12,8 +12,8 @@ export function Indicator({
   title?: string;
 }) {
   return (
-    <div className="indicator" title={title}>
-      <span className={`light light-${light}`} />
+    <div className="indicator" aria-label={`${label}: ${light}`} title={title}>
+      <span aria-hidden="true" className={`light light-${light}`} />
       <span>{label}</span>
     </div>
   );

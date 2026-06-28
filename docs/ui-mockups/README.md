@@ -4,6 +4,7 @@
 
 ## Открыть
 
+- Для сравнения новых вариантов откройте [`concept-gallery.html`](concept-gallery.html).
 - Откройте любой файл в браузере двойным кликом.
 - Или из терминала:
 
@@ -15,6 +16,7 @@ start .\docs\ui-mockups\variant4-tactical-crt.html
 start .\docs\ui-mockups\variant5-glass-avionics.html
 start .\docs\ui-mockups\variant6-atlas-assault-station.html
 start .\docs\ui-mockups\variant7-battletech-field-computer.html
+start .\docs\ui-mockups\concept-gallery.html
 ```
 
 ## Варианты
@@ -40,4 +42,17 @@ start .\docs\ui-mockups\variant7-battletech-field-computer.html
 - **Variant 7 — BattleTech Field Computer**: `variant7-battletech-field-computer.html`
   - Полевой командно-технический терминал: утилитарный, табличный, менее “кокпитовый”, но очень функциональный.
   - Хороший вариант, если интерфейс должен ощущаться как инструмент офицера/техника, а не как HUD пилота.
+- **Variant 8 — Star League Flight Deck**: `variant8-star-league-flight-deck.html`
+  - Светлая ретро-авионика: кремовый металл, navy-экраны, оранжевые safety accents.
+  - Подходит для чистого «аппаратного» cockpit без привычного тотального dark mode.
+- **Variant 9 — Reactor Control Bay**: `variant9-reactor-control-bay.html`
+  - Тяжёлая силовая панель с thermal gauges и voice pipeline как энергосхемой.
+  - Подходит для максимально ощутимого assault-mech интерфейса.
+  - Applied-мокап на реальной структуре приложения: `variant9-reactor-bay-current-ui.html`.
+- **Variant 10 — Command Holotable**: `variant10-command-holotable.html`
+  - Командирская панель с tactical scope, cyan/amber телеметрией и центральным приказом.
+  - Подходит для более чистого high-tech cockpit с сильным центром внимания.
+- **Variant 11 — Frontier Salvage Cockpit**: `variant11-frontier-salvage-cockpit.html`
+  - Полевой refit: olive panels, аналоговые приборы, CRT и ремонтные шильдики.
+  - Подходит, если хочется наиболее характерной и «обжитой» кабины меха.
 

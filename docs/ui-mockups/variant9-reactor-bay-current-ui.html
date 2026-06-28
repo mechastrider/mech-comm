@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MECH-COMM: TACTICAL COMBAT CONSOLE</title>
+<style>
+@layer reset, tokens, shell, controls, content, dialogs, responsive;
+
+@layer reset {
+  html { color-scheme: dark; }
+  body, h1, h2, h3, p, ol { margin: 0; }
+  button, input, select { font: inherit; }
+  button, select, input[type="checkbox"], input[type="range"] { cursor: pointer; }
+  * { box-sizing: border-box; }
+}
+
+@layer tokens {
+  :root {
+    --void: #090a0b;
+    --screen: #070909;
+    --iron: #141618;
+    --iron-2: #1d2023;
+    --iron-3: #272b2e;
+    --iron-4: #32373b;
+    --steel: #485158;
+    --steel-hi: #727d84;
+    --text: #d9dfe1;
+    --muted: #929ca0;
+    --faint: #7f8b90;
+    --heat: #ff7627;
+    --heat-hi: #ffba58;
+    --heat-dim: #863a18;
+    --safe: #65df8e;
+    --safe-dim: #246e42;
+    --danger: #ff6d63;
+    --danger-dim: #7e2c28;
+    --display: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --ui: "Segoe UI Variable", "Segoe UI", sans-serif;
+    --focus: #ffd18b;
+  }
+}
+
+@layer shell {
+  body {
+    min-width: 600px;
+    min-height: 100dvh;
+    padding: 7px;
+    overflow: hidden;
+    color: var(--text);
+    font-family: var(--ui);
+    background: repeating-linear-gradient(135deg, #141617 0 8px, #101112 8px 16px);
+  }
+
+  .window {
+    position: relative;
+    height: calc(100dvh - 14px);
+    min-height: 386px;
+    display: grid;
+    grid-template-rows: 30px auto minmax(0, 1fr) 34px;
+    border: 3px solid #42494d;
+    outline: 1px solid #050606;
+    background: var(--iron);
+    box-shadow: 0 18px 58px rgb(0 0 0 / .58), inset 0 0 0 1px #687075;
+  }
+
+  .window::before,
+  .window::after {
+    content: "";
+    position: absolute;
+    z-index: 20;
+    top: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #b3b9bb, #42484b 50%, #090a0b 72%);
+  }
+  .window::before { left: 7px; }
+  .window::after { right: 7px; }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    padding-inline: 22px 5px;
+    border-bottom: 1px solid var(--steel);
+    background: #1d2022;
+    color: var(--muted);
+    font: 700 .62rem var(--mono);
+    letter-spacing: .15em;
+    user-select: none;
+  }
+  .window-actions { display: flex; gap: 2px; margin-inline-start: auto; }
+  .window-actions button {
+    width: 32px;
+    height: 23px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+  }
+  .window-actions button:hover { background: var(--iron-4); color: var(--text); }
+  .window-actions svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+
+  .command-deck {
+    display: grid;
+    grid-template-columns: minmax(218px, .9fr) auto minmax(250px, 1fr);
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border-bottom: 2px solid var(--heat-dim);
+    background: linear-gradient(180deg, var(--iron-3), var(--iron-2));
+  }
+  .brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-inline-start: 12px;
+    border-inline-start: 5px solid var(--heat);
+  }
+  .kicker, .control-label, .eyebrow {
+    color: var(--muted);
+    font: 700 .58rem/1.15 var(--mono);
+    letter-spacing: .15em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin-top: 4px;
+    font: 900 clamp(1.35rem, 2.4vw, 1.7rem)/.95 var(--display);
+    letter-spacing: .07em;
+    white-space: nowrap;
+  }
+  h1 b { color: var(--heat); }
+  .brand-sub { margin-top: 5px; color: var(--faint); font: 700 .55rem var(--mono); letter-spacing: .12em; }
+  .control-bank { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+  .control-row { display: flex; align-items: center; gap: 7px; }
+
+  .primary-actions { display: grid; grid-template-columns: repeat(2, minmax(122px, 1fr)); gap: 8px; }
+  .compound-control {
+    min-height: 56px;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .compound-control .action-label { color: inherit; font: 900 .72rem var(--display); letter-spacing: .085em; }
+  .control-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font: 800 .56rem var(--mono); letter-spacing: .08em; }
+  .compound-control[aria-pressed="true"] .control-state { color: var(--safe); }
+
+  .stage-cluster { min-width: 0; justify-self: end; }
+  .stage-cluster .control-label { display: block; margin-block-end: 5px; text-align: end; }
+  .stages { display: grid; grid-template-columns: repeat(4, minmax(58px, 72px)); gap: 4px; }
+  .stage {
+    position: relative;
+    min-height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid var(--steel);
+    background: var(--iron-2);
+    color: #b8c0c3;
+    font: 800 .62rem var(--mono);
+  }
+  .stage i, .lamp {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--heat);
+    box-shadow: 0 0 8px rgb(255 118 39 / .7);
+  }
+  .stage.ok i, .lamp.ok { background: var(--safe); box-shadow: 0 0 8px rgb(101 223 142 / .65); }
+
+  .main-area { min-height: 0; display: flex; overflow: hidden; }
+
+  .statusbar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-inline: 14px;
+    border-top: 2px solid var(--steel);
+    background: #111315;
+    color: var(--muted);
+    font: 700 .6rem var(--mono);
+    letter-spacing: .07em;
+  }
+  .status-tag { min-height: 21px; display: inline-flex; align-items: center; gap: 6px; padding-inline: 8px; border: 1px solid var(--steel); background: var(--iron-2); }
+  .statusbar .spacer { flex: 1; }
+  .statusbar b { color: var(--faint); font-size: .54rem; }
+  .system-nominal { color: var(--safe); }
+}
+
+@layer controls {
+  :is(button, select, input, summary):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .physical {
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: 14px;
+    border: 2px solid var(--steel);
+    border-bottom-color: #090a0b;
+    background: linear-gradient(#3a3f42, #222629);
+    box-shadow: inset 0 1px #747c81, 0 2px 0 #070808;
+    color: var(--text);
+    font: 900 .7rem var(--display);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    transition: color 140ms ease-out, border-color 140ms ease-out, background 140ms ease-out;
+  }
+  .physical:hover:not(:disabled) { border-color: var(--heat); color: var(--heat-hi); }
+  .physical:active:not(:disabled) { background: #171a1c; box-shadow: inset 0 2px 4px #050606; }
+  .physical:disabled { opacity: .42; cursor: not-allowed; }
+  .physical.safe { border-color: var(--safe-dim); color: var(--safe); }
+  .physical.hot { border-color: var(--heat-dim); color: var(--heat-hi); }
+  .physical.danger { border-color: var(--danger-dim); color: #ffb7b1; background: linear-gradient(#522522, #2c1a19); }
+  .physical.small { min-height: 30px; padding-inline: 10px; font-size: .61rem; }
+  .physical.full { width: 100%; }
+
+  .state-readout {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-inline: 10px;
+    border: 1px solid var(--steel);
+    background: #101214;
+    color: var(--text);
+    font: 800 .66rem var(--mono);
+  }
+  .voice-gate { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+  .carrier {
+    position: relative;
+    min-width: 0;
+    height: 26px;
+    border: 3px solid #3b4144;
+    outline: 1px solid #070808;
+    background:
+      linear-gradient(rgb(255 118 39 / .07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 118 39 / .07) 1px, transparent 1px),
+      #080a0a;
+    background-size: 18px 12px;
+    overflow: hidden;
+  }
+  .carrier span { position: absolute; top: 2px; left: 7px; color: var(--heat-hi); font: 700 .5rem var(--mono); }
+  .wave { position: absolute; inset: 50% 6px auto; height: 2px; background: var(--heat); opacity: .75; clip-path: polygon(0 45%, 8% 45%, 12% 0, 16% 100%, 21% 45%, 33% 45%, 38% 10%, 44% 80%, 49% 45%, 62% 45%, 68% 0, 74% 100%, 79% 45%, 100% 45%, 100% 55%, 79% 55%, 74% 100%, 68% 10%, 62% 55%, 49% 55%, 44% 90%, 38% 20%, 33% 55%, 21% 55%, 16% 100%, 12% 10%, 8% 55%, 0 55%); }
+
+  .field { margin-block-end: 10px; }
+  .field label { display: block; margin-block-end: 4px; color: var(--muted); font: 700 .58rem var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  select, input[type="text"], input[type="number"] {
+    width: 100%;
+    min-height: 36px;
+    padding-inline: 9px;
+    border: 1px solid var(--steel-hi);
+    background: #090b0c;
+    color: var(--text);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--heat); }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--heat); }
+}
+
+@layer content {
+  .event-panel { min-width: 0; flex: 1; display: grid; grid-template-rows: auto auto minmax(0, 1fr); border-inline-end: 2px solid var(--steel); background: var(--screen); }
+  .event-head {
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--steel);
+    background: var(--iron-2);
+  }
+  .event-title { min-width: 125px; }
+  h2 { font: 900 .8rem var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .event-title h2 { margin-top: 3px; font-size: 1rem; }
+  .filters { display: flex; gap: 4px; }
+  .filter {
+    min-height: 30px;
+    padding-inline: 9px;
+    border: 1px solid var(--steel);
+    background: #121416;
+    color: var(--muted);
+    font: 700 .6rem var(--mono);
+  }
+  .filter:hover { border-color: var(--steel-hi); color: var(--text); }
+  .filter[aria-pressed="true"] { border-color: var(--safe-dim); color: var(--safe); background: rgb(36 110 66 / .13); }
+  .filter[aria-pressed="true"]::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-end: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 5px currentColor; }
+  .copy-button { margin-inline-start: auto; }
+
+  .voice-monitor {
+    min-height: 38px;
+    display: grid;
+    grid-template-columns: 104px minmax(120px, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--steel);
+    background: #111315;
+  }
+  .monitor-title { color: var(--heat-hi); font: 900 .61rem var(--display); letter-spacing: .1em; }
+  .monitor-readout { color: var(--muted); font: 700 .57rem var(--mono); white-space: nowrap; }
+  .vad-readout { display: inline-flex; align-items: center; gap: 6px; color: var(--safe); }
+
+  .event-log {
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 13px;
+    color: #aeb7ba;
+    background:
+      repeating-linear-gradient(0deg, transparent 0 21px, rgb(255 118 39 / .035) 21px 22px),
+      linear-gradient(90deg, transparent 0 34px, rgb(255 118 39 / .025) 34px 35px),
+      #080909;
+    font: .67rem/1.72 var(--mono);
+    scrollbar-color: var(--heat-dim) #080909;
+  }
+  .log-line { min-height: 21px; border-bottom: 1px solid #1e2224; }
+  .log-line time { color: #657076; }
+  .log-line[data-kind="speech"] { color: var(--heat-hi); }
+  .log-line[data-kind="stt"] { color: #ff9c65; }
+  .log-line[data-kind="cmd"] { color: var(--safe); }
+  .log-line[data-kind="error"] { color: var(--danger); }
+
+  .settings-shell { width: 304px; min-width: 36px; display: flex; overflow: hidden; background: var(--iron-2); transition: width 180ms ease-out; }
+  .settings-shell.collapsed { width: 36px; }
+  .collapse {
+    width: 36px;
+    min-width: 36px;
+    border: 0;
+    border-inline-end: 1px solid var(--steel);
+    background: var(--iron-3);
+    color: var(--muted);
+  }
+  .collapse:hover { color: var(--heat-hi); background: #34291f; }
+  .collapse svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: transform 180ms ease-out; }
+  .settings-shell.collapsed .collapse svg { transform: rotate(180deg); }
+  .settings-panel { min-width: 266px; flex: 1; overflow-y: auto; padding: 11px; scrollbar-color: var(--steel-hi) var(--iron-2); }
+  .settings-shell.collapsed .settings-panel { visibility: hidden; }
+  .settings-title { margin-block-end: 9px; padding-inline-start: 9px; border-inline-start: 4px solid var(--heat); }
+  .settings-title h2 { margin-top: 3px; font-size: 1rem; }
+  .quick-actions { display: grid; gap: 6px; margin-block: 3px 9px; }
+  .tool-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tool-button small { color: var(--muted); font: 700 .5rem var(--mono); letter-spacing: .06em; }
+  .tool-button .tool-status { display: inline-flex; align-items: center; gap: 5px; color: var(--safe); }
+
+  details { margin-block-end: 6px; border: 1px solid var(--steel); background: var(--iron-2); }
+  summary {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 9px;
+    cursor: pointer;
+    color: var(--text);
+    background: var(--iron-3);
+    font: 900 .68rem var(--display);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  summary::marker { color: var(--heat); }
+  details[open] summary { border-bottom: 1px solid var(--steel); color: var(--heat-hi); }
+  .details-body { padding: 9px; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 7px; padding-block: 3px; color: var(--muted); font: .59rem var(--mono); }
+  .kv b { max-width: 138px; color: var(--text); font-weight: 700; text-align: end; overflow-wrap: anywhere; }
+  .metrics-title { margin: 12px 0 6px; color: var(--heat-hi); }
+  .metric { display: grid; grid-template-columns: 76px 1fr 40px; align-items: center; gap: 6px; min-height: 22px; color: var(--muted); font: .58rem var(--mono); }
+  .metric-bar { height: 6px; border: 1px solid #090a0b; background: #0b0c0d; }
+  .metric-fill { display: block; height: 100%; width: var(--value); background: var(--heat); box-shadow: 0 0 6px rgb(255 118 39 / .45); }
+  .metric.error .metric-fill { background: var(--danger); }
+  .metric b { color: var(--heat-hi); text-align: end; }
+}
+
+@layer dialogs {
+  dialog {
+    width: min(900px, calc(100vw - 40px));
+    max-height: calc(100dvh - 40px);
+    padding: 0;
+    border: 2px solid var(--heat-dim);
+    background: var(--iron);
+    color: var(--text);
+    box-shadow: 0 26px 80px rgb(0 0 0 / .75), 0 0 0 1px #050606;
+  }
+  dialog::backdrop { background: rgb(2 3 3 / .78); backdrop-filter: blur(2px); }
+  .dialog-head { min-height: 55px; display: flex; align-items: center; gap: 12px; padding: 10px 13px; border-bottom: 1px solid var(--steel); background: var(--iron-3); }
+  .dialog-head h2 { color: var(--heat-hi); font-size: 1rem; }
+  .dialog-head p { margin-top: 3px; color: var(--muted); font: .6rem var(--mono); }
+  .dialog-head .physical { margin-inline-start: auto; }
+  .dialog-body { max-height: calc(100dvh - 180px); overflow: auto; padding: 12px; background: var(--iron); }
+  .dialog-footer { min-height: 58px; display: flex; align-items: center; gap: 8px; padding: 9px 13px; border-top: 1px solid var(--steel); background: var(--iron-3); }
+  .dialog-footer .note { margin-inline-start: auto; color: var(--heat-hi); font: .59rem var(--mono); }
+  .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  fieldset { min-width: 0; margin: 0; padding: 11px; border: 1px solid var(--steel); background: var(--iron-2); }
+  legend { padding-inline: 6px; color: var(--heat-hi); font: 900 .68rem var(--display); letter-spacing: .09em; }
+  .form-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 42px; }
+  .form-row label { color: var(--muted); font: .61rem var(--mono); }
+  .check-row { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text); font-size: .7rem; }
+
+  .obs-tabs { display: flex; gap: 5px; margin-block-end: 10px; border-bottom: 1px solid var(--steel); }
+  .obs-tab { min-height: 36px; padding-inline: 15px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 900 .68rem var(--display); letter-spacing: .08em; }
+  .obs-tab[aria-pressed="true"] { border-color: var(--heat); color: var(--heat-hi); }
+  .obs-page[hidden] { display: none; }
+  .obs-layout { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(320px, 1.15fr); gap: 12px; }
+  .server-status { display: flex; align-items: center; gap: 7px; color: var(--safe); font: 700 .62rem var(--mono); }
+  .steps { padding-inline-start: 19px; color: var(--muted); font: .64rem/1.65 var(--mono); }
+  .preview {
+    min-height: 260px;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    border: 1px solid var(--steel);
+    background: #070808;
+  }
+  .preview-head { padding: 8px 10px; border-bottom: 1px solid var(--steel); color: var(--muted); font: .58rem var(--mono); }
+  .preview-body { display: grid; align-content: end; gap: 6px; padding: 12px; background: radial-gradient(circle at 50% 20%, rgb(255 118 39 / .08), transparent 45%); }
+  .preview-line { padding: 6px 8px; border-inline-start: 2px solid var(--heat); color: #b9c0c2; background: #111416; font: .59rem var(--mono); }
+  .preview-line.cmd { border-color: var(--safe); color: var(--safe); }
+}
+
+@layer responsive {
+  @media (max-width: 790px) {
+    .command-deck { grid-template-columns: minmax(178px, .75fr) minmax(250px, 1fr); }
+    .stage-cluster { grid-column: 1 / -1; justify-self: stretch; }
+    .stage-cluster .control-label { text-align: start; }
+    .stages { grid-template-columns: repeat(4, 1fr); }
+    .brand-sub { display: none; }
+    .settings-shell { width: min(284px, 43vw); }
+    .settings-panel { min-width: calc(min(284px, 43vw) - 36px); }
+    .filter { padding-inline: 6px; }
+    .event-title { min-width: 105px; }
+    .settings-grid, .obs-layout { grid-template-columns: 1fr; }
+  }
+  @media (max-height: 520px) {
+    .command-deck { padding-block: 7px; }
+    .event-head { min-height: 46px; }
+    .voice-monitor { min-height: 32px; padding-block: 3px; }
+  }
+  @media (pointer: coarse) {
+    .physical, .filter, summary, .collapse { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .physical, .settings-shell, .collapse svg { transition: none; }
+  }
+  @media (forced-colors: active) {
+    .lamp, .stage i, .metric-fill { forced-color-adjust: none; }
+  }
+}
+</style>
+</head>
+<body>
+<div class="window" id="app-shell">
+  <div class="titlebar">
+    MECH-COMM: TACTICAL COMBAT CONSOLE
+    <div class="window-actions" aria-label="Window controls">
+      <button type="button" aria-label="Minimize window"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 11.5h10"/></svg></button>
+      <button type="button" aria-label="Maximize window"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9"/></svg></button>
+      <button type="button" aria-label="Close window"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+    </div>
+  </div>
+
+  <header class="command-deck">
+    <div class="brand"><span class="kicker">MCC / RCB-09</span><h1>MECH-<b>COMM</b></h1><span class="brand-sub">COMBAT VOICE LINK</span></div>
+    <div class="primary-actions">
+      <button class="physical safe compound-control" id="comms-toggle" type="button" aria-pressed="false" aria-label="Start communications. Current status: idle"><span class="action-label">START COMMS</span><span class="control-state"><i class="lamp"></i><span id="pipeline-state">IDLE</span></span></button>
+      <button class="physical hot compound-control" id="gate-toggle" type="button" aria-pressed="true" aria-label="Mute voice command output. Current status: armed"><span class="action-label">VOICE ARMED</span><span class="control-state"><i class="lamp ok"></i><span id="gate-state">OUTPUT ENABLED</span></span></button>
+    </div>
+    <section class="stage-cluster" aria-label="System pipeline status"><span class="control-label">SYSTEM PIPELINE</span><div class="stages"><span class="stage ok"><i></i>MIC</span><span class="stage ok"><i></i>VAD</span><span class="stage"><i></i>STT</span><span class="stage ok"><i></i>KEY</span></div></section>
+  </header>
+
+  <main class="main-area">
+    <section class="event-panel" aria-labelledby="event-title">
+      <header class="event-head">
+        <div class="event-title"><span class="eyebrow">LIVE TELEMETRY</span><h2 id="event-title">Combat Event Log</h2></div>
+        <nav class="filters" aria-label="Event filters"><button class="filter" type="button" aria-pressed="true" data-filter="audio">Audio</button><button class="filter" type="button" aria-pressed="true" data-filter="speech">Speech</button><button class="filter" type="button" aria-pressed="true" data-filter="stt">STT</button><button class="filter" type="button" aria-pressed="true" data-filter="cmd">Cmd</button><button class="filter" type="button" aria-pressed="true" data-filter="error">Err</button></nav>
+        <button class="physical small copy-button" id="copy-log" type="button">COPY</button>
+      </header>
+      <section class="voice-monitor" aria-label="Voice input monitor"><span class="monitor-title">VOICE INPUT</span><div class="carrier" role="img" aria-label="Voice input waveform in standby"><span>STANDBY / NO CARRIER</span><i class="wave"></i></div><span class="monitor-readout" id="level-readout">LEVEL — dB</span><span class="monitor-readout vad-readout"><i class="lamp ok"></i><span id="vad-state">VAD READY</span></span></section>
+      <div class="event-log" id="event-log" tabindex="0">
+        <p class="log-line" data-kind="audio"><time>18:42:11.204</time> AUDIO carrier acquired / helmet array / -18.4 dB</p>
+        <p class="log-line" data-kind="speech"><time>18:42:11.553</time> SPEECH segment opened / pre-buffer 120 ms</p>
+        <p class="log-line" data-kind="stt"><time>18:42:11.889</time> STT FINAL “all lance form on me” / confidence 0.94</p>
+        <p class="log-line" data-kind="cmd"><time>18:42:11.902</time> COMMAND squad.select_all → F1</p>
+        <p class="log-line" data-kind="cmd"><time>18:42:12.041</time> COMMAND squad.follow_me → F2</p>
+        <p class="log-line" data-kind="audio"><time>18:42:12.210</time> INPUT sequence complete / 2 keys / 42 ms</p>
+        <p class="log-line" data-kind="speech"><time>18:42:14.770</time> VAD carrier clear / standby</p>
+        <p class="log-line" data-kind="stt"><time>18:42:18.311</time> STT FINAL “target my enemy” / confidence 0.91</p>
+        <p class="log-line" data-kind="cmd"><time>18:42:18.329</time> COMMAND target.attack → F1</p>
+        <p class="log-line" data-kind="error"><time>18:42:21.012</time> WARN low-confidence partial rejected / 0.32</p>
+      </div>
+    </section>
+
+    <aside class="settings-shell" id="settings-shell" aria-label="Configuration and metrics">
+      <button class="collapse" id="collapse-settings" type="button" aria-expanded="true" aria-controls="settings-panel" title="Collapse settings"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+      <div class="settings-panel" id="settings-panel">
+        <div class="settings-title"><span class="eyebrow">CONSOLE CONFIGURATION</span><h2>Settings</h2></div>
+        <div class="quick-actions">
+          <button class="physical hot full tool-button" type="button" commandfor="advanced-dialog" command="show-modal"><span>ADVANCED SETTINGS</span><small>ENGINE &amp; INPUT</small></button>
+          <button class="physical full tool-button" type="button" commandfor="obs-dialog" command="show-modal"><span>OBS SETUP</span><small class="tool-status"><i class="lamp ok"></i>SERVER ON</small></button>
+        </div>
+
+        <details open><summary>Audio</summary><div class="details-body"><div class="field"><label for="main-device">Device</label><select id="main-device"><option>Helmet Array (Default)</option><option>USB Audio Device</option></select></div></div></details>
+        <details open><summary>Command Profile</summary><div class="details-body"><div class="field"><label for="main-profile">Active profile</label><select id="main-profile"><option>mw5-lance-operations</option><option>mw5-infantry</option></select></div><button class="physical hot small full" type="button">RELOAD PROFILE</button></div></details>
+        <details open><summary>VAD</summary><div class="details-body"><div class="kv"><span>Threshold</span><b>0.52</b></div><div class="kv"><span>Pre-buffer</span><b>120 ms</b></div><div class="kv"><span>Min speech</span><b>180 ms</b></div><div class="kv"><span>Min silence</span><b>420 ms</b></div></div></details>
+        <details open><summary>STT</summary><div class="details-body"><div class="kv"><span>Engine</span><b>sherpa</b></div><div class="kv"><span>Mode</span><b>streaming_transducer</b></div><div class="kv"><span>Language</span><b>ru</b></div><div class="kv"><span>Hotwords score</span><b>1.50</b></div></div></details>
+        <details><summary>Keyboard</summary><div class="details-body"><div class="kv"><span>Mode</span><b>Scan code</b></div><div class="kv"><span>Delay</span><b>25 ms</b></div></div></details>
+
+        <h3 class="metrics-title">SYSTEM METRICS</h3>
+        <div class="metric"><span>Avg latency</span><i class="metric-bar"><i class="metric-fill" style="--value:22%"></i></i><b>42 ms</b></div>
+        <div class="metric"><span>Commands</span><i class="metric-bar"><i class="metric-fill" style="--value:68%"></i></i><b>128</b></div>
+        <div class="metric error"><span>Errors</span><i class="metric-bar"><i class="metric-fill" style="--value:12%"></i></i><b>3</b></div>
+        <div class="metric"><span>Dropped</span><i class="metric-bar"><i class="metric-fill" style="--value:2%"></i></i><b>0</b></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="statusbar"><span class="status-tag">MC/0.1.0</span><span class="spacer"></span><span><b>UP</b> 00:24:18</span><span><b>RATE</b> 16000 Hz</span><span><b>FRAME</b> 30 ms</span><span><b>LAT</b> 42 ms</span><span class="system-nominal">ALL SYSTEMS NOMINAL</span></footer>
+</div>
+
+<dialog id="advanced-dialog" closedby="any" aria-labelledby="advanced-title">
+  <header class="dialog-head"><div><h2 id="advanced-title">Advanced Settings</h2><p>Risky engine parameters — applied as one configuration transaction.</p></div><button class="physical small" type="button" commandfor="advanced-dialog" command="close">CLOSE</button></header>
+  <div class="dialog-body">
+    <div class="settings-grid">
+      <fieldset><legend>STT CORE</legend><div class="form-row"><label for="adv-engine">Engine</label><select id="adv-engine"><option>sherpa</option><option>vosk</option></select></div><div class="form-row"><label for="adv-mode">Sherpa mode</label><select id="adv-mode"><option>streaming_transducer</option><option>offline_transducer</option></select></div><div class="form-row"><label for="adv-model">Model directory</label><input id="adv-model" type="text" value="models/sherpa-ru"></div><div class="form-row"><label for="adv-threads">Threads</label><input id="adv-threads" type="number" min="1" max="16" value="4"></div><div class="form-row"><label for="adv-hotwords">Hotwords score</label><input id="adv-hotwords" type="number" step="0.1" value="1.5"></div></fieldset>
+      <fieldset><legend>VAD / SILERO</legend><div class="form-row"><label for="adv-threshold">Threshold</label><input id="adv-threshold" type="range" min="0" max="1" step="0.01" value="0.52"></div><div class="form-row"><label for="adv-prebuffer">Pre-buffer</label><input id="adv-prebuffer" type="number" value="120"></div><div class="form-row"><label for="adv-speech">Min speech</label><input id="adv-speech" type="number" value="180"></div><div class="form-row"><label for="adv-silence">Min silence</label><input id="adv-silence" type="number" value="420"></div><div class="form-row"><label for="adv-vad-model">Silero ONNX</label><input id="adv-vad-model" type="text" value="models/silero_vad.onnx"></div></fieldset>
+      <fieldset><legend>AUDIO / RISKY</legend><div class="form-row"><label for="adv-rate">Sample rate</label><input id="adv-rate" type="number" value="16000"></div><div class="form-row"><label for="adv-frame">Frame size</label><input id="adv-frame" type="number" value="30"></div><label class="check-row" for="adv-aec"><input id="adv-aec" type="checkbox" checked> Enable acoustic suppression</label></fieldset>
+      <fieldset><legend>KEYBOARD BUS</legend><div class="form-row"><label for="adv-kb-mode">Mode</label><select id="adv-kb-mode"><option>scan_code</option><option>scan_code_with_extended</option><option>vk</option></select></div><div class="form-row"><label for="adv-delay">Default delay</label><input id="adv-delay" type="number" value="25"></div></fieldset>
+    </div>
+  </div>
+  <footer class="dialog-footer"><button class="physical safe" type="button" commandfor="advanced-dialog" command="close">APPLY</button><button class="physical danger" type="button" commandfor="advanced-dialog" command="close">CANCEL</button><span class="note">UNSAVED RISKY CHANGES</span></footer>
+</dialog>
+
+<dialog id="obs-dialog" closedby="any" aria-labelledby="obs-title">
+  <header class="dialog-head"><div><h2 id="obs-title">OBS Dock &amp; Overlay</h2><p>Configure the local operator dock and stream overlay.</p></div><button class="physical small" type="button" commandfor="obs-dialog" command="close">CLOSE</button></header>
+  <div class="dialog-body">
+    <nav class="obs-tabs" aria-label="OBS sections"><button class="obs-tab" type="button" aria-pressed="true" data-obs-page="setup">SETUP</button><button class="obs-tab" type="button" aria-pressed="false" data-obs-page="appearance">APPEARANCE</button></nav>
+    <section class="obs-page obs-layout" data-page="setup">
+      <fieldset><legend>DOCK SERVER</legend><label class="check-row" for="obs-enabled"><input id="obs-enabled" type="checkbox" checked> Enable local OBS server</label><div class="form-row"><label for="obs-port">Listen port</label><input id="obs-port" type="number" value="17891"></div><div class="field"><label for="obs-dock-url">Dock URL</label><input id="obs-dock-url" type="text" readonly value="http://127.0.0.1:17891/dock"></div><div class="field"><label for="obs-overlay-url">Stream overlay URL</label><input id="obs-overlay-url" type="text" readonly value="http://127.0.0.1:17891/overlay"></div><p class="server-status"><i class="lamp ok"></i> SERVER RUNNING / LOCAL ONLY</p><ol class="steps"><li>Open OBS → Docks → Custom Browser Docks.</li><li>Paste the Dock URL.</li><li>Use the overlay URL as a Browser Source.</li></ol></fieldset>
+      <div class="preview"><div class="preview-head">DOCK PREVIEW / 420 × 280</div><div class="preview-body"><p class="preview-line">STT “all lance form on me”</p><p class="preview-line cmd">COMMAND squad.follow_me → F2</p></div></div>
+    </section>
+    <section class="obs-page obs-layout" data-page="appearance" hidden>
+      <fieldset><legend>APPEARANCE</legend><div class="form-row"><label for="obs-layout">Layout</label><select id="obs-layout"><option>Vertical</option><option>Horizontal</option></select></div><div class="form-row"><label for="obs-density">Density</label><select id="obs-density"><option>Normal</option><option>Compact</option></select></div><div class="form-row"><label for="obs-log-mode">Log mode</label><select id="obs-log-mode"><option>Mirror app filters</option><option>Stream</option><option>Debug</option></select></div><div class="form-row"><label for="obs-max">Max events</label><input id="obs-max" type="number" value="40"></div><div class="form-row"><label for="obs-font">Font size</label><input id="obs-font" type="number" value="13"></div></fieldset>
+      <div class="preview"><div class="preview-head">APPEARANCE PREVIEW</div><div class="preview-body"><p class="preview-line">VOICE CARRIER / ACTIVE</p><p class="preview-line">STT “target my enemy”</p><p class="preview-line cmd">COMMAND target.attack → F1</p></div></div>
+    </section>
+  </div>
+  <footer class="dialog-footer"><button class="physical safe" type="button" commandfor="obs-dialog" command="close">SAVE</button><button class="physical danger" type="button" commandfor="obs-dialog" command="close">CANCEL</button></footer>
+</dialog>
+
+<script>
+const comms = document.querySelector('#comms-toggle');
+const pipelineState = document.querySelector('#pipeline-state');
+const carrierLabel = document.querySelector('.carrier span');
+const levelReadout = document.querySelector('#level-readout');
+const vadState = document.querySelector('#vad-state');
+
+comms.addEventListener('click', () => {
+  const running = comms.getAttribute('aria-pressed') !== 'true';
+  comms.setAttribute('aria-pressed', String(running));
+  comms.setAttribute('aria-label', running ? 'Stop communications. Current status: running' : 'Start communications. Current status: idle');
+  comms.querySelector('.action-label').textContent = running ? 'STOP COMMS' : 'START COMMS';
+  comms.classList.toggle('safe', !running);
+  comms.classList.toggle('danger', running);
+  comms.querySelector('.lamp').classList.toggle('ok', running);
+  pipelineState.textContent = running ? 'RUNNING' : 'IDLE';
+  carrierLabel.textContent = running ? 'LISTENING / VOICE CARRIER' : 'STANDBY / NO CARRIER';
+  levelReadout.textContent = running ? 'LEVEL -18.4 dB' : 'LEVEL — dB';
+  vadState.textContent = running ? 'VAD ACTIVE' : 'VAD READY';
+});
+
+document.querySelector('#gate-toggle').addEventListener('click', (event) => {
+  const button = event.currentTarget;
+  const armed = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', String(armed));
+  button.setAttribute('aria-label', armed ? 'Mute voice command output. Current status: armed' : 'Arm voice command output. Current status: muted');
+  button.querySelector('.action-label').textContent = armed ? 'VOICE ARMED' : 'VOICE MUTED';
+  button.querySelector('#gate-state').textContent = armed ? 'OUTPUT ENABLED' : 'OUTPUT BLOCKED';
+  button.classList.toggle('hot', armed);
+  button.classList.toggle('danger', !armed);
+  button.querySelector('.lamp').classList.toggle('ok', armed);
+});
+
+document.querySelectorAll('[data-filter]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const enabled = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(enabled));
+    document.querySelectorAll(`[data-kind="${button.dataset.filter}"]`).forEach((line) => {
+      line.hidden = !enabled;
+    });
+  });
+});
+
+document.querySelector('#copy-log').addEventListener('click', (event) => {
+  event.currentTarget.textContent = 'COPIED';
+  window.setTimeout(() => { event.currentTarget.textContent = 'COPY'; }, 1000);
+});
+
+document.querySelector('#collapse-settings').addEventListener('click', (event) => {
+  const shell = document.querySelector('#settings-shell');
+  const expanded = event.currentTarget.getAttribute('aria-expanded') !== 'true';
+  event.currentTarget.setAttribute('aria-expanded', String(expanded));
+  event.currentTarget.title = expanded ? 'Collapse settings' : 'Expand settings';
+  shell.classList.toggle('collapsed', !expanded);
+});
+
+document.querySelectorAll('[data-obs-page]').forEach((button) => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[data-obs-page]').forEach((tab) => tab.setAttribute('aria-pressed', String(tab === button)));
+    document.querySelectorAll('[data-page]').forEach((page) => { page.hidden = page.dataset.page !== button.dataset.obsPage; });
+  });
+});
+
+if (!('commandForElement' in HTMLButtonElement.prototype)) {
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button[commandfor]');
+    if (!button) return;
+    const target = document.getElementById(button.getAttribute('commandfor'));
+    if (!target) return;
+    if (button.getAttribute('command') === 'show-modal' && !target.open) target.showModal();
+    if (button.getAttribute('command') === 'close' && target.open) target.close();
+  });
+}
+
+const previewDialog = new URLSearchParams(window.location.search).get('dialog');
+const previewTarget = previewDialog && document.getElementById(`${previewDialog}-dialog`);
+if (previewTarget instanceof HTMLDialogElement && !previewTarget.open) previewTarget.showModal();
+</script>
+</body>
+</html>

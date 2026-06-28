@@ -12,16 +12,20 @@ export function Section({
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const bodyId = `section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <div className="section">
-      <div
+    <section className="section">
+      <button
+        aria-controls={bodyId}
+        aria-expanded={open}
         className={`section-header ${open ? "open" : ""}`}
+        type="button"
         onClick={onToggle}
       >
         {title}
-      </div>
-      {open && <div className="section-body">{children}</div>}
-    </div>
+      </button>
+      {open && <div className="section-body" id={bodyId}>{children}</div>}
+    </section>
   );
 }
 

@@ -39,15 +39,16 @@ export function App() {
 
   return (
     <div className="bezel">
+      <a className="skip-link" href="#main-console">Skip to event log</a>
       <Titlebar />
       {snap ? (
         <>
           <TopControls snap={snap} />
           {snap.last_error && <ErrorBanner message={snap.last_error} />}
-          <div className="main-area">
+          <main className="main-area" id="main-console" tabIndex={-1}>
             <EventLog snap={snap} />
             <SidePanel snap={snap} />
-          </div>
+          </main>
           <StatusBar snap={snap} />
           {advancedOpen && <AdvancedSettingsModal snap={snap} />}
           {firstRunOpen && <FirstRunModal snap={snap} />}
