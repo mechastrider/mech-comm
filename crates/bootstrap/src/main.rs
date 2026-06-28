@@ -15,18 +15,18 @@ use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
-    KeyboardController, PresetRepository, SttEngine, SystemClock, SystemCommandEffects,
+    KeyboardController, ProfileRepository, SttEngine, SystemClock, SystemCommandEffects,
     VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadProfileUseCase, ProfileBuffers,
     SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandNode, CommandSchema,
     RecognitionResult, RecognizedCommand, VadResult,
 };
-use mech_comm_infrastructure::command::InfrastructurePresetComposition;
+use mech_comm_infrastructure::command::InfrastructureProfileComposition;
 use mech_comm_infrastructure::config::{MemoryConfigRepository, YamlConfigRepository};
 use mech_comm_presentation_core::app_view_state::{ApplyJob, SharedViewState};
 use mech_comm_presentation_core::controller::{
@@ -129,15 +129,15 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
 
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
-    let preset_buffers = PresetBuffers {
+    let profile_buffers = ProfileBuffers {
         schemas,
         command_nodes,
     };
-    let preset_repo: Arc<dyn PresetRepository> = Arc::new(FakePresetRepo);
-    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        preset_repo,
-        Arc::new(InfrastructurePresetComposition),
-        preset_buffers,
+    let profile_repo: Arc<dyn ProfileRepository> = Arc::new(FakeProfileRepo);
+    let load_profile_uc = Arc::new(LoadProfileUseCase::new(
+        profile_repo,
+        Arc::new(InfrastructureProfileComposition),
+        profile_buffers,
         stt.clone(),
     ));
 
@@ -154,7 +154,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         execute_uc,
         event_sink: sink,
         audio,
-        load_preset_uc,
+        load_profile_uc,
         view_state,
         voice_input_enabled,
         settings,
@@ -198,8 +198,8 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     #[cfg(not(target_os = "windows"))]
     let keyboard: Arc<dyn KeyboardController> =
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController);
-    let preset_repo: Arc<dyn PresetRepository> =
-        Arc::new(mech_comm_infrastructure::command::JsonPresetRepository::with_default_dir());
+    let profile_repo: Arc<dyn ProfileRepository> =
+        Arc::new(mech_comm_infrastructure::command::JsonProfileRepository::with_default_dir());
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
@@ -242,14 +242,14 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
 
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
 
-    let preset_buffers = PresetBuffers {
+    let profile_buffers = ProfileBuffers {
         schemas,
         command_nodes,
     };
-    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        preset_repo.clone(),
-        Arc::new(InfrastructurePresetComposition),
-        preset_buffers,
+    let load_profile_uc = Arc::new(LoadProfileUseCase::new(
+        profile_repo.clone(),
+        Arc::new(InfrastructureProfileComposition),
+        profile_buffers,
         stt.clone(),
     ));
 
@@ -267,7 +267,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         execute_uc,
         event_sink: sink,
         audio,
-        load_preset_uc,
+        load_profile_uc,
         view_state,
         voice_input_enabled,
         settings,
@@ -445,16 +445,16 @@ impl CommandAnalyzer for FakeAnalyzer {
     }
 }
 
-struct FakePresetRepo;
+struct FakeProfileRepo;
 
-impl PresetRepository for FakePresetRepo {
-    fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+impl ProfileRepository for FakeProfileRepo {
+    fn load_profile(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
         Ok(vec![])
     }
-    fn list_presets(&self) -> AppResult<Vec<String>> {
+    fn list_profiles(&self) -> AppResult<Vec<String>> {
         Ok(vec![])
     }
-    fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+    fn save_profile(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
         Ok(())
     }
 }

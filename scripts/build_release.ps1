@@ -62,12 +62,12 @@ try {
 
     Copy-Item (Join-Path $RsDir "config.example.yaml") $DistPath
 
-    $PresetsDest = Join-Path $DistPath "presets"
-    $TrackedPresets = Join-Path $RepoRoot "presets"
-    if (Test-Path $TrackedPresets) {
-        Copy-Item $TrackedPresets $PresetsDest -Recurse
+    $ProfilesDest = Join-Path $DistPath "profiles"
+    $TrackedProfiles = Join-Path $RepoRoot "profiles"
+    if (Test-Path $TrackedProfiles) {
+        Copy-Item $TrackedProfiles $ProfilesDest -Recurse
     } else {
-        New-Item -ItemType Directory -Path $PresetsDest -Force | Out-Null
+        New-Item -ItemType Directory -Path $ProfilesDest -Force | Out-Null
     }
 
     Copy-Item (Join-Path $RsDir "dist-readme.txt") (Join-Path $DistPath "README.txt")

@@ -249,7 +249,7 @@ fn generate_silence_samples(duration_ms: u64, sample_rate: u32) -> Vec<i16> {
 }
 
 // ---------------------------------------------------------------------------
-// Paths & presets
+// Paths & profiles
 // ---------------------------------------------------------------------------
 
 fn workspace_root() -> PathBuf {

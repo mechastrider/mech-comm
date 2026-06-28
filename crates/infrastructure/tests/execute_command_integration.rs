@@ -3,13 +3,13 @@ use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::PipelineEvent;
 use mech_comm_application::ports::{
-    EventSink, KeyboardController, NoopSystemCommandEffects, PresetRepository,
+    EventSink, KeyboardController, NoopSystemCommandEffects, ProfileRepository,
 };
 use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
 use mech_comm_domain::{AppResult, CommandAction, CommandNode, CommandSchema};
 
 use mech_comm_infrastructure::command::{
-    JsonPresetRepository, PhoneticCommandAnalyzerV3, RussianPhoneticEncoder,
+    JsonProfileRepository, PhoneticCommandAnalyzerV3, RussianPhoneticEncoder,
 };
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 
@@ -105,12 +105,12 @@ fn nodes_from_schemas(schemas: &[CommandSchema]) -> Vec<CommandNode> {
         .collect()
 }
 
-fn presets_dir() -> std::path::PathBuf {
+fn profiles_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(|p| p.parent())
         .unwrap()
-        .join("presets")
+        .join("profiles")
 }
 
 #[test]
@@ -224,9 +224,9 @@ fn execute_no_match_with_real_analyzer() {
 
 #[test]
 fn execute_multi_subject_order_with_real_analyzer() {
-    let repo = JsonPresetRepository::new(presets_dir());
-    let schemas = repo.load_preset("mw5mercs.default").unwrap();
-    let command_nodes = repo.load_preset_nodes("mw5mercs.default").unwrap();
+    let repo = JsonProfileRepository::new(profiles_dir());
+    let schemas = repo.load_profile("mw5mercs.default").unwrap();
+    let command_nodes = repo.load_profile_nodes("mw5mercs.default").unwrap();
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
         Box::new(RussianPhoneticEncoder),
@@ -257,9 +257,9 @@ fn execute_multi_subject_order_with_real_analyzer() {
 
 #[test]
 fn execute_bravo_follow_me_does_not_trigger_tank_command() {
-    let repo = JsonPresetRepository::new(presets_dir());
-    let schemas = repo.load_preset("mw5mercs.default").unwrap();
-    let command_nodes = repo.load_preset_nodes("mw5mercs.default").unwrap();
+    let repo = JsonProfileRepository::new(profiles_dir());
+    let schemas = repo.load_profile("mw5mercs.default").unwrap();
+    let command_nodes = repo.load_profile_nodes("mw5mercs.default").unwrap();
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
         Box::new(RussianPhoneticEncoder),

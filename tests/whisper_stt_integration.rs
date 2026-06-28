@@ -10,10 +10,10 @@ mod whisper_tests {
     use std::time::{Duration, Instant};
 
     use mech_comm_application::dto::{AppConfig, SttConfig};
-    use mech_comm_application::ports::{ConfigRepository, PresetRepository, SttEngine};
+    use mech_comm_application::ports::{ConfigRepository, ProfileRepository, SttEngine};
     use mech_comm_domain::{AudioChunk, RecognitionResult};
     use mech_comm_infrastructure::command::{
-        merge_nodes_with_system, whole_command_phrases, JsonPresetRepository,
+        merge_nodes_with_system, whole_command_phrases, JsonProfileRepository,
     };
     use mech_comm_infrastructure::config::YamlConfigRepository;
     use mech_comm_infrastructure::stt::WhisperSttEngine;
@@ -181,16 +181,16 @@ mod whisper_tests {
         stt
     }
 
-    fn load_prompt_phrases_from_active_preset() -> Vec<String> {
+    fn load_prompt_phrases_from_active_profile() -> Vec<String> {
         let app = load_app_config();
-        let preset_id = app
-            .active_preset_id
+        let profile_id = app
+            .active_profile_id
             .as_deref()
             .unwrap_or("mw5mercs.default");
-        let repo = JsonPresetRepository::with_default_dir();
+        let repo = JsonProfileRepository::with_default_dir();
         let nodes = repo
-            .load_preset_nodes(preset_id)
-            .unwrap_or_else(|e| panic!("failed to load preset nodes {preset_id}: {e}"));
+            .load_profile_nodes(profile_id)
+            .unwrap_or_else(|e| panic!("failed to load profile nodes {profile_id}: {e}"));
         let merged = merge_nodes_with_system(nodes);
         whole_command_phrases(&merged)
     }
@@ -241,8 +241,8 @@ mod whisper_tests {
         let mut engine =
             WhisperSttEngine::new(&make_whisper_config()).expect("create Whisper engine");
         engine
-            .set_command_grammar_phrases(load_prompt_phrases_from_active_preset())
-            .expect("set whisper prompt phrases from active preset");
+            .set_command_grammar_phrases(load_prompt_phrases_from_active_profile())
+            .expect("set whisper prompt phrases from active profile");
 
         let base = fixtures_dir();
         let fixtures = selected_fixtures();

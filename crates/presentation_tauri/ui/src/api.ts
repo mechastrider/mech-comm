@@ -28,8 +28,8 @@ export const completeFirstRun = (draft: AppConfig) =>
   invoke<void>("complete_first_run", { draft });
 export const closeFirstRun = () => invoke<void>("close_first_run");
 
-export const changePreset = (name: string) => invoke<void>("change_preset", { name });
-export const reloadSelectedPreset = () => invoke<void>("reload_selected_preset");
+export const changeProfile = (name: string) => invoke<void>("change_profile", { name });
+export const reloadSelectedProfile = () => invoke<void>("reload_selected_profile");
 export const changeDevice = (deviceId: string) =>
   invoke<void>("change_device", { deviceId });
 

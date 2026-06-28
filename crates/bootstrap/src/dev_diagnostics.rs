@@ -358,7 +358,7 @@ fn event_type(event: &PipelineEvent) -> &'static str {
         PipelineEvent::CommandRecognized { .. } => "command_recognized",
         PipelineEvent::CommandBlocked { .. } => "command_blocked",
         PipelineEvent::CommandExecuted { .. } => "command_executed",
-        PipelineEvent::PresetChanged { .. } => "preset_changed",
+        PipelineEvent::ProfileChanged { .. } => "profile_changed",
         PipelineEvent::Error { .. } => "error",
     }
 }

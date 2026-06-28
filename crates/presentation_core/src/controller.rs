@@ -7,7 +7,7 @@ use mech_comm_application::dto::{
 };
 use mech_comm_application::ports::{AudioCapture, EventSink};
 use mech_comm_application::use_cases::{
-    ExecuteCommandUseCase, LoadPresetUseCase, SettingsUseCase, StartListeningUseCase,
+    ExecuteCommandUseCase, LoadProfileUseCase, SettingsUseCase, StartListeningUseCase,
     StopListeningUseCase,
 };
 
@@ -55,7 +55,7 @@ pub struct UiDependencies {
     pub execute_uc: Arc<ExecuteCommandUseCase>,
     pub event_sink: Arc<dyn EventSink>,
     pub audio: Arc<Mutex<dyn AudioCapture>>,
-    pub load_preset_uc: Arc<LoadPresetUseCase>,
+    pub load_profile_uc: Arc<LoadProfileUseCase>,
     pub view_state: Arc<SharedViewState>,
     pub voice_input_enabled: Arc<AtomicBool>,
     pub settings: Arc<SettingsUseCase>,
@@ -173,13 +173,13 @@ impl UiController {
                 self.discard_risky_settings();
                 self.close_advanced_settings_modal();
             }
-            AppUiCommand::PresetChanged {
+            AppUiCommand::ProfileChanged {
                 name,
                 now_secs,
                 log_switch,
-            } => self.change_preset(&name, now_secs, log_switch),
-            AppUiCommand::ReloadSelectedPreset { now_secs } => {
-                self.reload_selected_preset(now_secs)
+            } => self.change_profile(&name, now_secs, log_switch),
+            AppUiCommand::ReloadSelectedProfile { now_secs } => {
+                self.reload_selected_profile(now_secs)
             }
             AppUiCommand::DeviceChanged {
                 device_id,
@@ -268,9 +268,9 @@ impl UiController {
         }
     }
 
-    /// After [`Self::refresh_devices`] and [`Self::refresh_presets`], mirrors persisted
+    /// After [`Self::refresh_devices`] and [`Self::refresh_profiles`], mirrors persisted
     /// [`mech_comm_application::dto::AppConfig`] into the UI: draft snapshot, microphone
-    /// selection + backend `set_device`, active preset buffers, STT path status.
+    /// selection + backend `set_device`, active profile buffers, STT path status.
     pub fn sync_view_from_persisted_settings(&self, now_secs: f64) {
         let _ = self.deps.settings.sync_draft_from_active();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
@@ -303,8 +303,8 @@ impl UiController {
                 }
             }
 
-            if let Some(name) = cfg.active_preset_id.as_deref() {
-                self.change_preset(name, now_secs, false);
+            if let Some(name) = cfg.active_profile_id.as_deref() {
+                self.change_profile(name, now_secs, false);
             }
         }
 
@@ -315,10 +315,10 @@ impl UiController {
         }
     }
 
-    pub fn refresh_presets(&self) {
-        if let Ok(names) = self.deps.load_preset_uc.list_presets() {
+    pub fn refresh_profiles(&self) {
+        if let Ok(names) = self.deps.load_profile_uc.list_profiles() {
             let mut s = self.write_view();
-            s.presets = names;
+            s.profiles = names;
         }
     }
 
@@ -445,11 +445,11 @@ impl UiController {
             ));
             return;
         };
-        let selected_preset = {
+        let selected_profile = {
             let s = self.read_view();
-            s.selected_preset.clone()
+            s.selected_profile.clone()
         };
-        match write_stt_problem_report(&events, event_id, &config, selected_preset.as_deref()) {
+        match write_stt_problem_report(&events, event_id, &config, selected_profile.as_deref()) {
             Ok(path) => {
                 tracing::info!(path = %path.display(), "STT problem report saved");
             }
@@ -520,17 +520,17 @@ impl UiController {
         self.clear_recoverable_error();
     }
 
-    fn change_preset(&self, name: &str, now_secs: f64, log_switch: bool) {
-        let prev_preset = {
+    fn change_profile(&self, name: &str, now_secs: f64, log_switch: bool) {
+        let prev_profile = {
             let s = self.read_view();
-            s.selected_preset.clone()
+            s.selected_profile.clone()
         };
-        let selection_changed = prev_preset.as_deref() != Some(name);
+        let selection_changed = prev_profile.as_deref() != Some(name);
 
-        let outcome = self.deps.load_preset_uc.execute(name);
-        if !outcome.preset_ready() {
+        let outcome = self.deps.load_profile_uc.execute(name);
+        if !outcome.profile_ready() {
             let detail = outcome.error.unwrap_or_else(|| "unknown error".into());
-            self.report_error(RecoverableError::PresetLoad {
+            self.report_error(RecoverableError::ProfileLoad {
                 name: name.to_string(),
                 detail,
             });
@@ -539,17 +539,17 @@ impl UiController {
 
         {
             let mut s = self.write_view();
-            s.selected_preset = Some(name.to_string());
+            s.selected_profile = Some(name.to_string());
         }
 
         if let Ok(mut cfg) = self.deps.settings.active_snapshot() {
-            cfg.active_preset_id = Some(name.to_string());
+            cfg.active_profile_id = Some(name.to_string());
             if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
-                tracing::error!(error = %e, "failed to persist preset selection");
+                tracing::error!(error = %e, "failed to persist profile selection");
                 let mut s = self.write_view();
-                s.selected_preset = prev_preset;
+                s.selected_profile = prev_profile;
                 drop(s);
-                self.report_error(RecoverableError::PresetPersist(e.to_string()));
+                self.report_error(RecoverableError::ProfilePersist(e.to_string()));
                 return;
             }
         }
@@ -557,21 +557,21 @@ impl UiController {
         self.clear_recoverable_error();
 
         if log_switch && selection_changed {
-            tracing::info!(preset = %name, "preset changed");
-            self.deps.event_sink.emit(PipelineEvent::PresetChanged {
-                preset_id: name.to_string(),
+            tracing::info!(profile = %name, "profile changed");
+            self.deps.event_sink.emit(PipelineEvent::ProfileChanged {
+                profile_id: name.to_string(),
             });
         }
     }
 
-    fn reload_selected_preset(&self, now_secs: f64) {
+    fn reload_selected_profile(&self, now_secs: f64) {
         let selected = {
             let s = self.read_view();
-            s.selected_preset.clone()
+            s.selected_profile.clone()
         };
         if let Some(name) = selected {
-            self.change_preset(&name, now_secs, false);
-            tracing::info!(preset = %name, "preset reloaded");
+            self.change_profile(&name, now_secs, false);
+            tracing::info!(profile = %name, "profile reloaded");
         }
     }
 

@@ -17,8 +17,8 @@ pub enum AppError {
     #[error("config error: {msg}")]
     Config { msg: String },
 
-    #[error("preset error: {msg}")]
-    Preset { msg: String },
+    #[error("profile error: {msg}")]
+    Profile { msg: String },
 
     #[error("invalid argument: {message}")]
     InvalidArgument { message: String },
@@ -84,11 +84,11 @@ mod tests {
     }
 
     #[test]
-    fn display_preset() {
-        let e = AppError::Preset {
+    fn display_profile() {
+        let e = AppError::Profile {
             msg: "missing key".into(),
         };
-        assert_eq!(display(&e), "preset error: missing key");
+        assert_eq!(display(&e), "profile error: missing key");
     }
 
     #[test]
@@ -102,10 +102,10 @@ mod tests {
     #[test]
     fn display_not_found() {
         let e = AppError::NotFound {
-            entity: "Preset".into(),
+            entity: "Profile".into(),
             id: "default".into(),
         };
-        assert_eq!(display(&e), "Preset not found: default");
+        assert_eq!(display(&e), "Profile not found: default");
     }
 
     #[test]

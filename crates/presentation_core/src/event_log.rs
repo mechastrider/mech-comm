@@ -59,8 +59,8 @@ pub(crate) fn format_pipeline_event(event: &PipelineEvent) -> String {
         PipelineEvent::CommandExecuted { schema_id, action } => {
             format!("[Executed] {schema_id} \u{2192} {action}")
         }
-        PipelineEvent::PresetChanged { preset_id } => {
-            format!("[Preset] active={preset_id}")
+        PipelineEvent::ProfileChanged { profile_id } => {
+            format!("[Profile] active={profile_id}")
         }
         PipelineEvent::Error { source, context } => {
             format!("[Error] {source}: {context}")
@@ -122,10 +122,10 @@ mod tests {
             "[Error] vad: timeout"
         );
         assert_eq!(
-            format_pipeline_event(&PipelineEvent::PresetChanged {
-                preset_id: "mw5".into(),
+            format_pipeline_event(&PipelineEvent::ProfileChanged {
+                profile_id: "mw5".into(),
             }),
-            "[Preset] active=mw5"
+            "[Profile] active=mw5"
         );
     }
 

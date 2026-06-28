@@ -3,25 +3,25 @@ use std::sync::{Arc, Mutex, RwLock};
 use mech_comm_domain::{CommandNode, CommandSchema};
 use tracing::{error, warn};
 
-use crate::ports::{PresetComposition, PresetRepository, SttEngine};
+use crate::ports::{ProfileComposition, ProfileRepository, SttEngine};
 
-/// Shared preset data: flat leaf schemas for execution lookup and command tree for compound matching.
+/// Shared profile data: flat leaf schemas for execution lookup and command tree for compound matching.
 #[derive(Clone)]
-pub struct PresetBuffers {
+pub struct ProfileBuffers {
     pub schemas: Arc<RwLock<Vec<CommandSchema>>>,
     pub command_nodes: Arc<RwLock<Vec<CommandNode>>>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct LoadPresetOutcome {
+pub struct LoadProfileOutcome {
     pub schemas_loaded: bool,
     pub nodes_loaded: bool,
     /// First load failure encountered (schemas or command tree).
     pub error: Option<String>,
 }
 
-impl LoadPresetOutcome {
-    pub fn preset_ready(&self) -> bool {
+impl LoadProfileOutcome {
+    pub fn profile_ready(&self) -> bool {
         self.schemas_loaded && self.nodes_loaded
     }
 
@@ -32,36 +32,36 @@ impl LoadPresetOutcome {
     }
 }
 
-pub struct LoadPresetUseCase {
-    preset_repo: Arc<dyn PresetRepository>,
-    composition: Arc<dyn PresetComposition>,
-    buffers: PresetBuffers,
+pub struct LoadProfileUseCase {
+    profile_repo: Arc<dyn ProfileRepository>,
+    composition: Arc<dyn ProfileComposition>,
+    buffers: ProfileBuffers,
     stt: Arc<Mutex<Box<dyn SttEngine>>>,
 }
 
-impl LoadPresetUseCase {
+impl LoadProfileUseCase {
     pub fn new(
-        preset_repo: Arc<dyn PresetRepository>,
-        composition: Arc<dyn PresetComposition>,
-        buffers: PresetBuffers,
+        profile_repo: Arc<dyn ProfileRepository>,
+        composition: Arc<dyn ProfileComposition>,
+        buffers: ProfileBuffers,
         stt: Arc<Mutex<Box<dyn SttEngine>>>,
     ) -> Self {
         Self {
-            preset_repo,
+            profile_repo,
             composition,
             buffers,
             stt,
         }
     }
 
-    pub fn list_presets(&self) -> mech_comm_domain::AppResult<Vec<String>> {
-        self.preset_repo.list_presets()
+    pub fn list_profiles(&self) -> mech_comm_domain::AppResult<Vec<String>> {
+        self.profile_repo.list_profiles()
     }
 
-    pub fn execute(&self, name: &str) -> LoadPresetOutcome {
-        let mut outcome = LoadPresetOutcome::default();
+    pub fn execute(&self, name: &str) -> LoadProfileOutcome {
+        let mut outcome = LoadProfileOutcome::default();
 
-        match self.preset_repo.load_preset(name) {
+        match self.profile_repo.load_profile(name) {
             Ok(schemas) => {
                 let merged = self.composition.merge_schemas(schemas);
                 if let Ok(mut guard) = self.buffers.schemas.write() {
@@ -70,18 +70,18 @@ impl LoadPresetUseCase {
                 outcome.schemas_loaded = true;
             }
             Err(e) => {
-                error!(error = %e, preset = %name, "failed to load preset");
+                error!(error = %e, profile = %name, "failed to load profile");
                 outcome.record_error(e);
             }
         }
 
-        match self.preset_repo.load_preset_nodes(name) {
+        match self.profile_repo.load_profile_nodes(name) {
             Ok(nodes) => {
                 let merged = self.composition.merge_nodes(nodes);
                 let grammar_phrases = self.composition.grammar_phrases(&merged);
                 if let Ok(mut stt) = self.stt.lock() {
                     if let Err(e) = stt.set_command_grammar_phrases(grammar_phrases) {
-                        warn!(error = %e, preset = %name, "failed to update STT command grammar");
+                        warn!(error = %e, profile = %name, "failed to update STT command grammar");
                     }
                 }
                 if let Ok(mut guard) = self.buffers.command_nodes.write() {
@@ -90,7 +90,7 @@ impl LoadPresetUseCase {
                 outcome.nodes_loaded = true;
             }
             Err(e) => {
-                error!(error = %e, preset = %name, "failed to load preset command tree");
+                error!(error = %e, profile = %name, "failed to load profile command tree");
                 outcome.record_error(e);
                 if let Ok(mut guard) = self.buffers.command_nodes.write() {
                     guard.clear();
@@ -107,25 +107,25 @@ mod tests {
     use super::*;
     use mech_comm_domain::{AppResult, CommandAction, RecognitionResult};
 
-    struct MockPresetRepo {
+    struct MockProfileRepo {
         schemas: Vec<CommandSchema>,
         nodes: Vec<CommandNode>,
     }
 
-    impl PresetRepository for MockPresetRepo {
-        fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+    impl ProfileRepository for MockProfileRepo {
+        fn load_profile(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
             Ok(self.schemas.clone())
         }
 
-        fn list_presets(&self) -> AppResult<Vec<String>> {
+        fn list_profiles(&self) -> AppResult<Vec<String>> {
             Ok(vec!["test".into()])
         }
 
-        fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+        fn save_profile(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
             Ok(())
         }
 
-        fn load_preset_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
+        fn load_profile_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
             Ok(self.nodes.clone())
         }
     }
@@ -190,13 +190,13 @@ mod tests {
             last_grammar: last_grammar.clone(),
         }) as Box<dyn SttEngine>));
 
-        let uc = LoadPresetUseCase::new(
-            Arc::new(MockPresetRepo {
+        let uc = LoadProfileUseCase::new(
+            Arc::new(MockProfileRepo {
                 schemas: vec![schema],
                 nodes: vec![node],
             }),
-            Arc::new(crate::ports::IdentityPresetComposition),
-            PresetBuffers {
+            Arc::new(crate::ports::IdentityProfileComposition),
+            ProfileBuffers {
                 schemas: schemas.clone(),
                 command_nodes: command_nodes.clone(),
             },
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(schemas.read().unwrap().len(), 1);
         assert_eq!(command_nodes.read().unwrap().len(), 1);
         assert_eq!(*last_grammar.lock().unwrap(), vec!["огонь".to_string()]);
-        assert!(outcome.preset_ready());
+        assert!(outcome.profile_ready());
         assert!(outcome.error.is_none());
     }
 
@@ -217,29 +217,29 @@ mod tests {
     fn execute_records_schema_load_failure() {
         struct FailingRepo;
 
-        impl PresetRepository for FailingRepo {
-            fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
-                Err(mech_comm_domain::AppError::Preset {
+        impl ProfileRepository for FailingRepo {
+            fn load_profile(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+                Err(mech_comm_domain::AppError::Profile {
                     msg: "missing file".into(),
                 })
             }
-            fn list_presets(&self) -> AppResult<Vec<String>> {
+            fn list_profiles(&self) -> AppResult<Vec<String>> {
                 Ok(vec![])
             }
-            fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+            fn save_profile(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
                 Ok(())
             }
-            fn load_preset_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
-                Err(mech_comm_domain::AppError::Preset {
+            fn load_profile_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
+                Err(mech_comm_domain::AppError::Profile {
                     msg: "missing tree".into(),
                 })
             }
         }
 
-        let uc = LoadPresetUseCase::new(
+        let uc = LoadProfileUseCase::new(
             Arc::new(FailingRepo),
-            Arc::new(crate::ports::IdentityPresetComposition),
-            PresetBuffers {
+            Arc::new(crate::ports::IdentityProfileComposition),
+            ProfileBuffers {
                 schemas: Arc::new(RwLock::new(vec![])),
                 command_nodes: Arc::new(RwLock::new(vec![])),
             },
@@ -249,19 +249,22 @@ mod tests {
         );
 
         let outcome = uc.execute("mw5");
-        assert!(!outcome.preset_ready());
-        assert_eq!(outcome.error.as_deref(), Some("preset error: missing file"));
+        assert!(!outcome.profile_ready());
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some("profile error: missing file")
+        );
     }
 
     #[test]
-    fn list_presets_delegates_to_repository() {
-        let uc = LoadPresetUseCase::new(
-            Arc::new(MockPresetRepo {
+    fn list_profiles_delegates_to_repository() {
+        let uc = LoadProfileUseCase::new(
+            Arc::new(MockProfileRepo {
                 schemas: vec![],
                 nodes: vec![],
             }),
-            Arc::new(crate::ports::IdentityPresetComposition),
-            PresetBuffers {
+            Arc::new(crate::ports::IdentityProfileComposition),
+            ProfileBuffers {
                 schemas: Arc::new(RwLock::new(vec![])),
                 command_nodes: Arc::new(RwLock::new(vec![])),
             },
@@ -270,22 +273,22 @@ mod tests {
             }) as Box<dyn SttEngine>)),
         );
 
-        assert_eq!(uc.list_presets().unwrap(), vec!["test".to_string()]);
+        assert_eq!(uc.list_profiles().unwrap(), vec!["test".to_string()]);
     }
 
     #[test]
-    fn preset_ready_requires_both_schema_and_node_load() {
-        assert!(LoadPresetOutcome {
+    fn profile_ready_requires_both_schema_and_node_load() {
+        assert!(LoadProfileOutcome {
             schemas_loaded: true,
             nodes_loaded: true,
             error: None,
         }
-        .preset_ready());
-        assert!(!LoadPresetOutcome {
+        .profile_ready());
+        assert!(!LoadProfileOutcome {
             schemas_loaded: true,
             nodes_loaded: false,
             error: None,
         }
-        .preset_ready());
+        .profile_ready());
     }
 }

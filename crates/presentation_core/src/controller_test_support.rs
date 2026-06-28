@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::{
-    AudioCapture, Clock, CommandAnalyzer, EventSink, IdentityPresetComposition, KeyboardController,
-    MemoryConfigRepository, NoopRiskySettingsExecutor, NoopSystemCommandEffects, PresetRepository,
-    SttEngine, VoiceActivityDetector,
+    AudioCapture, Clock, CommandAnalyzer, EventSink, IdentityProfileComposition,
+    KeyboardController, MemoryConfigRepository, NoopRiskySettingsExecutor,
+    NoopSystemCommandEffects, ProfileRepository, SttEngine, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadProfileUseCase, ProfileBuffers,
     SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::VadResult;
@@ -47,16 +47,16 @@ impl CommandAnalyzer for NoopAnalyzer {
     }
 }
 
-struct EmptyPresetRepo;
+struct EmptyProfileRepo;
 
-impl PresetRepository for EmptyPresetRepo {
-    fn load_preset(&self, _name: &str) -> AppResult<Vec<mech_comm_domain::CommandSchema>> {
+impl ProfileRepository for EmptyProfileRepo {
+    fn load_profile(&self, _name: &str) -> AppResult<Vec<mech_comm_domain::CommandSchema>> {
         Ok(vec![])
     }
-    fn list_presets(&self) -> AppResult<Vec<String>> {
+    fn list_profiles(&self) -> AppResult<Vec<String>> {
         Ok(vec![])
     }
-    fn save_preset(
+    fn save_profile(
         &self,
         _name: &str,
         _schemas: &[mech_comm_domain::CommandSchema],
@@ -168,10 +168,10 @@ fn test_controller_with_parts(
         Arc::new(NoopRiskySettingsExecutor),
         AppConfig::default(),
     ));
-    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        Arc::new(EmptyPresetRepo),
-        Arc::new(IdentityPresetComposition),
-        PresetBuffers {
+    let load_profile_uc = Arc::new(LoadProfileUseCase::new(
+        Arc::new(EmptyProfileRepo),
+        Arc::new(IdentityProfileComposition),
+        ProfileBuffers {
             schemas: Arc::new(RwLock::new(vec![])),
             command_nodes: Arc::new(RwLock::new(vec![])),
         },
@@ -207,7 +207,7 @@ fn test_controller_with_parts(
         execute_uc,
         event_sink: sink,
         audio,
-        load_preset_uc,
+        load_profile_uc,
         view_state,
         voice_input_enabled,
         settings,

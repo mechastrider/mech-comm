@@ -46,10 +46,10 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/mech-comm.exe" "$distPath/mech-comm.exe"
           Copy-Item "config.example.yaml" $distPath
 
-          if (Test-Path "presets") {
-            Copy-Item "presets" "$distPath/presets" -Recurse
+          if (Test-Path "profiles") {
+            Copy-Item "profiles" "$distPath/profiles" -Recurse
           } else {
-            New-Item -ItemType Directory -Path "$distPath/presets" -Force
+            New-Item -ItemType Directory -Path "$distPath/profiles" -Force
           }
 
           Copy-Item "dist-readme.txt" "$distPath/README.txt"

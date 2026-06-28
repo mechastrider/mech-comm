@@ -114,7 +114,7 @@ impl From<&PipelineEvent> for EventCategory {
             PipelineEvent::CommandRecognized { .. }
             | PipelineEvent::CommandBlocked { .. }
             | PipelineEvent::CommandExecuted { .. }
-            | PipelineEvent::PresetChanged { .. } => Self::Command,
+            | PipelineEvent::ProfileChanged { .. } => Self::Command,
             PipelineEvent::Error { .. } => Self::Error,
         }
     }
@@ -195,8 +195,8 @@ pub struct AppViewState {
     /// Input devices from the last refresh.
     pub devices: Vec<AudioDevice>,
     pub selected_device_id: Option<String>,
-    pub presets: Vec<String>,
-    pub selected_preset: Option<String>,
+    pub profiles: Vec<String>,
+    pub selected_profile: Option<String>,
     pub advanced_settings_open: bool,
     pub first_run_wizard_open: bool,
     /// Edited only while Advanced Settings modal is open (see TD-GUI-003).
@@ -223,8 +223,8 @@ impl Default for AppViewState {
             event_filter: EventFilter::default(),
             devices: Vec::new(),
             selected_device_id: None,
-            presets: Vec::new(),
-            selected_preset: None,
+            profiles: Vec::new(),
+            selected_profile: None,
             advanced_settings_open: false,
             first_run_wizard_open: false,
             advanced_settings_draft: None,
@@ -272,8 +272,8 @@ pub struct UiFrameSnapshot {
     pub dev: DevConfig,
     pub devices: Vec<AudioDevice>,
     pub selected_device_id: Option<String>,
-    pub presets: Vec<String>,
-    pub selected_preset: Option<String>,
+    pub profiles: Vec<String>,
+    pub selected_profile: Option<String>,
     pub advanced_settings_open: bool,
     pub first_run_wizard_open: bool,
     pub config_save_state: ConfigSaveState,
@@ -292,8 +292,8 @@ impl UiFrameSnapshot {
             dev: view.settings_draft.dev.clone(),
             devices: view.devices.clone(),
             selected_device_id: view.selected_device_id.clone(),
-            presets: view.presets.clone(),
-            selected_preset: view.selected_preset.clone(),
+            profiles: view.profiles.clone(),
+            selected_profile: view.selected_profile.clone(),
             advanced_settings_open: view.advanced_settings_open,
             first_run_wizard_open: view.first_run_wizard_open,
             config_save_state: view.config_save_state.clone(),
@@ -385,8 +385,8 @@ mod tests {
             schema_id: "mute".into(),
             confidence: 1.0,
         }));
-        assert!(filter.matches(&PipelineEvent::PresetChanged {
-            preset_id: "mw5".into(),
+        assert!(filter.matches(&PipelineEvent::ProfileChanged {
+            profile_id: "mw5".into(),
         }));
     }
 

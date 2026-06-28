@@ -158,7 +158,7 @@ Factory V3 использует эти значения из `CommandAnalyzerCon
 
 Покрытие включает:
 
-1. `analyze_exact_phrases_from_preset` (большой parity-набор);
+1. `analyze_exact_phrases_from_profile` (большой parity-набор);
 2. `selected_stt_confusion_phrases_match_expected`;
 3. `raw_analyzer_rejects_session_false_positives`;
 4. `execution_gate_rejects_long_utterance_low_coverage_for_compound`;

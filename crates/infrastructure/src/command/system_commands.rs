@@ -33,7 +33,7 @@ fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandE
     Some(SystemCommandEntry { node, schema })
 }
 
-/// All system commands to prepend before preset roots / flat schema list.
+/// All system commands to prepend before profile roots / flat schema list.
 pub fn system_command_entries() -> Vec<SystemCommandEntry> {
     let mut out = Vec::with_capacity(3);
     if let Some(e) = entry("mute comms", &["заглушить связь"], "mute_comms") {

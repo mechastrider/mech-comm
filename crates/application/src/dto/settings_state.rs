@@ -37,7 +37,7 @@ pub struct SidePanelSections {
     #[serde(default = "serde_bool_true")]
     pub audio: bool,
     #[serde(default = "serde_bool_true")]
-    pub presets: bool,
+    pub profiles: bool,
     #[serde(default = "serde_bool_true")]
     pub vad: bool,
     #[serde(default = "serde_bool_true")]
@@ -50,7 +50,7 @@ impl Default for SidePanelSections {
     fn default() -> Self {
         Self {
             audio: true,
-            presets: true,
+            profiles: true,
             vad: true,
             stt: true,
             keyboard: true,

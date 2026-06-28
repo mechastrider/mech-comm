@@ -1,9 +1,9 @@
 import {
   changeDevice,
-  changePreset,
+  changeProfile,
   openAdvancedSettings,
   persistSidePanelState,
-  reloadSelectedPreset,
+  reloadSelectedProfile,
 } from "../api";
 import {
   keyboardModeLabel,
@@ -17,13 +17,13 @@ import { Row, Section } from "./Section";
 
 const DEFAULT_SECTIONS: SidePanelSections = {
   audio: true,
-  presets: true,
+  profiles: true,
   vad: true,
   stt: true,
   keyboard: true,
 };
 
-/// Right side panel: collapsible strip + Settings (device, presets, read-only
+/// Right side panel: collapsible strip + Settings (device, profiles, read-only
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const cfg = snap.settings_draft ?? {};
@@ -108,17 +108,17 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         </Section>
 
         <Section
-          title="Presets"
-          open={sections.presets}
-          onToggle={() => toggleSection("presets")}
+          title="Profiles"
+          open={sections.profiles}
+          onToggle={() => toggleSection("profiles")}
         >
           <select
             className="selector"
-            value={snap.selected_preset ?? ""}
-            onChange={(e) => changePreset(e.target.value)}
+            value={snap.selected_profile ?? ""}
+            onChange={(e) => changeProfile(e.target.value)}
           >
-            {!snap.selected_preset && <option value="">(none)</option>}
-            {snap.presets.map((p) => (
+            {!snap.selected_profile && <option value="">(none)</option>}
+            {snap.profiles.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
@@ -126,10 +126,10 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           </select>
           <button
             className="btn-physical btn-amber reload-btn"
-            disabled={!snap.selected_preset}
-            onClick={() => reloadSelectedPreset()}
+            disabled={!snap.selected_profile}
+            onClick={() => reloadSelectedProfile()}
           >
-            RELOAD PRESET
+            RELOAD PROFILE
           </button>
         </Section>
 

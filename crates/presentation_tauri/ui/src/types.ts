@@ -73,8 +73,8 @@ export interface UiSnapshot {
   event_filter: EventFilter;
   devices: AudioDeviceDto[];
   selected_device_id: string | null;
-  presets: string[];
-  selected_preset: string | null;
+  profiles: string[];
+  selected_profile: string | null;
   advanced_settings_open: boolean;
   first_run_wizard_open: boolean;
   settings_draft: AppConfig;
@@ -96,7 +96,7 @@ export interface ModelSuggestions {
 
 export interface SidePanelSections {
   audio: boolean;
-  presets: boolean;
+  profiles: boolean;
   vad: boolean;
   stt: boolean;
   keyboard: boolean;

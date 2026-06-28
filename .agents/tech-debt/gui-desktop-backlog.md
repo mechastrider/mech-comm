@@ -121,7 +121,7 @@ presentation_desktop/src/
 
 ---
 
-### TD-GUI-002 — Move preset orchestration out of presentation
+### TD-GUI-002 — Move profile orchestration out of presentation
 
 - **Status:** `done`
 - **Started:** 2026-06-10
@@ -133,19 +133,19 @@ presentation_desktop/src/
 
 **Problem:** `UiController` (now in `presentation_core`) imported `mech_comm_infrastructure::command` (`merge_schemas_with_system`, `merge_nodes_with_system`, `whole_command_phrases`). Presentation must not depend on infrastructure (Clean Architecture / `AGENTS.md`).
 
-**Goal:** Preset load + STT grammar update lives in the application layer; `UiController` calls a single use-case/port method.
+**Goal:** Profile load + STT grammar update lives in the application layer; `UiController` calls a single use-case/port method.
 
 **Suggested approach:**
 
-1. Add `LoadPresetUseCase` (or extend existing preset-related use case) in `application`.
-2. Port accepts `PresetRepository`, preset buffers, and `SttEngine` mut access via injected dependencies.
+1. Add `LoadProfileUseCase` (or extend existing profile-related use case) in `application`.
+2. Port accepts `ProfileRepository`, profile buffers, and `SttEngine` mut access via injected dependencies.
 3. Remove `mech_comm_infrastructure` from `presentation_core/Cargo.toml` if no other imports remain (bootstrap wires the concrete deps).
 
 **Acceptance criteria:**
 
 - [x] `presentation_core` has no `mech_comm_infrastructure` dependency.
-- [x] `on_preset_changed` / `reload_selected_preset` delegate to application layer.
-- [x] Preset switch + grammar update behavior unchanged.
+- [x] `on_profile_changed` / `reload_selected_profile` delegate to application layer.
+- [x] Profile switch + grammar update behavior unchanged.
 - [x] `cargo test --workspace` pass; `mw5_integration_v3` pass.
 
 **Skills:** `rust-skills`, architecture draft in `docs/RUST_ARCHITECTURE_DRAFT.md`.
@@ -290,7 +290,7 @@ Now in `presentation_core` (`AppUiCommand`); under Tauri each frontend `invoke(<
 
 **Acceptance criteria:**
 
-- [x] Command enum covers start/stop, preset change, modal open/close, apply/discard, filter persist, side-panel persist.
+- [x] Command enum covers start/stop, profile change, modal open/close, apply/discard, filter persist, side-panel persist.
 - [x] At least 5 unit tests for pure (framework-agnostic) transitions.
 - [x] Existing UI behavior unchanged.
 - [x] `cargo test -p mech-comm-presentation-core` pass.
@@ -390,7 +390,7 @@ shell); the doc must reflect that split rather than the old `presentation_deskto
 - **Depends on:** TD-GUI-001 (status area in UI modules)
 - **Blocks:** —
 
-**Problem:** Many failures only `tracing::error` (device change, preset load, manual execute).
+**Problem:** Many failures only `tracing::error` (device change, profile load, manual execute).
 
 **Goal:** Last recoverable error visible in a status area or dismissible banner (`AppViewState::last_error`).
 The recoverable-error model lives in `presentation_core` (`recoverable_error.rs`) and surfaces through
@@ -398,7 +398,7 @@ The recoverable-error model lives in `presentation_core` (`recoverable_error.rs`
 
 **Acceptance criteria:**
 
-- [x] User-visible message for preset load failure, device set failure, apply failure (some already via `ConfigSaveState`).
+- [x] User-visible message for profile load failure, device set failure, apply failure (some already via `ConfigSaveState`).
 - [x] No new panics; errors clear on successful action or dismiss.
 - [x] `cargo test --workspace` pass.
 
@@ -406,7 +406,7 @@ The recoverable-error model lives in `presentation_core` (`recoverable_error.rs`
 
 ---
 
-### TD-GUI-012 — Stable `push_id` for device and preset lists
+### TD-GUI-012 — Stable `push_id` for device and profile lists
 
 - **Status:** `done` — _obsolete (egui)_
 - **Started:** 2026-06-11
@@ -417,16 +417,16 @@ The recoverable-error model lives in `presentation_core` (`recoverable_error.rs`
 - **Blocks:** —
 
 > **Migration:** egui `ui.push_id(...)` widget-identity handling is gone. The React frontend
-> renders device/preset lists from `UiSnapshotDto` and keys rows by stable domain ids (the React
+> renders device/profile lists from `UiSnapshotDto` and keys rows by stable domain ids (the React
 > `key` prop). `device_ids` is still carried on the snapshot; the egui-specific concern is obsolete.
 
 **Problem (historical):** egui combo rows used index-based `selectable_label`; unstable if the device list order changes.
 
-**Goal:** `ui.push_id(device_id, …)` / `push_id(preset_name, …)` for list rows.
+**Goal:** `ui.push_id(device_id, …)` / `push_id(profile_name, …)` for list rows.
 
 **Acceptance criteria:**
 
-- [x] Device and preset combo rows use stable domain ids.
+- [x] Device and profile combo rows use stable domain ids.
 - [x] Selection behavior unchanged when list refreshes.
 - [x] `cargo test --workspace` pass.
 
@@ -483,7 +483,7 @@ P3:  any order after P2 items that matter to the task
 |------|--------|
 | 2026-06-10 | Initial backlog from GUI thermo-nuclear review |
 | 2026-06-10 | TD-GUI-001 done: `app.rs` → `ui/` modules (top_panel, side_panel, central_events, chrome, modals, widgets) |
-| 2026-06-10 | TD-GUI-002 done: `LoadPresetUseCase` + `PresetComposition` port; removed infrastructure dep from presentation |
+| 2026-06-10 | TD-GUI-002 done: `LoadProfileUseCase` + `ProfileComposition` port; removed infrastructure dep from presentation |
 | 2026-06-10 | TD-GUI-003 done: modal-owned drafts (`advanced_settings_draft`, `first_run_draft`) with take/put; `on_apply_risky_clicked(draft)` |
 | 2026-06-10 | TD-GUI-004 done: `ModelScanCache` background worker (`ModelScanStatus` idle/running/done), `tick`/`poll` API |
 | 2026-06-10 | TD-GUI-005 done: `UiFrameSnapshot::capture` (one read, no lock during render); filter persist via `apply_event_filter_change` |
@@ -494,6 +494,6 @@ P3:  any order after P2 items that matter to the task
 | 2026-06-11 | TD-GUI-009 follow-up: синхронизированы деревья application/infrastructure/bootstrap; уточнены правила UI-only I/O; egui skill → `app_view_state` |
 | 2026-06-27 | Migration: egui/eframe → Tauri v2 + React/Vite. `presentation_desktop` deleted; logic split into `presentation_core` (framework-agnostic) + `presentation_tauri` (shell). Backlog reframed: paths updated; egui immediate-mode items (TD-GUI-001/003/005/006/012/013) marked `obsolete (egui)`; skill ref `rust-egui-desktop-development` → `rust-tauri-desktop-development`; egui snapshot tests removed |
 | 2026-06-11 | TD-GUI-010 done: `UiDependencies` struct; `UiController::new(deps)`; bootstrap + demo `main.rs` updated |
-| 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for preset/device/apply/command |
-| 2026-06-11 | TD-GUI-012 done: `push_id(device_id)` / `push_id(preset_name)` in side panel combos; `device_ids` on `UiFrameSnapshot` |
+| 2026-06-11 | TD-GUI-011 done: `AppViewState::last_error`, dismissible bottom banner, errors wired for profile/device/apply/command |
+| 2026-06-11 | TD-GUI-012 done: `push_id(device_id)` / `push_id(profile_name)` in side panel combos; `device_ids` on `UiFrameSnapshot` |
 | 2026-06-11 | TD-GUI-013 done: `retro_theme/` → `theme.rs`, `widgets.rs`, `paint.rs` + `mod.rs` re-exports; paint helpers extracted for physical button and voice scope |

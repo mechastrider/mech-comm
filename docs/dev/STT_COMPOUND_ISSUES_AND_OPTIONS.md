@@ -92,7 +92,7 @@
 ### Вариант A (новый рекомендуемый): slot-aware fuzzy matching для compound
 
 - Разделить compound matching на ожидаемые слоты: subject и directive.
-- Для subject-слота сравнивать грязный токен только с допустимыми адресатами из preset:
+- Для subject-слота сравнивать грязный токен только с допустимыми адресатами из profile:
   `альфа`, `браво`, `чарли`, `отряд`, `первый`, `второй`, `третий` и т.п.
 - Для directive-слота сравнивать грязный фрагмент только с допустимыми директивами:
   `занять позицию`, `за мной`, `атакуй`, `открой огонь` и т.п.
@@ -123,9 +123,9 @@ confusion patterns.
 
 - Для compound считать метрики по leaf-ам отдельно.
 - Штрафовать leaf-ы без подтверждения.
-- Не завязываться на конкретные `schema_id`/preset.
+- Не завязываться на конкретные `schema_id`/profile.
 
-Плюс: масштабируемо на любые пресеты.
+Плюс: масштабируемо на любые профили.
 
 ### Вариант D: ограниченный fallback scan
 
@@ -177,7 +177,7 @@ confusion patterns.
 ```powershell
 # Analyzer diagnostics
 $env:MECH_COMM_ANALYZER_DIAG="1"
-cargo test --test mw5_integration_v3 analyze_exact_phrases_from_preset -- --nocapture
+cargo test --test mw5_integration_v3 analyze_exact_phrases_from_profile -- --nocapture
 
 # Sherpa STT fixtures
 .\run.sherpa-stt-test.local.ps1

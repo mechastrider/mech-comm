@@ -12,9 +12,9 @@ config.yaml
 *.dll
 *.pdb
 
-# User presets (system presets *.default.json are tracked)
-/presets/*.json
-!/presets/*.default.json
+# User profiles (system profiles *.default.json are tracked)
+/profiles/*.json
+!/profiles/*.default.json
 
 # Node / npm / frontend tooling
 node_modules/

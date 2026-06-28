@@ -50,7 +50,7 @@ AGENTS.md "Cursor Cloud" section additionally mentions `libssl-dev`,
 workaround.
 
 `config.example.yaml` (42 lines) lists `audio`, `stt` (incl. `sherpa.*`), `vad`,
-`keyboard`, `active_preset_id`, `ui`, `command_analyzer` (incl.
+`keyboard`, `active_profile_id`, `ui`, `command_analyzer` (incl.
 `execution_gate.*`), and `dev.diagnostics.*` — all without comments. Reference
 context for the diagnostics/hotwords options exists in
 `docs/dev/STT_COMPOUND_ISSUES_AND_OPTIONS.md` and the README "Dev diagnostics"

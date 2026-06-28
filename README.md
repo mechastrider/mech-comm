@@ -2,7 +2,7 @@
 
 ![Mech-Comm — голосовое управление боевыми мехами](assets/mech-comm-poster.jpg)
 
-Голосовое управление играми: распознавание речи в реальном времени, пресеты команд и эмуляция клавиатуры (Windows).
+Голосовое управление играми: распознавание речи в реальном времени, профили команд и эмуляция клавиатуры (Windows).
 
 Реализация — **Rust** (workspace в корне репозитория), desktop GUI на **Tauri v2 + React/Vite** (`crates/presentation_tauri`); framework-agnostic UI-логика — в `crates/presentation_core`.
 
@@ -80,7 +80,7 @@ ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps
 
 **VAD:** Silero ONNX — [silero-vad](https://github.com/snakers4/silero-vad).
 
-**Пресеты** JSON — каталог [presets/](presets/) (MW5 и др.); читается из `./presets/` относительно рабочей директории процесса.
+**Профили** JSON — каталог [profiles/](profiles/) (MW5 и др.); читается из `./profiles/` относительно рабочей директории процесса.
 
 ### Dev diagnostics
 

@@ -24,7 +24,7 @@ mech-comm/
 ├── Cargo.toml, Cargo.lock   # workspace + integration tests
 ├── crates/                  # domain, application, infrastructure, presentation_core, presentation_tauri, bootstrap
 ├── tests/
-├── presets/                 # JSON presets (*.default.json tracked in git)
+├── profiles/                 # JSON profiles (*.default.json tracked in git)
 ├── docs/
 ├── scripts/
 ├── .agents/
@@ -77,7 +77,7 @@ cargo test --workspace
 
 Critical test requirement:
 - `tests/mw5_integration_v3.rs` is a release-critical integration suite for command analysis/execution behavior.
-- After completing any changes that can affect command parsing, analyzers, presets, command execution, or related UI wiring, `mw5_integration_v3` must pass.
+- After completing any changes that can affect command parsing, analyzers, profiles, command execution, or related UI wiring, `mw5_integration_v3` must pass.
 - Treat failing `mw5_integration_v3` as a blocker for task completion.
 
 ### Optional Cargo Features

@@ -22,7 +22,7 @@ Each session should complete **one backlog item** end-to-end (implement, test, u
 
 ## When not to use
 
-- Command analyzer / preset phrase tuning → use `analyzer-v3-tuning`.
+- Command analyzer / profile phrase tuning → use `analyzer-v3-tuning`.
 - General Rust style unrelated to GUI → use `rust-skills`.
 - New product features not listed in the backlog → do not add to this skill; ask the user or update the backlog first.
 
@@ -79,7 +79,7 @@ Follow the item's **Goal**, **Suggested approach** (if any), and **Acceptance cr
 **Repository rules (mandatory):**
 
 - Behavior-preserving refactors: no intentional command-pipeline changes.
-- If you touch command parsing, presets, or execution wiring, run `cargo test --test mw5_integration_v3` and treat failure as a blocker.
+- If you touch command parsing, profiles, or execution wiring, run `cargo test --test mw5_integration_v3` and treat failure as a blocker.
 - Before finishing Rust changes: `cargo fmt --all`, then `cargo test --workspace` (on Linux CI-style; clippy only if environment supports it per `AGENTS.md`). `presentation_core` is covered by the workspace (`cargo test -p mech-comm-presentation-core`); `presentation_tauri` and `bootstrap` are **excluded** from the workspace and are built via `--manifest-path`.
 - Keep presentation free of `mech_comm_infrastructure` imports (`presentation_core`; TD-GUI-002).
 - Do not commit `config.yaml`, `target/`, or secrets.
@@ -144,7 +144,7 @@ Use the next free id (`TD-GUI-014`, …), include all standard fields (Status, P
 | Id | Title |
 |----|-------|
 | TD-GUI-001 | Decompose `app.rs` into UI modules |
-| TD-GUI-002 | Move preset orchestration out of presentation |
+| TD-GUI-002 | Move profile orchestration out of presentation |
 | TD-GUI-003 | Local modal draft editing |
 
 Start here unless a dependency or user direction says otherwise.

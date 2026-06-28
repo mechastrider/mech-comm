@@ -18,7 +18,7 @@ pub(crate) fn write_stt_problem_report(
     events: &[LoggedPipelineEvent],
     event_id: u64,
     config: &AppConfig,
-    selected_preset: Option<&str>,
+    selected_profile: Option<&str>,
 ) -> Result<PathBuf, String> {
     let Some((index, entry)) = events
         .iter()
@@ -71,8 +71,8 @@ pub(crate) fn write_stt_problem_report(
             "status": command_status,
             "commands": commands,
         },
-        "preset": {
-            "selected_preset": selected_preset.or(config.active_preset_id.as_deref()),
+        "profile": {
+            "selected_profile": selected_profile.or(config.active_profile_id.as_deref()),
         },
         "analyzer": {
             "name": "phonetic_analyzer_v3",

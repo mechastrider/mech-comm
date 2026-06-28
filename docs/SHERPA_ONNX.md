@@ -144,10 +144,10 @@ stt:
 
 ## Hotwords
 
-В текущем Mech-Comm hotwords для Sherpa собираются из активного preset:
+В текущем Mech-Comm hotwords для Sherpa собираются из активного profile:
 
 - источник — фразы команд (whole-command phrases);
-- при смене preset hotwords обновляются автоматически;
+- при смене profile hotwords обновляются автоматически;
 - при активном STT backend Sherpa перезапускается, чтобы применить новый набор.
 
 Параметр веса:

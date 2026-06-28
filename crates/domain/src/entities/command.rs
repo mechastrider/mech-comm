@@ -93,7 +93,7 @@ pub enum CommandSchemaError {
     EmptyPhraseVariation,
 }
 
-/// Hierarchical command definition (leaf, sequence, or one-of), matching JSON preset format.
+/// Hierarchical command definition (leaf, sequence, or one-of), matching JSON profile format.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandNode {
     Leaf {

@@ -292,7 +292,7 @@ impl PhoneticCommandAnalyzerV3 {
         w.fingerprint = fp;
         tracing::info!(
             expanded = w.index.expanded_phrases.len(),
-            "PhoneticCommandAnalyzerV3 index rebuilt after preset change"
+            "PhoneticCommandAnalyzerV3 index rebuilt after profile change"
         );
     }
 

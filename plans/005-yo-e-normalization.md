@@ -172,7 +172,7 @@ should return nothing.
 
 In `crates/infrastructure/src/command/phonetic_analyzer_v3/tests.rs`, add a test
 asserting that `ё` and `е` inputs are treated identically by the normalizer (and,
-if the test module already builds a full analyzer over a small preset, that a
+if the test module already builds a full analyzer over a small profile, that a
 `ё`-spelled phrase recognizes the same command as its `е` spelling). At minimum,
 pin the normalizer:
 
@@ -254,7 +254,7 @@ Stop and report back if:
 - Options B (shared pipeline normalization incl. STT adapters) and C (phonetic
   encoder folds `ё`/`е`) remain open in `docs/techdebt/yo-e-normalization.md`;
   this plan deliberately does not address them. If STT adapters later start
-  emitting `ё` into hotwords/grammar that must match presets, revisit Option B.
+  emitting `ё` into hotwords/grammar that must match profiles, revisit Option B.
 - The phonetic encoder still maps `ё`→`o` and `е`→`e` (different phonemes); since
   input is now folded before encoding in the analyzer path, `ё` no longer reaches
   the encoder *from analyzer input*, but the encoder is unchanged for other

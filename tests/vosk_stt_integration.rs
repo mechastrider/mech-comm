@@ -10,10 +10,10 @@ mod vosk_tests {
     use std::time::{Duration, Instant};
 
     use mech_comm_application::dto::{AppConfig, SttConfig, SttEngineKind};
-    use mech_comm_application::ports::{ConfigRepository, PresetRepository, SttEngine};
+    use mech_comm_application::ports::{ConfigRepository, ProfileRepository, SttEngine};
     use mech_comm_domain::{AudioChunk, RecognitionResult};
     use mech_comm_infrastructure::command::{
-        merge_nodes_with_system, whole_command_phrases, JsonPresetRepository,
+        merge_nodes_with_system, whole_command_phrases, JsonProfileRepository,
     };
     use mech_comm_infrastructure::config::YamlConfigRepository;
     use mech_comm_infrastructure::stt::VoskSttEngine;
@@ -314,16 +314,16 @@ mod vosk_tests {
         seen.into_iter().collect()
     }
 
-    fn load_hotwords_from_active_preset() -> Vec<String> {
+    fn load_hotwords_from_active_profile() -> Vec<String> {
         let app = load_app_config();
-        let preset_id = app
-            .active_preset_id
+        let profile_id = app
+            .active_profile_id
             .as_deref()
             .unwrap_or("mw5mercs.default");
-        let repo = JsonPresetRepository::with_default_dir();
+        let repo = JsonProfileRepository::with_default_dir();
         let nodes = repo
-            .load_preset_nodes(&preset_id)
-            .unwrap_or_else(|e| panic!("failed to load preset nodes {preset_id}: {e}"));
+            .load_profile_nodes(&profile_id)
+            .unwrap_or_else(|e| panic!("failed to load profile nodes {profile_id}: {e}"));
         let merged = merge_nodes_with_system(nodes);
         let phrases = whole_command_phrases(&merged);
         match hotwords_mode() {
@@ -378,10 +378,10 @@ mod vosk_tests {
     #[ignore = "requires local vosk model configured in config.yaml (or MECH_COMM_CONFIG)"]
     fn vosk_recognizes_fixed_audio_fixtures() {
         let mut engine = VoskSttEngine::new(&make_vosk_config()).expect("create Vosk engine");
-        let hotwords = load_hotwords_from_active_preset();
+        let hotwords = load_hotwords_from_active_profile();
         engine
             .set_command_grammar_phrases(hotwords)
-            .expect("set hotwords from active preset");
+            .expect("set hotwords from active profile");
         let base = fixtures_dir();
         let fixtures = selected_fixtures();
         assert!(

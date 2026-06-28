@@ -48,8 +48,8 @@
 │   │       │   ├── gated_command_analyzer.rs
 │   │       │   ├── keyboard_controller.rs
 │   │       │   ├── memory_config_repository.rs
-│   │       │   ├── preset_composition.rs
-│   │       │   ├── preset_repository.rs
+│   │       │   ├── profile_composition.rs
+│   │       │   ├── profile_repository.rs
 │   │       │   ├── risky_settings_executor.rs
 │   │       │   ├── stt_engine.rs
 │   │       │   ├── system_command_effects.rs
@@ -62,7 +62,7 @@
 │   │       │   └── settings_state.rs
 │   │       └── use_cases/
 │   │           ├── execute_command.rs
-│   │           ├── load_preset.rs
+│   │           ├── load_profile.rs
 │   │           ├── manage_settings.rs
 │   │           ├── start_listening.rs
 │   │           └── stop_listening.rs
@@ -85,8 +85,8 @@
 │   │       │   └── logging_keyboard.rs
 │   │       ├── command/
 │   │       │   ├── phonetic_analyzer_v3/   # анализатор + подмодули
-│   │       │   ├── preset_composition.rs
-│   │       │   ├── preset_repository.rs
+│   │       │   ├── profile_composition.rs
+│   │       │   ├── profile_repository.rs
 │   │       │   └── system_commands.rs
 │   │       └── config/
 │   │           ├── yaml_config_repository.rs
@@ -135,7 +135,7 @@
 │           ├── main.rs                 # production composition root + DI wiring
 │           ├── dev_diagnostics.rs
 │           └── risky_executor.rs       # RiskySettingsExecutor для apply из UI
-├── presets/                            # JSON-пресеты (в т.ч. *.default.json в репозитории)
+├── profiles/                            # JSON-профили (в т.ч. *.default.json в репозитории)
 ├── tests/                              # интеграционные и parity-тесты workspace
 └── docs/                               # markdown-документация проекта
 ```
@@ -163,7 +163,7 @@ domain
 
 ## Контракты (ports) в `application`
 
-Полный список модулей — в дереве workspace выше. Помимо примеров ниже, в `ports/` также: `Clock`, `EventSink`, `GatedCommandAnalyzer`, `PresetRepository`, `PresetComposition`, `RiskySettingsExecutor`, `SystemCommandEffects`, `MemoryConfigRepository`.
+Полный список модулей — в дереве workspace выше. Помимо примеров ниже, в `ports/` также: `Clock`, `EventSink`, `GatedCommandAnalyzer`, `ProfileRepository`, `ProfileComposition`, `RiskySettingsExecutor`, `SystemCommandEffects`, `MemoryConfigRepository`.
 
 Ниже пример сигнатур ключевых портов пайплайна.
 
@@ -220,7 +220,7 @@ pub trait ConfigRepository: Send + Sync {
 1. `StartListeningUseCase` — `AudioCapture` → `VAD` → `SttEngine`; на `SPEECH_END` вызывает `finalize_utterance()`.
 2. `StopListeningUseCase` — останавливает захват и STT, очищает состояние пайплайна.
 3. `ExecuteCommandUseCase` — `RecognizedCommand.action` → `KeyboardController` (+ gate, system commands).
-4. `LoadPresetUseCase` — загрузка пресета, merge с system commands, обновление STT grammar через порты.
+4. `LoadProfileUseCase` — загрузка профиля, merge с system commands, обновление STT grammar через порты.
 5. `SettingsUseCase` (`manage_settings.rs`) — черновик/активный конфиг, debounced persist, apply risky settings.
 
 Рекомендуемый стиль: use case не держит GUI-ссылки, только callbacks/события (`EventSink`).
@@ -278,7 +278,7 @@ pub trait ConfigRepository: Send + Sync {
 - **`presentation_core`** — framework-agnostic UI-логика (контроллер, view-state, журнал, DTO снапшота). Зависит только от `domain` и `application`; **не** импортирует ни `infrastructure`, ни GUI-фреймворк. Тестируется обычным `cargo test -p mech-comm-presentation-core` без Node/webview.
 - **`presentation_tauri`** — Tauri v2 + React/Vite оболочка: тонкие `#[tauri::command]`-обёртки над `UiController` и фронтенд в `ui/`. Исключён из workspace (нужны Node и встроенный фронтенд).
 
-Ни один из них не импортирует `infrastructure` (оркестрация пресетов, merge схем и т.п. — в `LoadPresetUseCase` и портах application).
+Ни один из них не импортирует `infrastructure` (оркестрация профилей, merge схем и т.п. — в `LoadProfileUseCase` и портах application).
 
 ### Разделение ответственности (`presentation_core`)
 
@@ -286,7 +286,7 @@ pub trait ConfigRepository: Send + Sync {
 |--------|------|
 | `app_view_state.rs` | View model: `AppViewState`, `SharedViewState` (`RwLock`), метрики, стадии пайплайна, черновики модалок |
 | `app_ui_command.rs` | `AppUiCommand` + чистые функции переходов (открытие модалок, persist фильтра, apply/discard) |
-| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadPreset`/`Settings`), `EventSink`, фоновый процессор событий, `snapshot_dto()` |
+| `controller.rs` | `UiController`: use case (`Start`/`Stop`/`Execute`/`LoadProfile`/`Settings`), `EventSink`, фоновый процессор событий, `snapshot_dto()` |
 | `snapshot_dto.rs` | Сериализуемые DTO (`UiSnapshotDto`, `MetricsDto`, `LogLineDto`) — снапшот view-state через IPC-границу |
 | `event_log.rs` | Предформатирование строк журнала, кэш для copy/filter |
 | `model_scan.rs`, `background_job.rs` | Фоновое сканирование `./models` (worker thread); `model_scan::tick` возвращает «changed: bool» (без egui-репейнта) |
@@ -321,9 +321,9 @@ composition root (bootstrap)
 ### Правила зависимостей presentation
 
 1. **Разрешено:** `mech-comm-domain`, `mech-comm-application` (dto, ports, use_cases).
-2. **Запрещено:** `mech-comm-infrastructure`; прямые вызовы WinAPI, cpal, vosk, STT FFI; загрузка/merge пресетов и обновление grammar вне use case.
-3. **Допустимый UI-only I/O** (не preset pipeline): проверка `Path::exists` для индикатора статуса модели (`controller.rs`); сканирование `./models` для подсказок в picker (`model_scan.rs` на фоновом воркере, не в poll-цикле). Это presentation-level discovery, не бизнес-логика пресетов.
-4. Пресеты и STT grammar: только через `LoadPresetUseCase` и порты (`PresetRepository`, `PresetComposition` в application; реализация — в infrastructure, wiring — в bootstrap).
+2. **Запрещено:** `mech-comm-infrastructure`; прямые вызовы WinAPI, cpal, vosk, STT FFI; загрузка/merge профилей и обновление grammar вне use case.
+3. **Допустимый UI-only I/O** (не profile pipeline): проверка `Path::exists` для индикатора статуса модели (`controller.rs`); сканирование `./models` для подсказок в picker (`model_scan.rs` на фоновом воркере, не в poll-цикле). Это presentation-level discovery, не бизнес-логика профилей.
+4. Профили и STT grammar: только через `LoadProfileUseCase` и порты (`ProfileRepository`, `ProfileComposition` в application; реализация — в infrastructure, wiring — в bootstrap).
 5. Платформенные эффекты системных команд (mute cue и т.д.): trait `SystemCommandEffects` из application; desktop-реализация в `desktop_system_command_effects.rs`, без infrastructure.
 
 ## Composition Root
@@ -338,7 +338,7 @@ composition root (bootstrap)
 `bootstrap/src/main.rs` отвечает за сборку зависимостей:
 
 1. загрузка конфига (`YamlConfigRepository` или `MemoryConfigRepository` при `--fake`);
-2. создание инфраструктурных адаптеров (`InfrastructurePresetComposition`, STT/VAD/audio/keyboard);
+2. создание инфраструктурных адаптеров (`InfrastructureProfileComposition`, STT/VAD/audio/keyboard);
 3. создание use case и `UiController`;
 4. wiring событий (`ChannelEventSink`, `spawn_event_processor`) и запуск GUI через `presentation_tauri::run(controller)`;
 5. настройка логирования (`tracing_subscriber`) и panic hook.
@@ -368,7 +368,7 @@ composition root (bootstrap)
 - unit-тесты в `domain` и `application` (mock traits);
 - integration-тесты пайплайна `VAD -> STT finalize -> analyzer -> execute`;
 - smoke-тесты keyboard adapter (где возможно безопасно);
-- snapshot/contract-тесты для загрузки preset и config.
+- snapshot/contract-тесты для загрузки profile и config.
 
 Полезные crates:
 

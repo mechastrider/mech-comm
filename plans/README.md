@@ -76,7 +76,7 @@ terminates via channel `Disconnected`; the real defect there is the no-op
 callback, covered by plan 001.
 
 **Security (rejected — by-design for a local single-user app or normal hygiene).**
-Preset-name path traversal (names come from the local filesystem listing; user
+Profile-name path traversal (names come from the local filesystem listing; user
 owns the dir); model-path validation in config (user owns their own config);
 diagnostics file encryption (dev-only, local; the suggested XOR "encryption" is
 not real protection); keyboard `hold()` stuck-key on `SendInput` failure (the
@@ -106,6 +106,6 @@ plan 005) were respected, not re-reported.
 
 **Direction (surfaced to the operator, not selected for plans this round).**
 Vosk deprecation (todo:16 — but Vosk is the *default* engine, so it's a product
-decision), preset descriptions in UI (todo:12), command usage statistics
+decision), profile descriptions in UI (todo:12), command usage statistics
 (todo:14), model auto-download (todo:18). All grounded in `docs/dev/todo.md`;
 available for a future `next`/`roadmap` pass.

@@ -13,7 +13,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub keyboard: KeyboardConfig,
     #[serde(default)]
-    pub active_preset_id: Option<String>,
+    pub active_profile_id: Option<String>,
     #[serde(default)]
     pub ui: UiPreferences,
     #[serde(default)]
@@ -366,7 +366,7 @@ impl Default for AppConfig {
                 sherpa: SherpaConfig::default(),
             },
             keyboard: KeyboardConfig::default(),
-            active_preset_id: None,
+            active_profile_id: None,
             ui: UiPreferences::default(),
             command_analyzer: CommandAnalyzerConfig::default(),
             dev: DevConfig::default(),
@@ -465,7 +465,7 @@ mod tests {
                 default_delay_ms: 50,
                 profile: Some("gaming".into()),
             },
-            active_preset_id: Some("preset_1".into()),
+            active_profile_id: Some("profile_1".into()),
             ui: UiPreferences::default(),
             command_analyzer: CommandAnalyzerConfig {
                 phoneme_thresholds: vec![0.90, 0.85, 0.80],
@@ -489,7 +489,7 @@ mod tests {
         let config = AppConfig::default();
         assert_eq!(config.audio.sample_rate, 16000);
         assert_eq!(config.keyboard.mode, KeyInputMode::ScanCodeWithExtended);
-        assert!(config.active_preset_id.is_none());
+        assert!(config.active_profile_id.is_none());
         assert_eq!(config.command_analyzer.max_ngram_length, 8);
         assert_eq!(config.command_analyzer.min_confidence, 0.70);
         assert_eq!(config.command_analyzer.v3.early_gate_max_words, 8);

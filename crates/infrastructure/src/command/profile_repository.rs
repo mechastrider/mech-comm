@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mech_comm_application::ports::preset_repository::PresetRepository;
+use mech_comm_application::ports::profile_repository::ProfileRepository;
 use mech_comm_domain::{
     AppError, AppResult, CommandAction, CommandNode, CommandNodeError, CommandSchema,
     SubjectDirectiveDirective, SubjectDirectiveSubject,
@@ -10,44 +10,45 @@ use mech_comm_domain::{
 use serde::{Deserialize, Serialize};
 use tracing;
 
-pub struct JsonPresetRepository {
-    presets_dir: PathBuf,
+pub struct JsonProfileRepository {
+    profiles_dir: PathBuf,
 }
 
-impl JsonPresetRepository {
-    pub fn new(presets_dir: impl Into<PathBuf>) -> Self {
+impl JsonProfileRepository {
+    pub fn new(profiles_dir: impl Into<PathBuf>) -> Self {
         Self {
-            presets_dir: presets_dir.into(),
+            profiles_dir: profiles_dir.into(),
         }
     }
 
     pub fn with_default_dir() -> Self {
-        Self::new("./presets")
+        Self::new("./profiles")
     }
 
-    fn preset_path(&self, name: &str) -> PathBuf {
-        self.presets_dir.join(format!("{name}.json"))
+    fn profile_path(&self, name: &str) -> PathBuf {
+        self.profiles_dir.join(format!("{name}.json"))
     }
 
-    fn load_file(&self, path: &Path) -> AppResult<PresetFile> {
-        let content = fs::read_to_string(path).map_err(|e| AppError::Preset {
+    fn load_file(&self, path: &Path) -> AppResult<ProfileFile> {
+        let content = fs::read_to_string(path).map_err(|e| AppError::Profile {
             msg: format!("failed to read {}: {e}", path.display()),
         })?;
-        let preset: PresetFile = serde_json::from_str(&content).map_err(|e| AppError::Preset {
-            msg: format!("failed to parse {}: {e}", path.display()),
-        })?;
-        Self::validate_unique_ids(&preset)?;
-        Ok(preset)
+        let profile: ProfileFile =
+            serde_json::from_str(&content).map_err(|e| AppError::Profile {
+                msg: format!("failed to parse {}: {e}", path.display()),
+            })?;
+        Self::validate_unique_ids(&profile)?;
+        Ok(profile)
     }
 
-    fn validate_unique_ids(preset: &PresetFile) -> AppResult<()> {
+    fn validate_unique_ids(profile: &ProfileFile) -> AppResult<()> {
         fn visit<'a>(
             node: &'a RawCommandNode,
             path: String,
             seen: &mut HashMap<&'a str, String>,
         ) -> AppResult<()> {
             if let Some(prev_path) = seen.get(node.name.as_str()) {
-                return Err(AppError::Preset {
+                return Err(AppError::Profile {
                     msg: format!(
                         "duplicate command id '{}' found at '{}' (already used at '{}')",
                         node.name, path, prev_path
@@ -69,7 +70,7 @@ impl JsonPresetRepository {
         }
 
         let mut seen: HashMap<&str, String> = HashMap::new();
-        for (idx, node) in preset.commands.iter().enumerate() {
+        for (idx, node) in profile.commands.iter().enumerate() {
             visit(node, format!("commands[{idx}]"), &mut seen)?;
         }
         Ok(())
@@ -140,7 +141,7 @@ impl JsonPresetRepository {
 
     fn parse_sequence(node: &RawCommandNode) -> AppResult<CommandNode> {
         if node.commands.is_empty() {
-            return Err(AppError::Preset {
+            return Err(AppError::Profile {
                 msg: format!(
                     "sequence command '{}' must have a non-empty 'commands' array",
                     node.name
@@ -156,7 +157,7 @@ impl JsonPresetRepository {
 
     fn parse_one_of(node: &RawCommandNode) -> AppResult<CommandNode> {
         if node.commands.is_empty() {
-            return Err(AppError::Preset {
+            return Err(AppError::Profile {
                 msg: format!(
                     "oneOf command '{}' must have a non-empty 'commands' array",
                     node.name
@@ -174,7 +175,7 @@ impl JsonPresetRepository {
         let action = match &node.action {
             Some(a) => Self::json_action_to_domain(a)?,
             None => {
-                return Err(AppError::Preset {
+                return Err(AppError::Profile {
                     msg: format!("command '{}' is missing action", node.name),
                 });
             }
@@ -234,7 +235,7 @@ impl JsonPresetRepository {
     fn parse_subject_directive_directive(
         node: &RawCommandNode,
     ) -> AppResult<SubjectDirectiveDirective> {
-        let action = node.action.as_ref().ok_or_else(|| AppError::Preset {
+        let action = node.action.as_ref().ok_or_else(|| AppError::Profile {
             msg: format!(
                 "subjectDirective directive '{}' is missing action",
                 node.name
@@ -253,7 +254,7 @@ impl JsonPresetRepository {
     }
 
     fn node_err(e: CommandNodeError) -> AppError {
-        AppError::Preset {
+        AppError::Profile {
             msg: format!("invalid command node: {e:?}"),
         }
     }
@@ -262,16 +263,16 @@ impl JsonPresetRepository {
         match action {
             JsonAction::KeyPress { key } => Ok(CommandAction::key_press(key)),
             JsonAction::KeyHold { key, duration_ms } => CommandAction::key_hold(key, *duration_ms)
-                .map_err(|e| AppError::Preset {
+                .map_err(|e| AppError::Profile {
                     msg: format!("invalid key_hold action: {e:?}"),
                 }),
             JsonAction::Combo { keys } => {
-                CommandAction::combo(keys.clone()).map_err(|e| AppError::Preset {
+                CommandAction::combo(keys.clone()).map_err(|e| AppError::Profile {
                     msg: format!("invalid combo action: {e:?}"),
                 })
             }
             JsonAction::SystemAction { name } => {
-                CommandAction::system_action(name).map_err(|e| AppError::Preset {
+                CommandAction::system_action(name).map_err(|e| AppError::Profile {
                     msg: format!("invalid system_action: {e:?}"),
                 })
             }
@@ -306,36 +307,36 @@ impl JsonPresetRepository {
     }
 }
 
-impl PresetRepository for JsonPresetRepository {
-    fn load_preset_nodes(&self, name: &str) -> AppResult<Vec<CommandNode>> {
-        let path = self.preset_path(name);
-        let preset = self.load_file(&path)?;
-        let mut roots = Vec::with_capacity(preset.commands.len());
-        for node in &preset.commands {
+impl ProfileRepository for JsonProfileRepository {
+    fn load_profile_nodes(&self, name: &str) -> AppResult<Vec<CommandNode>> {
+        let path = self.profile_path(name);
+        let profile = self.load_file(&path)?;
+        let mut roots = Vec::with_capacity(profile.commands.len());
+        for node in &profile.commands {
             roots.push(Self::parse_command_node(node)?);
         }
         Ok(roots)
     }
 
-    fn load_preset(&self, name: &str) -> AppResult<Vec<CommandSchema>> {
-        let path = self.preset_path(name);
-        let preset = self.load_file(&path)?;
-        Ok(Self::extract_leaf_commands(&preset.commands))
+    fn load_profile(&self, name: &str) -> AppResult<Vec<CommandSchema>> {
+        let path = self.profile_path(name);
+        let profile = self.load_file(&path)?;
+        Ok(Self::extract_leaf_commands(&profile.commands))
     }
 
-    fn list_presets(&self) -> AppResult<Vec<String>> {
-        if !self.presets_dir.exists() {
+    fn list_profiles(&self) -> AppResult<Vec<String>> {
+        if !self.profiles_dir.exists() {
             return Ok(Vec::new());
         }
         let mut names = Vec::new();
-        let entries = fs::read_dir(&self.presets_dir).map_err(|e| AppError::Preset {
+        let entries = fs::read_dir(&self.profiles_dir).map_err(|e| AppError::Profile {
             msg: format!(
-                "failed to read presets directory {}: {e}",
-                self.presets_dir.display()
+                "failed to read profiles directory {}: {e}",
+                self.profiles_dir.display()
             ),
         })?;
         for entry in entries {
-            let entry = entry.map_err(|e| AppError::Preset {
+            let entry = entry.map_err(|e| AppError::Profile {
                 msg: format!("failed to read directory entry: {e}"),
             })?;
             let path = entry.path();
@@ -349,12 +350,12 @@ impl PresetRepository for JsonPresetRepository {
         Ok(names)
     }
 
-    fn save_preset(&self, name: &str, schemas: &[CommandSchema]) -> AppResult<()> {
-        if !self.presets_dir.exists() {
-            fs::create_dir_all(&self.presets_dir).map_err(|e| AppError::Preset {
+    fn save_profile(&self, name: &str, schemas: &[CommandSchema]) -> AppResult<()> {
+        if !self.profiles_dir.exists() {
+            fs::create_dir_all(&self.profiles_dir).map_err(|e| AppError::Profile {
                 msg: format!(
-                    "failed to create presets directory {}: {e}",
-                    self.presets_dir.display()
+                    "failed to create profiles directory {}: {e}",
+                    self.profiles_dir.display()
                 ),
             })?;
         }
@@ -378,25 +379,25 @@ impl PresetRepository for JsonPresetRepository {
             })
             .collect();
 
-        let preset = PresetFile {
+        let profile = ProfileFile {
             title: Some(name.to_string()),
             commands: leaves,
         };
 
-        let json = serde_json::to_string_pretty(&preset).map_err(|e| AppError::Preset {
-            msg: format!("failed to serialize preset '{name}': {e}"),
+        let json = serde_json::to_string_pretty(&profile).map_err(|e| AppError::Profile {
+            msg: format!("failed to serialize profile '{name}': {e}"),
         })?;
 
-        let target_path = self.preset_path(name);
+        let target_path = self.profile_path(name);
         let tmp_path = target_path.with_extension("json.tmp");
 
-        fs::write(&tmp_path, &json).map_err(|e| AppError::Preset {
+        fs::write(&tmp_path, &json).map_err(|e| AppError::Profile {
             msg: format!("failed to write tmp file {}: {e}", tmp_path.display()),
         })?;
 
         fs::rename(&tmp_path, &target_path).map_err(|e| {
             let _ = fs::remove_file(&tmp_path);
-            AppError::Preset {
+            AppError::Profile {
                 msg: format!(
                     "failed to rename {} to {}: {e}",
                     tmp_path.display(),
@@ -410,7 +411,7 @@ impl PresetRepository for JsonPresetRepository {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-struct PresetFile {
+struct ProfileFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     commands: Vec<RawCommandNode>,
@@ -470,9 +471,9 @@ mod tests {
     use super::*;
     use mech_comm_domain::{CommandAction, CommandNode};
 
-    fn setup_tmp_dir() -> (tempfile::TempDir, JsonPresetRepository) {
+    fn setup_tmp_dir() -> (tempfile::TempDir, JsonProfileRepository) {
         let dir = tempfile::tempdir().unwrap();
-        let repo = JsonPresetRepository::new(dir.path());
+        let repo = JsonProfileRepository::new(dir.path());
         (dir, repo)
     }
 
@@ -499,9 +500,9 @@ mod tests {
             .unwrap(),
         ];
 
-        repo.save_preset("test_preset", &schemas).unwrap();
+        repo.save_profile("test_profile", &schemas).unwrap();
 
-        let loaded = repo.load_preset("test_preset").unwrap();
+        let loaded = repo.load_profile("test_profile").unwrap();
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].id, "fire");
         assert_eq!(loaded[0].phrase_variations, vec!["огонь", "стрелять"]);
@@ -510,33 +511,33 @@ mod tests {
         assert_eq!(loaded[1].id, "brake");
         assert_eq!(loaded[1].action, CommandAction::key_hold("b", 200).unwrap());
 
-        repo.save_preset("test_preset_2", &loaded).unwrap();
-        let reloaded = repo.load_preset("test_preset_2").unwrap();
+        repo.save_profile("test_profile_2", &loaded).unwrap();
+        let reloaded = repo.load_profile("test_profile_2").unwrap();
         assert_eq!(loaded, reloaded);
     }
 
     #[test]
-    fn list_presets_empty_dir() {
+    fn list_profiles_empty_dir() {
         let (_dir, repo) = setup_tmp_dir();
-        let names = repo.list_presets().unwrap();
+        let names = repo.list_profiles().unwrap();
         assert!(names.is_empty());
     }
 
     #[test]
-    fn list_presets_returns_sorted_json_files() {
+    fn list_profiles_returns_sorted_json_files() {
         let (_dir, repo) = setup_tmp_dir();
 
-        repo.save_preset("beta", &[]).unwrap();
-        repo.save_preset("alpha", &[]).unwrap();
+        repo.save_profile("beta", &[]).unwrap();
+        repo.save_profile("alpha", &[]).unwrap();
 
-        let names = repo.list_presets().unwrap();
+        let names = repo.list_profiles().unwrap();
         assert_eq!(names, vec!["alpha", "beta"]);
     }
 
     #[test]
     fn load_nonexistent_returns_error() {
         let (_dir, repo) = setup_tmp_dir();
-        let result = repo.load_preset("no_such_preset");
+        let result = repo.load_profile("no_such_profile");
         assert!(result.is_err());
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("failed to read"), "unexpected error: {msg}");
@@ -546,25 +547,25 @@ mod tests {
     fn save_creates_directory_if_missing() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("sub").join("dir");
-        let repo = JsonPresetRepository::new(&nested);
+        let repo = JsonProfileRepository::new(&nested);
 
-        repo.save_preset("test", &[]).unwrap();
+        repo.save_profile("test", &[]).unwrap();
         assert!(nested.join("test.json").exists());
     }
 
-    fn tracked_presets_dir() -> PathBuf {
+    fn tracked_profiles_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(|p| p.parent())
             .unwrap()
-            .join("presets")
+            .join("profiles")
     }
 
     #[test]
     fn compatibility_mw5mercs_default() {
-        let repo = JsonPresetRepository::new(tracked_presets_dir());
-        let schemas = repo.load_preset("mw5mercs.default").unwrap();
-        assert!(!schemas.is_empty(), "preset should have leaf commands");
+        let repo = JsonProfileRepository::new(tracked_profiles_dir());
+        let schemas = repo.load_profile("mw5mercs.default").unwrap();
+        assert!(!schemas.is_empty(), "profile should have leaf commands");
 
         let cancel = schemas.iter().find(|s| s.id == "cancel_order");
         assert!(cancel.is_some(), "cancel_order should exist");
@@ -575,8 +576,8 @@ mod tests {
 
     #[test]
     fn compatibility_mw5clans_default() {
-        let repo = JsonPresetRepository::new(tracked_presets_dir());
-        let schemas = repo.load_preset("mw5clans.default").unwrap();
+        let repo = JsonProfileRepository::new(tracked_profiles_dir());
+        let schemas = repo.load_profile("mw5clans.default").unwrap();
         assert!(!schemas.is_empty());
 
         let night_vision = schemas.iter().find(|s| s.id == "night_vision");
@@ -591,8 +592,8 @@ mod tests {
 
     #[test]
     fn compatibility_mw5clans_wot() {
-        let repo = JsonPresetRepository::new(tracked_presets_dir());
-        let schemas = repo.load_preset("mw5clans_wot.default").unwrap();
+        let repo = JsonProfileRepository::new(tracked_profiles_dir());
+        let schemas = repo.load_profile("mw5clans_wot.default").unwrap();
         assert!(!schemas.is_empty());
     }
 
@@ -634,8 +635,8 @@ mod tests {
             ]
         }"#;
 
-        let preset: PresetFile = serde_json::from_str(json).unwrap();
-        let schemas = JsonPresetRepository::extract_leaf_commands(&preset.commands);
+        let profile: ProfileFile = serde_json::from_str(json).unwrap();
+        let schemas = JsonProfileRepository::extract_leaf_commands(&profile.commands);
 
         assert_eq!(schemas.len(), 3);
         let names: Vec<&str> = schemas.iter().map(|s| s.id.as_str()).collect();
@@ -677,8 +678,8 @@ mod tests {
             ]
         }"#;
 
-        let preset: PresetFile = serde_json::from_str(json).unwrap();
-        let schemas = JsonPresetRepository::extract_leaf_commands(&preset.commands);
+        let profile: ProfileFile = serde_json::from_str(json).unwrap();
+        let schemas = JsonProfileRepository::extract_leaf_commands(&profile.commands);
 
         let names: Vec<&str> = schemas.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(names, vec!["alpha", "attack"]);
@@ -719,8 +720,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("subject_directive.json"), json).unwrap();
-        let repo = JsonPresetRepository::new(dir.path());
-        let nodes = repo.load_preset_nodes("subject_directive").unwrap();
+        let repo = JsonProfileRepository::new(dir.path());
+        let nodes = repo.load_profile_nodes("subject_directive").unwrap();
 
         assert_eq!(nodes.len(), 1);
         assert!(matches!(&nodes[0], CommandNode::SubjectDirective { .. }));
@@ -757,13 +758,13 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("subject_no_action.json"), json).unwrap();
-        let repo = JsonPresetRepository::new(dir.path());
+        let repo = JsonProfileRepository::new(dir.path());
 
-        let nodes = repo.load_preset_nodes("subject_no_action").unwrap();
+        let nodes = repo.load_profile_nodes("subject_no_action").unwrap();
         assert_eq!(nodes.len(), 1);
         assert!(matches!(&nodes[0], CommandNode::SubjectDirective { .. }));
 
-        let schemas = repo.load_preset("subject_no_action").unwrap();
+        let schemas = repo.load_profile("subject_no_action").unwrap();
         let ids: Vec<&str> = schemas.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, vec!["attack"]);
     }
@@ -866,16 +867,16 @@ mod tests {
         for (idx, json) in cases.iter().enumerate() {
             let dir = tempfile::tempdir().unwrap();
             std::fs::write(dir.path().join("invalid.json"), json).unwrap();
-            let repo = JsonPresetRepository::new(dir.path());
+            let repo = JsonProfileRepository::new(dir.path());
             assert!(
-                repo.load_preset_nodes("invalid").is_err(),
+                repo.load_profile_nodes("invalid").is_err(),
                 "case {idx} should fail"
             );
         }
     }
 
     #[test]
-    fn load_preset_nodes_keeps_tree_shape() {
+    fn load_profile_nodes_keeps_tree_shape() {
         let json = r#"{
             "title": "test",
             "commands": [
@@ -914,8 +915,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("nested.json"), json).unwrap();
-        let repo = JsonPresetRepository::new(dir.path());
-        let nodes = repo.load_preset_nodes("nested").unwrap();
+        let repo = JsonProfileRepository::new(dir.path());
+        let nodes = repo.load_profile_nodes("nested").unwrap();
         assert_eq!(nodes.len(), 2);
         assert!(matches!(&nodes[0], CommandNode::Sequence { .. }));
         assert!(matches!(&nodes[1], CommandNode::Leaf { .. }));
@@ -971,9 +972,9 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("dup.json"), json).unwrap();
-        let repo = JsonPresetRepository::new(dir.path());
+        let repo = JsonProfileRepository::new(dir.path());
 
-        let err = repo.load_preset("dup").unwrap_err().to_string();
+        let err = repo.load_profile("dup").unwrap_err().to_string();
         assert!(err.contains("duplicate command id 'follow_me'"));
     }
 }

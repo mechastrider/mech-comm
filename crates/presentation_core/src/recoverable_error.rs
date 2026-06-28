@@ -1,8 +1,8 @@
 /// User-facing recoverable failures surfaced in the dismissible error banner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecoverableError {
-    PresetLoad { name: String, detail: String },
-    PresetPersist(String),
+    ProfileLoad { name: String, detail: String },
+    ProfilePersist(String),
     DeviceChange(String),
     DevicePersist(String),
     ApplySettings(String),
@@ -18,10 +18,10 @@ pub enum RecoverableError {
 impl RecoverableError {
     pub fn user_message(&self) -> String {
         match self {
-            Self::PresetLoad { name, detail } => {
-                format!("Failed to load preset \"{name}\": {detail}")
+            Self::ProfileLoad { name, detail } => {
+                format!("Failed to load profile \"{name}\": {detail}")
             }
-            Self::PresetPersist(detail) => format!("Failed to save preset selection: {detail}"),
+            Self::ProfilePersist(detail) => format!("Failed to save profile selection: {detail}"),
             Self::DeviceChange(detail) => format!("Failed to change audio device: {detail}"),
             Self::DevicePersist(detail) => format!("Failed to save device selection: {detail}"),
             Self::ApplySettings(detail) => format!("Failed to apply settings: {detail}"),
@@ -48,14 +48,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preset_load_message_includes_name_and_detail() {
-        let err = RecoverableError::PresetLoad {
+    fn profile_load_message_includes_name_and_detail() {
+        let err = RecoverableError::ProfileLoad {
             name: "mw5".into(),
             detail: "file not found".into(),
         };
         assert_eq!(
             err.user_message(),
-            "Failed to load preset \"mw5\": file not found"
+            "Failed to load profile \"mw5\": file not found"
         );
     }
 

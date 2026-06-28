@@ -31,7 +31,7 @@ React/Vite, especially when:
 - refactoring UI code that mixes the controller, view state, and domain logic;
 - fixing UI freezes, high CPU usage, runaway polling, or sluggish interactions;
 - adding background work such as model scanning, settings persistence, or apply jobs;
-- adding persistence for settings, filters, device/preset selection, or layout;
+- adding persistence for settings, filters, device/profile selection, or layout;
 - reviewing agent-generated Rust/Tauri/React code for maintainability and correctness;
 - diagnosing ownership, borrowing, locking, or serde-boundary issues in the UI path.
 
@@ -101,7 +101,7 @@ Layering follows `docs/RUST_ARCHITECTURE_DRAFT.md`:
 
 ```text
 domain        Business entities, validation, command schemas, policies.
-application   Use cases (Start/Stop/Execute/LoadPreset/Settings), ports, DTOs.
+application   Use cases (Start/Stop/Execute/LoadProfile/Settings), ports, DTOs.
 presentation_core    Framework-agnostic UI logic: UiController, AppViewState,
                      AppUiCommand, UiSnapshotDto, event log, model scan.
 presentation_tauri   The only Tauri-aware crate: run(), AppState, #[tauri::command]s,
@@ -148,8 +148,8 @@ Tauri commands are thin wrappers; they compute server-side values (like
 
 ```rust
 #[tauri::command]
-pub fn change_preset(state: State<'_, AppState>, name: String) {
-    state.controller.handle(AppUiCommand::PresetChanged {
+pub fn change_profile(state: State<'_, AppState>, name: String) {
+    state.controller.handle(AppUiCommand::ProfileChanged {
         name,
         now_secs: now_secs(),
         log_switch: true,
@@ -273,7 +273,7 @@ Avoid:
 
 Rules:
 
-- Prefer the DTO's domain id (`LogLineDto.id`, device `id`, preset name) as `key`.
+- Prefer the DTO's domain id (`LogLineDto.id`, device `id`, profile name) as `key`.
 - Never use array index as `key` for lists that filter, rotate, or reorder.
 - `LogLineDto.id` comes from `AppViewState::push_event`'s monotonic `next_event_id`
   and survives the 1000-entry ring-buffer eviction.
@@ -345,7 +345,7 @@ corrupt live settings.
 Persist durable user/application state through the application layer
 (`SettingsUseCase` / `ConfigRepository`, YAML), **not** Tauri:
 
-- settings, device/preset selection, event-log filter, side-panel state,
+- settings, device/profile selection, event-log filter, side-panel state,
   first-run-completed, UI preferences.
 
 Persistence is debounced and ticked from `tick()`:
@@ -381,7 +381,7 @@ Rules:
 
 - Map failures to `RecoverableError` and set `last_error`; the frontend renders it
   and offers `dismiss_last_error`.
-- A failed command must leave state consistent (e.g. `change_preset` restores the
+- A failed command must leave state consistent (e.g. `change_profile` restores the
   previous selection on persist failure).
 - Avoid `let _ =`, `unwrap`, and `expect` on user-triggered paths (the
   `event-processor` thread spawn `expect` at startup is the documented exception).
@@ -396,7 +396,7 @@ most correctness is verified with `cargo test -p mech-comm-presentation-core`.
 Prioritize tests for:
 
 - `AppUiCommand` handling and pure transitions in `app_ui_command.rs`;
-- `UiController` methods (start/stop, device/preset change, apply job polling);
+- `UiController` methods (start/stop, device/profile change, apply job polling);
 - `UiSnapshotDto::capture` correctness and serde round-trip;
 - event-log formatting/filtering and ring-buffer rotation;
 - background-job spawn/poll semantics;
@@ -455,7 +455,7 @@ cargo fmt --manifest-path crates/presentation_tauri/Cargo.toml --all
 cargo app -- --fake          # or scripts/run.sh / scripts/run.ps1
 ```
 
-If a change can affect command parsing, analyzers, presets, command execution, or
+If a change can affect command parsing, analyzers, profiles, command execution, or
 their UI wiring, `tests/mw5_integration_v3.rs` is release-critical and must pass.
 
 ## Review checklist
@@ -541,15 +541,15 @@ accessor.
 Before (React owns durable state — drifts from Rust):
 
 ```tsx
-const [selectedPreset, setSelectedPreset] = useState("mw5"); // Bad: second source of truth.
+const [selectedProfile, setSelectedProfile] = useState("mw5"); // Bad: second source of truth.
 ```
 
 After (Rust owns it; React reads the snapshot and fires a command):
 
 ```tsx
 <select
-  value={snap.selected_preset ?? ""}
-  onChange={(e) => changePreset(e.target.value)} // result appears next snapshot
+  value={snap.selected_profile ?? ""}
+  onChange={(e) => changeProfile(e.target.value)} // result appears next snapshot
 />
 ```
 

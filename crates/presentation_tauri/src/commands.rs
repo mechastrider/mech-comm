@@ -76,8 +76,8 @@ pub fn close_first_run(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn change_preset(state: State<'_, AppState>, name: String) {
-    state.controller.handle(AppUiCommand::PresetChanged {
+pub fn change_profile(state: State<'_, AppState>, name: String) {
+    state.controller.handle(AppUiCommand::ProfileChanged {
         name,
         now_secs: now_secs(),
         log_switch: true,
@@ -85,10 +85,12 @@ pub fn change_preset(state: State<'_, AppState>, name: String) {
 }
 
 #[tauri::command]
-pub fn reload_selected_preset(state: State<'_, AppState>) {
-    state.controller.handle(AppUiCommand::ReloadSelectedPreset {
-        now_secs: now_secs(),
-    });
+pub fn reload_selected_profile(state: State<'_, AppState>) {
+    state
+        .controller
+        .handle(AppUiCommand::ReloadSelectedProfile {
+            now_secs: now_secs(),
+        });
 }
 
 #[tauri::command]
@@ -131,11 +133,11 @@ pub fn dismiss_last_error(state: State<'_, AppState>) {
     state.controller.handle(AppUiCommand::DismissLastError);
 }
 
-/// One-shot startup wiring (devices, presets, persisted settings, first-run).
+/// One-shot startup wiring (devices, profiles, persisted settings, first-run).
 #[tauri::command]
 pub fn refresh_initial(state: State<'_, AppState>) {
     state.controller.refresh_devices();
-    state.controller.refresh_presets();
+    state.controller.refresh_profiles();
     state
         .controller
         .sync_view_from_persisted_settings(now_secs());

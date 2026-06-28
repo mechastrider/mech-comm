@@ -133,7 +133,7 @@
 
 - `crates/domain` — сущности, ошибки;
 - `crates/application` — use cases и порты;
-- `crates/infrastructure` — аудио, STT, VAD, клавиатура, пресеты, конфиг;
+- `crates/infrastructure` — аудио, STT, VAD, клавиатура, профили, конфиг;
 - `crates/presentation_core` — framework-agnostic UI-логика (контроллер, view-state, лог), без GUI-зависимостей;
 - `crates/presentation_tauri` — Tauri/React-оболочка (`tauri.conf.json`, команды, фронтенд в `ui/`);
 - `crates/bootstrap` — composition root.

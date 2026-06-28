@@ -10,11 +10,11 @@ use mech_comm_application::dto::AppConfig;
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
-    IdentityPresetComposition, KeyboardController, MemoryConfigRepository, PresetRepository,
+    IdentityProfileComposition, KeyboardController, MemoryConfigRepository, ProfileRepository,
     SttEngine, SystemClock, SystemCommandEffects, VoiceActivityDetector,
 };
 use mech_comm_application::use_cases::{
-    ExecuteCommandOptions, ExecuteCommandUseCase, LoadPresetUseCase, PresetBuffers,
+    ExecuteCommandOptions, ExecuteCommandUseCase, LoadProfileUseCase, ProfileBuffers,
     SettingsUseCase, StartListeningUseCase, StopListeningUseCase,
 };
 use mech_comm_domain::{
@@ -119,15 +119,15 @@ impl CommandAnalyzer for NoopAnalyzer {
     }
 }
 
-struct NoopPresetRepo;
-impl PresetRepository for NoopPresetRepo {
-    fn load_preset(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
+struct NoopProfileRepo;
+impl ProfileRepository for NoopProfileRepo {
+    fn load_profile(&self, _name: &str) -> AppResult<Vec<CommandSchema>> {
         Ok(vec![])
     }
-    fn list_presets(&self) -> AppResult<Vec<String>> {
-        Ok(vec!["demo-preset".into()])
+    fn list_profiles(&self) -> AppResult<Vec<String>> {
+        Ok(vec!["demo-profile".into()])
     }
-    fn save_preset(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+    fn save_profile(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
         Ok(())
     }
 }
@@ -176,15 +176,15 @@ fn main() {
     ));
 
     spawn_event_processor(rx, view_state.clone(), execute_uc.clone());
-    let preset_buffers = PresetBuffers {
+    let profile_buffers = ProfileBuffers {
         schemas: schemas.clone(),
         command_nodes: command_nodes.clone(),
     };
-    let preset_repo: Arc<dyn PresetRepository> = Arc::new(NoopPresetRepo);
-    let load_preset_uc = Arc::new(LoadPresetUseCase::new(
-        preset_repo,
-        Arc::new(IdentityPresetComposition),
-        preset_buffers,
+    let profile_repo: Arc<dyn ProfileRepository> = Arc::new(NoopProfileRepo);
+    let load_profile_uc = Arc::new(LoadProfileUseCase::new(
+        profile_repo,
+        Arc::new(IdentityProfileComposition),
+        profile_buffers,
         stt.clone(),
     ));
 
@@ -205,7 +205,7 @@ fn main() {
         execute_uc,
         event_sink: sink,
         audio,
-        load_preset_uc,
+        load_profile_uc,
         view_state,
         voice_input_enabled,
         settings,

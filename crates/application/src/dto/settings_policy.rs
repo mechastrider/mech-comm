@@ -3,7 +3,7 @@ use super::AppConfig;
 /// Fields that can be changed without restarting STT/VAD engines.
 pub fn merge_safe_into_active(source: &AppConfig, active: &mut AppConfig) {
     active.keyboard = source.keyboard.clone();
-    active.active_preset_id = source.active_preset_id.clone();
+    active.active_profile_id = source.active_profile_id.clone();
     active.audio.device_id = source.audio.device_id.clone();
     active.ui = source.ui.clone();
     active.obs_overlay = source.obs_overlay.clone();
@@ -12,7 +12,7 @@ pub fn merge_safe_into_active(source: &AppConfig, active: &mut AppConfig) {
 /// Copy safe fields from `active` into `draft` so draft does not carry stale quick settings.
 pub fn sync_draft_safe_from_active(active: &AppConfig, draft: &mut AppConfig) {
     draft.keyboard = active.keyboard.clone();
-    draft.active_preset_id = active.active_preset_id.clone();
+    draft.active_profile_id = active.active_profile_id.clone();
     draft.audio.device_id = active.audio.device_id.clone();
     draft.ui = active.ui.clone();
     draft.obs_overlay = active.obs_overlay.clone();
@@ -55,13 +55,13 @@ mod tests {
 
         let mut source = active.clone();
         source.keyboard.default_delay_ms = 99;
-        source.active_preset_id = Some("p1".into());
+        source.active_profile_id = Some("p1".into());
         source.audio.device_id = Some("dev1".into());
         source.stt.model_path = "models/b".into();
 
         merge_safe_into_active(&source, &mut active);
         assert_eq!(active.keyboard.default_delay_ms, 99);
-        assert_eq!(active.active_preset_id, Some("p1".into()));
+        assert_eq!(active.active_profile_id, Some("p1".into()));
         assert_eq!(active.audio.device_id, Some("dev1".into()));
         assert_eq!(active.stt.model_path, "models/a");
         assert_eq!(active.audio.sample_rate, 48000);

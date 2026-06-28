@@ -30,7 +30,7 @@ impl From<&ObsOverlayConfig> for ObsOverlayConfigDto {
     }
 }
 
-/// Reduced UI snapshot for the OBS operator dock (no settings modals / presets).
+/// Reduced UI snapshot for the OBS operator dock (no settings modals / profiles).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ObsDockSnapshotDto {
     pub status: crate::app_view_state::PipelineStatus,

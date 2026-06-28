@@ -1,4 +1,4 @@
-//! Integration tests for PhoneticCommandAnalyzerV3 with MW5 Mercenaries preset.
+//! Integration tests for PhoneticCommandAnalyzerV3 with MW5 Mercenaries profile.
 //!
 //! MW5Clans integration-style coverage for the v3 phonetic analyzer (legacy parity suite).
 //! V3 uses greedy variation matching with top-N candidate retrieval.
@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig};
-use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, PresetRepository};
+use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, ProfileRepository};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
-    merge_nodes_with_system, JsonPresetRepository, PhoneticCommandAnalyzerV3,
+    merge_nodes_with_system, JsonProfileRepository, PhoneticCommandAnalyzerV3,
     RussianPhoneticEncoder,
 };
 
@@ -37,18 +37,18 @@ impl ExpectedCommand {
     }
 }
 
-fn presets_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("presets")
+fn profiles_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("profiles")
 }
 
 fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
-    let repo = JsonPresetRepository::new(presets_dir());
-    let preset_nodes = repo
-        .load_preset_nodes("mw5mercs.default")
-        .expect("load mw5mercs.default preset nodes");
+    let repo = JsonProfileRepository::new(profiles_dir());
+    let profile_nodes = repo
+        .load_profile_nodes("mw5mercs.default")
+        .expect("load mw5mercs.default profile nodes");
 
     // Merge system commands like the desktop app does
-    let all_nodes = merge_nodes_with_system(preset_nodes);
+    let all_nodes = merge_nodes_with_system(profile_nodes);
     let analyzer_config = AppConfig::default().command_analyzer;
 
     PhoneticCommandAnalyzerV3::new(
@@ -160,11 +160,11 @@ fn all_node_ids(roots: &[CommandNode]) -> HashSet<String> {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn command_nodes_loaded_from_preset() {
-    let repo = JsonPresetRepository::new(presets_dir());
+fn command_nodes_loaded_from_profile() {
+    let repo = JsonProfileRepository::new(profiles_dir());
     let nodes = repo
-        .load_preset_nodes("mw5mercs.default")
-        .expect("load preset nodes");
+        .load_profile_nodes("mw5mercs.default")
+        .expect("load profile nodes");
     let names = all_node_ids(&nodes);
 
     assert!(names.contains("order"));
@@ -181,7 +181,7 @@ fn command_nodes_loaded_from_preset() {
 
 /// Parametrized test cases ported from Python V2 integration test.
 #[test]
-fn analyze_exact_phrases_from_preset() {
+fn analyze_exact_phrases_from_profile() {
     let analyzer = mw5_analyzer_v3();
 
     let cases: &[(&str, Vec<ExpectedCommand>)] = &[
@@ -1198,13 +1198,13 @@ fn analyze_exact_phrases_from_preset() {
 
     assert!(
         failures.is_empty(),
-        "analyze_exact_phrases_from_preset failed cases:\n{}",
+        "analyze_exact_phrases_from_profile failed cases:\n{}",
         failures.join("\n")
     );
 }
 
 #[test]
-fn analyze_session_noise_phrases_from_preset() {
+fn analyze_session_noise_phrases_from_profile() {
     let analyzer = mw5_analyzer_v3();
     let cases = [
         (

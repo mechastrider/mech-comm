@@ -26,12 +26,12 @@ pub enum AppUiCommand {
     },
     /// Discard risky draft and close advanced settings modal.
     CancelAdvancedSettings,
-    PresetChanged {
+    ProfileChanged {
         name: String,
         now_secs: f64,
         log_switch: bool,
     },
-    ReloadSelectedPreset {
+    ReloadSelectedProfile {
         now_secs: f64,
     },
     DeviceChanged {
@@ -181,7 +181,7 @@ pub fn apply_event_to_stages(state: &mut AppViewState, event: &PipelineEvent) {
                 _ => {}
             }
         }
-        PipelineEvent::PresetChanged { .. } => {}
+        PipelineEvent::ProfileChanged { .. } => {}
     }
 }
 
@@ -320,11 +320,11 @@ mod tests {
     #[test]
     fn apply_start_running_does_not_clear_unrelated_error() {
         let mut state = AppViewState::default();
-        set_last_error(&mut state, "prior preset failure".into());
+        set_last_error(&mut state, "prior profile failure".into());
 
         apply_start_running(&mut state);
 
-        assert_eq!(state.last_error.as_deref(), Some("prior preset failure"));
+        assert_eq!(state.last_error.as_deref(), Some("prior profile failure"));
         assert_eq!(state.status, PipelineStatus::Running);
     }
 
@@ -426,14 +426,14 @@ mod tests {
         );
         assert_eq!(s.metrics.command_count, 1);
 
-        let stages_before_preset = s.stages.clone();
+        let stages_before_profile = s.stages.clone();
         apply_event_to_stages(
             &mut s,
-            &PipelineEvent::PresetChanged {
-                preset_id: "mw5".into(),
+            &PipelineEvent::ProfileChanged {
+                profile_id: "mw5".into(),
             },
         );
-        assert_eq!(s.stages.mic, stages_before_preset.mic);
+        assert_eq!(s.stages.mic, stages_before_profile.mic);
 
         apply_event_to_stages(&mut s, &PipelineEvent::AudioStopped);
         assert_eq!(s.stages.mic, StageStatus::Idle);

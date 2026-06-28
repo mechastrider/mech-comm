@@ -130,10 +130,10 @@ export function ObsDockModal({
 
   const onPreviewSizeChange = (id: string) => {
     setPreviewSize(id);
-    const preset = PREVIEW_SIZES.find((p) => p.id === id);
-    if (preset && preset.id !== "custom") {
-      setPreviewW(preset.w);
-      setPreviewH(preset.h);
+    const size = PREVIEW_SIZES.find((candidate) => candidate.id === id);
+    if (size && size.id !== "custom") {
+      setPreviewW(size.w);
+      setPreviewH(size.h);
     }
   };
 

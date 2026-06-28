@@ -20,11 +20,11 @@ COMMAND-LINE OPTIONS
   --log-level <LVL>  Log level: trace, debug, info, warn, error
   --fake             Use fake adapters (no audio/VAD/STT/keyboard)
 
-PRESETS
+PROFILES
 -------
-Example presets ship under presets/ (MW5 and others).
-At runtime the app reads ./presets/ relative to the process working directory —
-run mech-comm from the folder that contains presets/, or copy presets/ next to the executable.
+Example profiles ship under profiles/ (MW5 and others).
+At runtime the app reads ./profiles/ relative to the process working directory —
+run mech-comm from the folder that contains profiles/, or copy profiles/ next to the executable.
 
 MODELS
 ------

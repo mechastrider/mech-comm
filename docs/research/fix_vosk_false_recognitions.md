@@ -36,7 +36,7 @@ recognizer.SetGrammar('["атакуй", "огонь", "следуй", "прек�
 - Теряется гибкость — нельзя добавить команду без перезапуска recognizer
 - Словарь должен формироваться из всех `phrase_variations` всех команд
 
-**Архитектурно:** Добавить метод `set_vocabulary(words: List[str])` в интерфейс `STTEngine`, чтобы `CommandSchemaRepository` мог передавать словарь при загрузке пресета.
+**Архитектурно:** Добавить метод `set_vocabulary(words: List[str])` в интерфейс `STTEngine`, чтобы `CommandSchemaRepository` мог передавать словарь при загрузке профиля.
 
 ---
 
@@ -116,7 +116,7 @@ class PhoneticMatcher:
                     phrase_variations
 ```
 
-При загрузке пресета `CommandSchemaRepository` собирает уникальные слова из всех `phrase_variations` и передаёт их в `VoskSTTEngine.set_vocabulary()`.
+При загрузке профиля `CommandSchemaRepository` собирает уникальные слова из всех `phrase_variations` и передаёт их в `VoskSTTEngine.set_vocabulary()`.
 
 ### Код для реализации Grammar
 

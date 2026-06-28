@@ -1,8 +1,8 @@
 mod grammar;
 mod phonetic_analyzer_v3;
 mod phonetic_encoder;
-pub mod preset_composition;
-pub mod preset_repository;
+pub mod profile_composition;
+pub mod profile_repository;
 pub mod system_commands;
 
 use std::sync::{Arc, RwLock};
@@ -14,8 +14,8 @@ use mech_comm_domain::CommandNode;
 pub use grammar::whole_command_phrases;
 pub use phonetic_analyzer_v3::PhoneticCommandAnalyzerV3;
 pub use phonetic_encoder::{levenshtein_similarity, PhoneticEncoder, RussianPhoneticEncoder};
-pub use preset_composition::InfrastructurePresetComposition;
-pub use preset_repository::JsonPresetRepository;
+pub use profile_composition::InfrastructureProfileComposition;
+pub use profile_repository::JsonProfileRepository;
 pub use system_commands::{
     merge_nodes_with_system, merge_schemas_with_system, system_command_entries, SystemCommandEntry,
     SYSTEM_COMMAND_PRIORITY,

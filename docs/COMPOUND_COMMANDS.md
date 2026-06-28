@@ -151,11 +151,11 @@ When a compound command is recognized:
 
 ## Example Configuration
 
-See `presets/mw5mercs.default.json` for a complete example combining simple commands and compound structures.
+See `profiles/mw5mercs.default.json` for a complete example combining simple commands and compound structures.
 
 ## Backward Compatibility
 
-- Existing preset files without `type` fields continue to work
+- Existing profile files without `type` fields continue to work
 - Commands default to `type: "command"` if not specified
 - The old `get_schemas()` method still works for simple commands
 - Mixed configurations with both simple and compound commands are supported
@@ -164,7 +164,7 @@ See `presets/mw5mercs.default.json` for a complete example combining simple comm
 
 To test compound commands:
 
-1. Load a preset with compound structures (e.g., `mw5mercs.default.json`)
+1. Load a profile with compound structures (e.g., `mw5mercs.default.json`)
 2. Try speaking complete sequences:
   - "команда всему копью атакуй цель"
   - "боец один следуй за мной"
