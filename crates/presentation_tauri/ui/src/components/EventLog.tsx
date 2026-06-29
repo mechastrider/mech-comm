@@ -4,10 +4,14 @@ import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
 import {
   logLineClass,
   PIPELINE_EVENT_TYPE,
+  pipelineView,
+  stageLight,
+  statusIsIdle,
   type EventCategory,
   type EventFilter,
   type UiSnapshot,
 } from "../types";
+import { AudioScope } from "./AudioScope";
 
 const FILTERS: { key: keyof EventFilter; label: string; cat: EventCategory }[] = [
   { key: "audio", label: "Audio", cat: "Audio" },
@@ -40,6 +44,15 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
     () => new Set(),
   );
   const filter = snap.event_filter;
+  const idle = statusIsIdle(snap.status);
+  const status = pipelineView(snap.status);
+  const running = !idle && status.label === "RUNNING";
+  const vadLabel =
+    snap.stages.vad === "Ok"
+      ? "VAD ACTIVE"
+      : snap.stages.vad === "Idle"
+        ? "VAD READY"
+        : "VAD FAULT";
 
   // Track the newest event id, not just the count: once the ring buffer is full
   // the length stops changing while new lines keep arriving, so keying the
@@ -79,7 +92,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
       <div className="console-header">
         <div className="console-title-block">
           <span className="eyebrow">LIVE TELEMETRY</span>
-          <h2 className="heading" id="event-log-heading">Event Log</h2>
+          <h2 className="heading" id="event-log-heading">Combat Event Log</h2>
         </div>
         <div className="filter-group" aria-label="Event channels">
           {FILTERS.map((f) => (
@@ -102,6 +115,25 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           Copy
         </button>
       </div>
+      <section className="voice-monitor" aria-label="Voice input monitor">
+        <span className="monitor-title">VOICE INPUT</span>
+        <AudioScope
+          level={snap.metrics.audio_level}
+          listening={running && snap.stages.mic === "Ok"}
+          speaking={snap.stages.vad === "Ok"}
+          muted={!snap.voice_input_enabled}
+        />
+        <span className="monitor-readout level-readout">
+          <b>LEVEL</b> {Math.round(snap.metrics.audio_level * 100)}%
+        </span>
+        <span className="monitor-readout vad-readout">
+          <span
+            aria-hidden="true"
+            className={`light light-${stageLight(snap.stages.vad)}`}
+          />
+          {vadLabel}
+        </span>
+      </section>
       <div className="console-body" ref={bodyRef} tabIndex={0}>
         {snap.events
           .filter((e) => matches(filter, e.category))

@@ -197,7 +197,7 @@ export function ObsDockModal({
 
   return (
     <Modal
-      title="OBS OPERATOR DOCK"
+      title="OBS Dock & Overlay"
       subtitle="Custom Browser Dock for stream control — visible only to you in OBS."
       onClose={onClose}
       footer={footer}

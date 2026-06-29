@@ -20,6 +20,7 @@
   const btnComms = document.getElementById("btn-comms");
   const btnVoice = document.getElementById("btn-voice");
   const voiceLabel = document.getElementById("voice-label");
+  const voiceState = document.getElementById("voice-state");
   const voiceLamp = document.getElementById("voice-lamp");
   const statusLamp = document.getElementById("status-lamp");
   const statusLabel = document.getElementById("status-label");
@@ -202,22 +203,26 @@
     statusLamp.className = "light light-" + view.light;
     commsAction.textContent = idle ? "START COMMS" : "STOP COMMS";
     btnComms.className =
-      "btn-physical btn-comms " + (idle ? "btn-start" : "btn-stop");
+      "btn-physical compound-control " + (idle ? "btn-start" : "btn-stop");
+    btnComms.setAttribute("aria-pressed", String(!idle));
     btnComms.title = idle
       ? "Pipeline idle — start comms"
       : "Pipeline " + view.label.toLowerCase() + " — stop comms";
 
     const armed = snap.voice_input_enabled;
     btnVoice.className =
-      "btn-physical channel-gate " + (armed ? "armed" : "muted");
-    voiceLabel.textContent = armed ? "VOICE ARMED" : "MUTED";
+      "btn-physical compound-control voice-control " + (armed ? "armed" : "muted");
+    btnVoice.setAttribute("aria-pressed", String(armed));
+    voiceLabel.textContent = armed ? "VOICE ARMED" : "VOICE MUTED";
+    voiceState.textContent = armed ? "OUTPUT ENABLED" : "OUTPUT BLOCKED";
     voiceLamp.className = "light " + (armed ? "light-green" : "light-yellow");
 
     const running = snap.status === "Running";
     const micOk = snap.stages && snap.stages.mic === "Ok";
     const vadOk = snap.stages && snap.stages.vad === "Ok";
+    const level = snap.metrics ? Number(snap.metrics.audio_level) || 0 : 0;
     scopeState = {
-      level: snap.metrics ? snap.metrics.audio_level : 0,
+      level: level,
       listening: running && micOk,
       speaking: vadOk,
       muted: !armed,
@@ -264,7 +269,8 @@
     const savedScrollTop = logBody.scrollTop;
     const devEnabled = snap.dev_enabled;
     logBody.innerHTML = "";
-    (snap.events || []).forEach(function (line) {
+    const events = snap.events || [];
+    events.forEach(function (line) {
       const div = document.createElement("div");
       const reported = reportedSttEvents.has(line.id);
       const canReport =
@@ -292,6 +298,12 @@
       div.appendChild(document.createTextNode(line.formatted));
       logBody.appendChild(div);
     });
+    if (events.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "console-empty";
+      empty.innerHTML = "NO SIGNAL TRAFFIC<small>START COMMS TO RECEIVE PIPELINE EVENTS</small>";
+      logBody.appendChild(empty);
+    }
     if (pinned) {
       logBody.scrollTop = logBody.scrollHeight;
     } else {

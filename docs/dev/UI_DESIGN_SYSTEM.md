@@ -1,22 +1,24 @@
-# Дизайн-система Mech-Comm Cockpit MK II
+# Дизайн-система Mech-Comm Reactor Bay
 
 ## Направление
 
 Интерфейс должен ощущаться как бортовой инструмент, а не как декоративный sci-fi HUD.
-Основа — матовый graphite, аппаратная геометрия, моноширинная телеметрия и редкие
-световые акценты. Декор не должен конкурировать с состоянием voice pipeline.
+Основа — матовый iron/graphite, стальные рамки, квадратная аппаратная геометрия,
+моноширинная телеметрия и heat-orange акценты. Интерфейс напоминает панель
+управления мехом, но декор не конкурирует с состоянием voice pipeline.
 
 Приоритет внимания:
 
-1. Запуск или остановка связи.
-2. Состояние command output (`ARMED` / `MUTED`).
-3. Цепочка `MIC → VAD → STT → INP`.
-4. Журнал событий.
-5. Настройки и вторичные действия.
+1. Две главные compound-кнопки: связь и command output.
+2. Цепочка `MIC → VAD → STT → KEY` в правой части command deck.
+3. Voice Input monitor и журнал событий.
+4. Настройки, command profile и OBS setup в правом сайдбаре.
+5. Session readouts и общий итог состояния в status bar.
 
 ## Токены
 
-Source of truth: `crates/presentation_tauri/ui/src/design-system.css`.
+Базовые токены: `crates/presentation_tauri/ui/src/design-system.css`.
+Финальная тема и component overrides: `crates/presentation_tauri/ui/src/reactor-bay.css`.
 
 Токены разделены на три слоя:
 
@@ -25,18 +27,18 @@ Source of truth: `crates/presentation_tauri/ui/src/design-system.css`.
 - component — button, input, panel, indicator.
 
 Новые и изменяемые компоненты используют semantic/component tokens. Старые имена
-CSS variables временно работают как compatibility aliases; новые hardcoded-цвета
-в component styles не добавляются.
+CSS variables временно работают как compatibility aliases; физические цвета и
+материалы темы централизованы в `reactor-bay.css`.
 
 ### Цветовые роли
 
 | Роль | Назначение |
 |---|---|
-| Graphite | canvas, панели, controls и границы |
-| Amber | навигация, focus, выбранный пункт и вспомогательное действие |
-| Phosphor green | только работающий тракт, successful state и `ARMED` |
+| Iron / graphite | canvas, панели и controls |
+| Steel | аппаратные рамки, разделители и неактивные состояния |
+| Heat orange | operational actions, навигация, focus и waveform |
+| Phosphor green | только подтверждённый working/nominal state |
 | Signal red | stop, fault, destructive action и ошибка |
-| Cyan | нейтральная техническая информация |
 
 Цвет не является единственным носителем состояния: используются подпись, lamp,
 форма границы или status marker.
@@ -54,10 +56,10 @@ Uppercase применяется для коротких приборных labe
 
 ### Кнопки
 
-- Базовая высота — `36 px`, крупная интерактивная область обеспечивается
-  окружающим control bank.
-- Primary operational action использует green для `START` и red для `STOP`.
-- Amber reserved action — настройка или переход к вспомогательному модулю.
+- Две главные compound-кнопки имеют высоту `56 px`: action label находится сверху,
+  lamp и текст текущего состояния — внутри той же кнопки снизу.
+- `START COMMS` использует green, `STOP COMMS` — red, `VOICE ARMED` — heat orange.
+- Sidebar actions используют полную подпись и уточняющий secondary label.
 - Disabled control остаётся читаемым, теряет насыщенность и получает
   `not-allowed` cursor.
 - Hover, active и `focus-visible` не меняют размеры элемента.
@@ -66,7 +68,7 @@ Uppercase применяется для коротких приборных labe
 
 - Lamp всегда сопровождается короткой текстовой подписью.
 - Green означает подтверждённую готовность или активность.
-- Amber означает ожидание, standby или muted.
+- Heat orange означает ожидание, standby или незавершённый участок pipeline.
 - Red означает fault.
 - Off не светится и использует нейтральный graphite.
 
@@ -86,9 +88,20 @@ Uppercase применяется для коротких приборных labe
 
 ## Компоновка
 
-Верхняя зона разделена на command deck и signal chain. Event Log — основной
-рабочий viewport. Settings — вторичная collapsible-панель справа. Нижняя status
-bar предназначена только для компактных session readouts.
+Command deck состоит из короткого логотипа `MECH-COMM`, двух compound-кнопок и
+правого блока pipeline. Полное имя `MECH-COMM: TACTICAL COMBAT CONSOLE`
+используется только в titlebar; под логотипом стоит `COMBAT VOICE LINK`.
+
+Voice Input monitor размещается отдельной узкой полосой над `COMBAT EVENT LOG`.
+Settings — вторичная collapsible-панель справа; `OBS SETUP` находится сразу под
+`ADVANCED SETTINGS`. Нижняя status bar заканчивается итогом
+`ALL SYSTEMS NOMINAL` или `SYSTEM FAULT`.
+
+OBS Operator Dock использует ту же Reactor Bay систему, но остаётся минимальным:
+небольшой brand-lockup, две compound-кнопки, waveform и Event Log. Состояние
+соединения встроено в brand-зону; отдельные pipeline indicators, readouts и
+status bar в dock не дублируются. Исходники dock-темы находятся в
+`web/obs-dock/`.
 
 На узком окне command deck переходит на две строки. Settings сохраняет
 предсказуемую ширину и может быть свёрнут. При малой высоте уменьшаются только

@@ -2,14 +2,14 @@
   "use strict";
 
   const COLORS = {
-    amber: "#d4a017",
-    amberDim: "#8a6a10",
-    border: "#444444",
-    console: "#0d0d10",
-    green: "#33cc66",
-    greenDim: "#1c6e3a",
-    surface: "#2e2e34",
-    textDim: "#888888",
+    amber: "#ffba58",
+    amberDim: "#863a18",
+    border: "#485158",
+    console: "#070909",
+    green: "#65df8e",
+    greenDim: "#246e42",
+    surface: "#272b2e",
+    textDim: "#929ca0",
   };
 
   function scopeLabel(listening, speaking, muted) {
@@ -90,7 +90,7 @@
     ctx.strokeStyle = COLORS.amberDim;
     ctx.strokeRect(screen.x, screen.y, screen.w, screen.h);
 
-    ctx.strokeStyle = "rgba(138, 106, 16, 0.22)";
+    ctx.strokeStyle = "rgba(255, 118, 39, 0.18)";
     ctx.lineWidth = 1;
     for (let i = 1; i < 6; i += 1) {
       const x = screen.x + (screen.w * i) / 6;

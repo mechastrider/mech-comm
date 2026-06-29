@@ -7,7 +7,7 @@ export function Titlebar() {
   return (
     <div className="app-titlebar" data-tauri-drag-region>
       <span className="app-titlebar-text" data-tauri-drag-region>
-        MECH-COMM :: TACTICAL CONSOLE
+        MECH-COMM: TACTICAL COMBAT CONSOLE
       </span>
       <div className="app-titlebar-buttons">
         <button

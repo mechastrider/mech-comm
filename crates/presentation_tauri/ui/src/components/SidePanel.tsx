@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   changeDevice,
   changeProfile,
@@ -7,12 +9,12 @@ import {
 } from "../api";
 import {
   keyboardModeLabel,
-  saveStateLabel,
   type SidePanelSections,
   type SidePanelState,
   type UiSnapshot,
 } from "../types";
 import { Gauge } from "./Gauge";
+import { ObsDockModal } from "./ObsDockModal";
 import { Row, Section } from "./Section";
 
 const DEFAULT_SECTIONS: SidePanelSections = {
@@ -26,6 +28,7 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 /// Right side panel: collapsible strip + Settings (device, profiles, read-only
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
+  const [obsOpen, setObsOpen] = useState(false);
   const cfg = snap.settings_draft ?? {};
   const sp: SidePanelState = cfg.ui?.side_panel ?? {
     collapsed: false,
@@ -45,39 +48,54 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const sherpa = stt.sherpa ?? {};
   const kb = cfg.keyboard ?? {};
   const m = snap.metrics;
-  const saveLabel = saveStateLabel(snap.config_save_state);
 
   return (
-    <aside className={`side-panel-shell${collapsed ? " collapsed" : ""}`} aria-label="Configuration and metrics">
-      <button
-        aria-expanded={!collapsed}
-        aria-controls="settings-panel"
-        className="collapse-strip"
-        type="button"
-        onClick={() => persist({ collapsed: !collapsed })}
-        title={collapsed ? "Expand settings" : "Collapse settings"}
+    <>
+      <aside
+        className={`side-panel-shell${collapsed ? " collapsed" : ""}`}
+        aria-label="Configuration and metrics"
       >
-        <span className="collapse-chevron" aria-hidden="true" />
-        {collapsed && <span className="collapse-vert">SETTINGS</span>}
-      </button>
-      <div className="side-panel-separator" />
-      <div className="side-panel" id="settings-panel" aria-hidden={collapsed}>
-        <div className="panel-title-block">
-          <span className="eyebrow">SYSTEM CONFIG</span>
-          <h2 className="panel-heading">Settings</h2>
-        </div>
-        {saveLabel && <div className="save-status" role="status">{saveLabel}</div>}
-        {snap.apply_running && (
-          <div className="apply-status" role="status">Applying engine settings…</div>
-        )}
-
         <button
-          className="btn-physical advanced-btn"
+          aria-expanded={!collapsed}
+          aria-controls="settings-panel"
+          className="collapse-strip"
           type="button"
-          onClick={() => openAdvancedSettings()}
+          onClick={() => persist({ collapsed: !collapsed })}
+          title={collapsed ? "Expand settings" : "Collapse settings"}
         >
-          ADVANCED…
+          <span className="collapse-chevron" aria-hidden="true" />
+          {collapsed && <span className="collapse-vert">SETTINGS</span>}
         </button>
+        <div className="side-panel-separator" />
+        <div className="side-panel" id="settings-panel" aria-hidden={collapsed}>
+          <div className="panel-title-block">
+            <span className="eyebrow">CONSOLE CONFIGURATION</span>
+            <h2 className="panel-heading">Control Systems</h2>
+          </div>
+          {snap.apply_running && (
+            <div className="apply-status" role="status">
+              Applying engine settings…
+            </div>
+          )}
+
+        <div className="sidebar-actions">
+          <button
+            className="btn-physical sidebar-action advanced-btn"
+            type="button"
+            onClick={() => openAdvancedSettings()}
+          >
+            <span>ADVANCED SETTINGS</span>
+            <small>ENGINE &amp; INPUT</small>
+          </button>
+          <button
+            className="btn-physical sidebar-action obs-setup-btn"
+            type="button"
+            onClick={() => setObsOpen(true)}
+          >
+            <span>OBS SETUP</span>
+            <small>DOCK &amp; OVERLAY</small>
+          </button>
+        </div>
 
         <Section
           title="Audio"
@@ -101,10 +119,11 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         </Section>
 
         <Section
-          title="Profiles"
+          title="Command Profile"
           open={sections.profiles}
           onToggle={() => toggleSection("profiles")}
         >
+          <div className="row-label">Active profile</div>
           <select
             className="selector"
             value={snap.selected_profile ?? ""}
@@ -180,7 +199,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           <Row label="Delay" value={`${kb.default_delay_ms ?? 0} ms`} />
         </Section>
 
-        <h3 className="panel-heading metrics-heading">Metrics</h3>
+        <h3 className="panel-heading metrics-heading">System Metrics</h3>
         <Gauge
           label="Avg latency"
           fraction={m.avg_latency_ms / 1000}
@@ -202,7 +221,9 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           fraction={m.dropped_chunks / 10}
           value={String(m.dropped_chunks)}
         />
-      </div>
-    </aside>
+        </div>
+      </aside>
+      {obsOpen && <ObsDockModal snap={snap} onClose={() => setObsOpen(false)} />}
+    </>
   );
 }

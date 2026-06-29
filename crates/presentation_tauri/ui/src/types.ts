@@ -121,12 +121,6 @@ export function keyboardModeLabel(mode: string): string {
   }
 }
 
-export function saveStateLabel(s: ConfigSaveState): string {
-  if (s === "Saving") return "Config: saving…";
-  if (s === "Saved") return "Config: saved";
-  return "";
-}
-
 export type Light = "green" | "yellow" | "red" | "off";
 
 export function statusIsRunning(s: PipelineStatus): boolean {
