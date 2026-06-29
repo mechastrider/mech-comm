@@ -164,9 +164,9 @@ button {
 }
 
 .btn-physical:hover:not(:disabled) {
-  border-color: var(--heat);
+  border-color: var(--steel-hi);
   background: linear-gradient(#42484c, #262a2d);
-  color: var(--heat-hi);
+  color: var(--text-strong);
 }
 
 .btn-physical:active:not(:disabled) {
@@ -209,10 +209,12 @@ button {
 }
 
 .btn-start { border-color: var(--safe-dim); color: var(--safe); }
-.btn-stop { border-color: var(--danger-dim); color: var(--danger); }
-.voice-control.armed { border-color: var(--heat-dim); color: var(--heat-hi); }
+.btn-start:hover:not(:disabled) { border-color: var(--safe); color: var(--safe); }
+.btn-stop { border-color: var(--steel); color: var(--danger); }
+.voice-control.armed { border-color: var(--steel); color: var(--text); }
 .voice-control.armed .control-state { color: var(--safe); }
-.voice-control.muted { border-color: var(--danger-dim); color: #ffb7b1; }
+.voice-control.muted { border-color: var(--steel); color: var(--text); }
+.voice-control.muted .control-state { color: var(--danger); }
 
 .light {
   width: 8px;
@@ -316,7 +318,7 @@ button {
 .filter-toggle:hover { border-color: var(--steel-hi); color: var(--text); }
 
 .filter-toggle.active {
-  border-color: var(--safe-dim);
+  border-color: var(--steel);
   background: rgb(36 110 66 / 0.13);
   color: var(--safe);
 }
