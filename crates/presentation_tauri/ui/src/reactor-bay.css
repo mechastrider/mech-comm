@@ -63,15 +63,8 @@ body {
 
 .bezel::before,
 .bezel::after {
-  top: 7px;
-  width: 8px;
-  height: 8px;
-  background: radial-gradient(circle at 35% 30%, #b3b9bb, #42484b 50%, #090a0b 72%);
-  box-shadow: none;
+  content: none;
 }
-
-.bezel::before { left: 7px; }
-.bezel::after { right: 7px; }
 
 .app-titlebar {
   height: 30px;
@@ -171,6 +164,8 @@ body {
   background: #171a1c;
   box-shadow: inset 0 2px 4px #050606;
 }
+
+.comms-control:disabled { cursor: wait; }
 
 .compound-control {
   min-height: 56px;

@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+
 import { startListening, stopListening, toggleVoiceInput } from "../api";
 import {
   pipelineView,
@@ -12,6 +14,36 @@ import { Indicator } from "./Lamp";
 export function TopControls({ snap }: { snap: UiSnapshot }) {
   const idle = statusIsIdle(snap.status);
   const status = pipelineView(snap.status);
+  const [commsPending, setCommsPending] = useState(false);
+  const pendingStart = useRef(false);
+
+  useEffect(() => {
+    if (!commsPending) return;
+    const completed = pendingStart.current
+      ? !statusIsIdle(snap.status)
+      : idle;
+    if (completed) setCommsPending(false);
+  }, [commsPending, idle, snap.status]);
+
+  const toggleComms = async () => {
+    if (commsPending) return;
+    pendingStart.current = idle;
+    setCommsPending(true);
+    try {
+      await (idle ? startListening() : stopListening());
+    } catch (error) {
+      console.error("toggle comms failed", error);
+      setCommsPending(false);
+    }
+  };
+
+  const commsAction = commsPending
+    ? idle
+      ? "STARTING…"
+      : "STOPPING…"
+    : idle
+      ? "START COMMS"
+      : "STOP COMMS";
 
   return (
     <header className="top-bar" aria-label="Communication controls">
@@ -25,16 +57,21 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
 
       <div className="primary-actions">
         <button
+          aria-busy={commsPending}
           aria-pressed={!idle}
           className={`btn-physical compound-control comms-control ${idle ? "btn-start" : "btn-stop"}`}
+          disabled={commsPending}
           type="button"
-          title={status.hover}
-          onClick={() => (idle ? startListening() : stopListening())}
+          title={commsPending ? "Communication pipeline is changing state." : status.hover}
+          onClick={toggleComms}
         >
-          <span className="action-label">{idle ? "START COMMS" : "STOP COMMS"}</span>
+          <span className="action-label">{commsAction}</span>
           <span className="control-state">
-            <span aria-hidden="true" className={`light light-${status.light}`} />
-            {status.label}
+            <span
+              aria-hidden="true"
+              className={`light light-${commsPending ? "yellow" : status.light}`}
+            />
+            {commsPending ? "PLEASE WAIT" : status.label}
           </span>
         </button>
 
