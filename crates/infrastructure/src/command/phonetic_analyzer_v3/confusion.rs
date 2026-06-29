@@ -145,6 +145,10 @@ pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["браво"],
     },
     SttConfusionPattern {
+        from: &["червем", "за"],
+        to: &["чарли", "за"],
+    },
+    SttConfusionPattern {
         from: &["чарля"],
         to: &["чарли"],
     },

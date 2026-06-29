@@ -651,6 +651,13 @@ fn analyze_exact_phrases_from_profile() {
             )],
         ),
         (
+            "червём за мной",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "follow_me"],
+            )],
+        ),
+        (
             "это я занять позицию",
             vec![ExpectedCommand::compound(
                 "order",
