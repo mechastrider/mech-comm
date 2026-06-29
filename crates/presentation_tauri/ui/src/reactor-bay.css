@@ -320,7 +320,10 @@ body {
 }
 
 .voice-monitor {
+  position: relative;
+  height: 38px;
   min-height: 38px;
+  max-height: 160px;
   display: grid;
   grid-template-columns: 104px minmax(120px, 1fr) 10ch 11ch;
   align-items: center;
@@ -341,10 +344,47 @@ body {
 .voice-monitor .carrier-scope {
   width: 100%;
   min-width: 0;
-  height: 28px;
+  height: 100%;
+  min-height: 28px;
+  max-height: 100%;
   border: 0;
   border-radius: 0;
   background: var(--rb-screen);
+}
+
+.waveform-resize-handle {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: -4px;
+  left: 0;
+  height: 8px;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.waveform-resize-handle::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 48px;
+  height: 2px;
+  background: var(--rb-steel-hi);
+  opacity: 0.62;
+  transform: translateX(-50%);
+}
+
+.waveform-resize-handle:hover::before,
+.waveform-resize-handle:focus-visible::before {
+  background: var(--rb-heat-hi);
+  opacity: 1;
+}
+
+.waveform-resize-handle:focus-visible {
+  outline: 2px solid var(--mc-focus);
+  outline-offset: -2px;
 }
 
 .monitor-readout {

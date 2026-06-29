@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
 import {
@@ -21,6 +27,14 @@ const FILTERS: { key: keyof EventFilter; label: string; cat: EventCategory }[] =
   { key: "error", label: "Err", cat: "Error" },
 ];
 
+const WAVEFORM_MIN_HEIGHT = 38;
+const WAVEFORM_MAX_HEIGHT = 160;
+const WAVEFORM_KEYBOARD_STEP = 8;
+
+function clampWaveformHeight(height: number): number {
+  return Math.min(WAVEFORM_MAX_HEIGHT, Math.max(WAVEFORM_MIN_HEIGHT, height));
+}
+
 function matches(filter: EventFilter, cat: EventCategory): boolean {
   switch (cat) {
     case "Audio":
@@ -40,9 +54,15 @@ function matches(filter: EventFilter, cat: EventCategory): boolean {
 /// stick-to-bottom log. Mirrors egui `central_panel_events`.
 export function EventLog({ snap }: { snap: UiSnapshot }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const waveformDragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startHeight: number;
+  } | null>(null);
   const [reportedIds, setReportedIds] = useState<ReadonlySet<number>>(
     () => new Set(),
   );
+  const [waveformHeight, setWaveformHeight] = useState(WAVEFORM_MIN_HEIGHT);
   const filter = snap.event_filter;
   const idle = statusIsIdle(snap.status);
   const status = pipelineView(snap.status);
@@ -87,6 +107,57 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
     });
   };
 
+  const beginWaveformResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    waveformDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight: waveformHeight,
+    };
+  };
+
+  const resizeWaveform = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = waveformDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setWaveformHeight(
+      clampWaveformHeight(drag.startHeight + event.clientY - drag.startY),
+    );
+  };
+
+  const endWaveformResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = waveformDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    waveformDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const resizeWaveformWithKeyboard = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ) => {
+    let nextHeight: number;
+    switch (event.key) {
+      case "ArrowUp":
+        nextHeight = waveformHeight - WAVEFORM_KEYBOARD_STEP;
+        break;
+      case "ArrowDown":
+        nextHeight = waveformHeight + WAVEFORM_KEYBOARD_STEP;
+        break;
+      case "Home":
+        nextHeight = WAVEFORM_MIN_HEIGHT;
+        break;
+      case "End":
+        nextHeight = WAVEFORM_MAX_HEIGHT;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setWaveformHeight(clampWaveformHeight(nextHeight));
+  };
+
   return (
     <section className="console-panel" aria-labelledby="event-log-heading">
       <div className="console-header">
@@ -115,7 +186,12 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           Copy
         </button>
       </div>
-      <section className="voice-monitor" aria-label="Voice input monitor">
+      <section
+        aria-label="Voice input monitor"
+        className="voice-monitor"
+        id="voice-input-monitor"
+        style={{ height: waveformHeight }}
+      >
         <span className="monitor-title">VOICE INPUT</span>
         <AudioScope
           level={snap.metrics.audio_level}
@@ -133,6 +209,27 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           />
           {vadLabel}
         </span>
+        <div
+          aria-controls="voice-input-monitor"
+          aria-label="Resize waveform panel"
+          aria-orientation="horizontal"
+          aria-valuemax={WAVEFORM_MAX_HEIGHT}
+          aria-valuemin={WAVEFORM_MIN_HEIGHT}
+          aria-valuenow={waveformHeight}
+          className="waveform-resize-handle"
+          role="separator"
+          tabIndex={0}
+          title="Drag to resize waveform. Double-click to reset."
+          onDoubleClick={() => setWaveformHeight(WAVEFORM_MIN_HEIGHT)}
+          onKeyDown={resizeWaveformWithKeyboard}
+          onLostPointerCapture={() => {
+            waveformDragRef.current = null;
+          }}
+          onPointerCancel={endWaveformResize}
+          onPointerDown={beginWaveformResize}
+          onPointerMove={resizeWaveform}
+          onPointerUp={endWaveformResize}
+        />
       </section>
       <div className="console-body" ref={bodyRef} tabIndex={0}>
         {snap.events
