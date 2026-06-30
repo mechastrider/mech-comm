@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type {
   AppConfig,
+  CommandCatalogDto,
   EventFilter,
   ModelSuggestions,
   SidePanelState,
@@ -10,6 +11,8 @@ import type {
 } from "./types";
 
 export const getSnapshot = () => invoke<UiSnapshot>("get_snapshot");
+export const getCommandCatalog = () =>
+  invoke<CommandCatalogDto>("get_command_catalog");
 export const tick = () => invoke<void>("tick");
 export const refreshInitial = () => invoke<void>("refresh_initial");
 export const refreshSttModelStatus = () => invoke<void>("refresh_stt_model_status");

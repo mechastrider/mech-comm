@@ -1,4 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 /// Modal shell: dimmed overlay, bordered panel, header with a CLOSE button.
 /// Mirrors egui's `Modal` + `modal_header`.
@@ -8,23 +14,28 @@ export function Modal({
   onClose,
   children,
   footer,
+  initialFocusRef,
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
   children: ReactNode;
   footer: ReactNode;
+  initialFocusRef?: RefObject<HTMLElement>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      initialFocusRef?.current?.focus();
+    }
     return () => {
       if (dialog?.open) dialog.close();
     };
-  }, []);
+  }, [initialFocusRef]);
 
   return (
     <dialog

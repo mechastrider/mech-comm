@@ -20,6 +20,13 @@ pub struct LoadProfileOutcome {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedProfileSnapshot {
+    pub name: String,
+    pub title: Option<String>,
+    pub command_nodes: Vec<CommandNode>,
+}
+
 impl LoadProfileOutcome {
     pub fn profile_ready(&self) -> bool {
         self.schemas_loaded && self.nodes_loaded
@@ -37,6 +44,7 @@ pub struct LoadProfileUseCase {
     composition: Arc<dyn ProfileComposition>,
     buffers: ProfileBuffers,
     stt: Arc<Mutex<Box<dyn SttEngine>>>,
+    loaded_profile: RwLock<Option<LoadedProfileSnapshot>>,
 }
 
 impl LoadProfileUseCase {
@@ -51,6 +59,7 @@ impl LoadProfileUseCase {
             composition,
             buffers,
             stt,
+            loaded_profile: RwLock::new(None),
         }
     }
 
@@ -60,6 +69,7 @@ impl LoadProfileUseCase {
 
     pub fn execute(&self, name: &str) -> LoadProfileOutcome {
         let mut outcome = LoadProfileOutcome::default();
+        let mut loaded_profile = None;
 
         match self.profile_repo.load_profile(name) {
             Ok(schemas) => {
@@ -75,9 +85,9 @@ impl LoadProfileUseCase {
             }
         }
 
-        match self.profile_repo.load_profile_nodes(name) {
-            Ok(nodes) => {
-                let merged = self.composition.merge_nodes(nodes);
+        match self.profile_repo.load_profile_definition(name) {
+            Ok(definition) => {
+                let merged = self.composition.merge_nodes(definition.commands);
                 let grammar_phrases = self.composition.grammar_phrases(&merged);
                 if let Ok(mut stt) = self.stt.lock() {
                     if let Err(e) = stt.set_command_grammar_phrases(grammar_phrases) {
@@ -85,8 +95,13 @@ impl LoadProfileUseCase {
                     }
                 }
                 if let Ok(mut guard) = self.buffers.command_nodes.write() {
-                    *guard = merged;
+                    *guard = merged.clone();
                 }
+                loaded_profile = Some(LoadedProfileSnapshot {
+                    name: name.to_string(),
+                    title: definition.title,
+                    command_nodes: merged,
+                });
                 outcome.nodes_loaded = true;
             }
             Err(e) => {
@@ -98,7 +113,21 @@ impl LoadProfileUseCase {
             }
         }
 
+        if outcome.profile_ready() {
+            *self
+                .loaded_profile
+                .write()
+                .unwrap_or_else(|error| error.into_inner()) = loaded_profile;
+        }
+
         outcome
+    }
+
+    pub fn loaded_profile_snapshot(&self) -> Option<LoadedProfileSnapshot> {
+        self.loaded_profile
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 }
 
@@ -274,6 +303,73 @@ mod tests {
         );
 
         assert_eq!(uc.list_profiles().unwrap(), vec!["test".to_string()]);
+    }
+
+    #[test]
+    fn caches_last_successfully_loaded_profile_definition() {
+        struct TitledRepo;
+
+        impl ProfileRepository for TitledRepo {
+            fn load_profile(&self, name: &str) -> AppResult<Vec<CommandSchema>> {
+                Ok(vec![CommandSchema::new(
+                    name,
+                    vec!["огонь".into()],
+                    CommandAction::key_press("f"),
+                    1,
+                    "",
+                )
+                .unwrap()])
+            }
+
+            fn list_profiles(&self) -> AppResult<Vec<String>> {
+                Ok(vec!["titled".into()])
+            }
+
+            fn save_profile(&self, _name: &str, _schemas: &[CommandSchema]) -> AppResult<()> {
+                Ok(())
+            }
+
+            fn load_profile_definition(
+                &self,
+                name: &str,
+            ) -> AppResult<crate::ports::ProfileDefinition> {
+                Ok(crate::ports::ProfileDefinition {
+                    title: Some(format!("Profile {name}")),
+                    commands: vec![CommandNode::leaf(
+                        name,
+                        vec!["огонь".into()],
+                        CommandAction::key_press("f"),
+                        1,
+                        "",
+                    )
+                    .unwrap()],
+                })
+            }
+        }
+
+        let uc = LoadProfileUseCase::new(
+            Arc::new(TitledRepo),
+            Arc::new(crate::ports::IdentityProfileComposition),
+            ProfileBuffers {
+                schemas: Arc::new(RwLock::new(vec![])),
+                command_nodes: Arc::new(RwLock::new(vec![])),
+            },
+            Arc::new(Mutex::new(Box::new(RecordingStt {
+                last_grammar: Arc::new(Mutex::new(vec![])),
+            }) as Box<dyn SttEngine>)),
+        );
+
+        assert!(uc.execute("titled").profile_ready());
+        let loaded = uc.loaded_profile_snapshot().unwrap();
+        assert_eq!(loaded.name, "titled");
+        assert_eq!(loaded.title.as_deref(), Some("Profile titled"));
+        assert_eq!(loaded.command_nodes.len(), 1);
+
+        assert!(uc.execute("second").profile_ready());
+        let reloaded = uc.loaded_profile_snapshot().unwrap();
+        assert_eq!(reloaded.name, "second");
+        assert_eq!(reloaded.title.as_deref(), Some("Profile second"));
+        assert_eq!(reloaded.command_nodes[0].id(), "second");
     }
 
     #[test]

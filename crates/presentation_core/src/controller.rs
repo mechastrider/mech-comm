@@ -236,6 +236,17 @@ impl UiController {
         crate::event_log::filtered_lines_for_copy(&view.events, &view.event_filter)
     }
 
+    /// Read-only command reference built from the last successfully loaded,
+    /// system-command-merged profile tree. This stays off the hot UI snapshot path.
+    pub fn command_catalog(&self) -> Result<crate::command_catalog::CommandCatalogDto, String> {
+        let snapshot = self
+            .deps
+            .load_profile_uc
+            .loaded_profile_snapshot()
+            .ok_or_else(|| "no command profile is loaded".to_string())?;
+        Ok(crate::command_catalog::build_command_catalog(&snapshot))
+    }
+
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
         &self.deps.voice_input_enabled
     }

@@ -7,6 +7,7 @@ use tauri::State;
 use mech_comm_application::dto::{AppConfig, ObsOverlayConfig, SidePanelState};
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
+use mech_comm_presentation_core::command_catalog::CommandCatalogDto;
 use mech_comm_presentation_core::model_scan::{scan_model_suggestions, ModelSuggestions};
 use mech_comm_presentation_core::snapshot_dto::UiSnapshotDto;
 use serde::Serialize;
@@ -160,6 +161,11 @@ pub fn refresh_stt_model_status(state: State<'_, AppState>) {
 #[tauri::command]
 pub fn get_snapshot(state: State<'_, AppState>) -> UiSnapshotDto {
     state.controller.snapshot_dto()
+}
+
+#[tauri::command]
+pub fn get_command_catalog(state: State<'_, AppState>) -> Result<CommandCatalogDto, String> {
+    state.controller.command_catalog()
 }
 
 /// Scan `./models` for Vosk/Sherpa folders and Silero ONNX files to populate the

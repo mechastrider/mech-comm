@@ -6,6 +6,7 @@
 pub mod app_ui_command;
 pub mod app_view_state;
 pub mod background_job;
+pub mod command_catalog;
 pub mod controller;
 #[cfg(test)]
 mod controller_test_support;

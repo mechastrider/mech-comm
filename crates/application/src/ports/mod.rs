@@ -23,7 +23,7 @@ pub use gated_command_analyzer::GatedCommandAnalyzer;
 pub use keyboard_controller::KeyboardController;
 pub use memory_config_repository::MemoryConfigRepository;
 pub use profile_composition::{IdentityProfileComposition, ProfileComposition};
-pub use profile_repository::ProfileRepository;
+pub use profile_repository::{ProfileDefinition, ProfileRepository};
 pub use risky_settings_executor::{NoopRiskySettingsExecutor, RiskySettingsExecutor};
 pub use runtime_diagnostics::{NoopRuntimeDiagnostics, RuntimeDiagnostics};
 pub use stt_engine::SttEngine;

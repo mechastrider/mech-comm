@@ -61,6 +61,77 @@ export interface AudioDeviceDto {
   is_default: boolean;
 }
 
+export type CommandActionDto =
+  | { type: "key_press"; key: string }
+  | { type: "key_hold"; key: string; duration_ms: number }
+  | { type: "combo"; keys: string[] }
+  | { type: "system_action"; name: string };
+
+export interface CommandCatalogSubjectDto {
+  id: string;
+  title: string;
+  description: string | null;
+  phrases: string[];
+  action: CommandActionDto | null;
+  groups: string[];
+  can_combine: boolean;
+}
+
+export interface CommandCatalogDirectiveDto {
+  id: string;
+  title: string;
+  description: string | null;
+  phrases: string[];
+  action: CommandActionDto;
+  allowed_subject_groups: string[];
+}
+
+export type CommandCatalogEntryDto =
+  | {
+      kind: "leaf";
+      id: string;
+      title: string;
+      description: string | null;
+      phrases: string[];
+      action: CommandActionDto;
+    }
+  | {
+      kind: "sequence";
+      id: string;
+      title: string;
+      description: string | null;
+      children: CommandCatalogEntryDto[];
+    }
+  | {
+      kind: "one_of";
+      id: string;
+      title: string;
+      description: string | null;
+      children: CommandCatalogEntryDto[];
+    }
+  | {
+      kind: "subject_directive";
+      id: string;
+      title: string;
+      description: string | null;
+      max_subjects: number;
+      subject_noise_words: string[];
+      subjects: CommandCatalogSubjectDto[];
+      directives: CommandCatalogDirectiveDto[];
+    };
+
+export interface CommandCatalogGroupDto {
+  id: string;
+  title: string;
+  entries: CommandCatalogEntryDto[];
+}
+
+export interface CommandCatalogDto {
+  profile_id: string;
+  profile_title: string;
+  groups: CommandCatalogGroupDto[];
+}
+
 // AppConfig is a large nested struct; it is round-tripped opaquely for now and
 // only deeply typed where the settings modals need it (later phases).
 export type AppConfig = Record<string, any>;

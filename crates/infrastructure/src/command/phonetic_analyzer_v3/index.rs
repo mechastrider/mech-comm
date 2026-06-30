@@ -27,12 +27,12 @@ fn hash_node(node: &CommandNode, hasher: &mut DefaultHasher) {
                 p.hash(hasher);
             }
         }
-        CommandNode::Sequence { id, children } => {
+        CommandNode::Sequence { id, children, .. } => {
             1u8.hash(hasher);
             id.hash(hasher);
             hash_command_tree(children, hasher);
         }
-        CommandNode::OneOf { id, children } => {
+        CommandNode::OneOf { id, children, .. } => {
             2u8.hash(hasher);
             id.hash(hasher);
             hash_command_tree(children, hasher);
@@ -43,6 +43,7 @@ fn hash_node(node: &CommandNode, hasher: &mut DefaultHasher) {
             subject_noise_words,
             subjects,
             directives,
+            ..
         } => {
             3u8.hash(hasher);
             id.hash(hasher);
@@ -85,7 +86,7 @@ pub(super) fn fingerprint_nodes(nodes: &[CommandNode]) -> u64 {
 fn node_id_and_priority(node: &CommandNode) -> (String, u32) {
     match node {
         CommandNode::Leaf { id, priority, .. } => (id.clone(), *priority),
-        CommandNode::Sequence { id, children } | CommandNode::OneOf { id, children } => {
+        CommandNode::Sequence { id, children, .. } | CommandNode::OneOf { id, children, .. } => {
             let max_prio = children
                 .iter()
                 .map(|c| node_id_and_priority(c).1)
@@ -681,4 +682,29 @@ fn add_exact_compound_alias(
         word_count,
         reject_subject_context_outside_span: alias.reject_subject_context_outside_span,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mech_comm_domain::{CommandAction, CommandDisplayMetadata};
+
+    #[test]
+    fn display_metadata_does_not_change_command_tree_fingerprint() {
+        let plain = CommandNode::leaf(
+            "night_vision",
+            vec!["ночное видение".into()],
+            CommandAction::key_press("n"),
+            0,
+            "",
+        )
+        .unwrap();
+        let decorated = plain.clone().with_display(CommandDisplayMetadata::new(
+            Some("Ночное видение".into()),
+            Some("Переключает ночное видение.".into()),
+            Some("Системы меха".into()),
+        ));
+
+        assert_eq!(fingerprint_nodes(&[plain]), fingerprint_nodes(&[decorated]));
+    }
 }

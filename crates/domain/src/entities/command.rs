@@ -49,6 +49,38 @@ pub enum CommandActionError {
     EmptyActionName,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandDisplayMetadata {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub category: Option<String>,
+}
+
+impl CommandDisplayMetadata {
+    pub fn new(
+        title: Option<String>,
+        description: Option<String>,
+        category: Option<String>,
+    ) -> Self {
+        fn non_empty(value: Option<String>) -> Option<String> {
+            value.and_then(|value| {
+                let trimmed = value.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_string())
+            })
+        }
+
+        Self {
+            title: non_empty(title),
+            description: non_empty(description),
+            category: non_empty(category),
+        }
+    }
+
+    fn from_description(description: impl Into<String>) -> Self {
+        Self::new(None, Some(description.into()), None)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandSchema {
     pub id: String,
@@ -101,15 +133,17 @@ pub enum CommandNode {
         phrase_variations: Vec<String>,
         action: CommandAction,
         priority: u32,
-        description: String,
+        display: CommandDisplayMetadata,
     },
     Sequence {
         id: String,
         children: Vec<CommandNode>,
+        display: CommandDisplayMetadata,
     },
     OneOf {
         id: String,
         children: Vec<CommandNode>,
+        display: CommandDisplayMetadata,
     },
     SubjectDirective {
         id: String,
@@ -117,6 +151,7 @@ pub enum CommandNode {
         subject_noise_words: Vec<String>,
         subjects: Vec<SubjectDirectiveSubject>,
         directives: Vec<SubjectDirectiveDirective>,
+        display: CommandDisplayMetadata,
     },
 }
 
@@ -139,7 +174,7 @@ pub struct SubjectDirectiveSubject {
     pub phrase_variations: Vec<String>,
     pub action: Option<CommandAction>,
     pub priority: u32,
-    pub description: String,
+    pub display: CommandDisplayMetadata,
     pub groups: Vec<String>,
     pub can_combine: bool,
 }
@@ -150,7 +185,7 @@ pub struct SubjectDirectiveDirective {
     pub phrase_variations: Vec<String>,
     pub action: CommandAction,
     pub priority: u32,
-    pub description: String,
+    pub display: CommandDisplayMetadata,
     pub allowed_subject_groups: Vec<String>,
 }
 
@@ -172,7 +207,7 @@ impl SubjectDirectiveSubject {
             phrase_variations,
             action,
             priority,
-            description: description.into(),
+            display: CommandDisplayMetadata::from_description(description),
             groups,
             can_combine,
         })
@@ -197,7 +232,7 @@ impl SubjectDirectiveDirective {
             phrase_variations,
             action,
             priority,
-            description: description.into(),
+            display: CommandDisplayMetadata::from_description(description),
             allowed_subject_groups,
         })
     }
@@ -245,7 +280,7 @@ impl CommandNode {
             phrase_variations,
             action,
             priority,
-            description: description.into(),
+            display: CommandDisplayMetadata::from_description(description),
         })
     }
 
@@ -260,7 +295,11 @@ impl CommandNode {
         if children.is_empty() {
             return Err(CommandNodeError::EmptyChildren);
         }
-        Ok(Self::Sequence { id, children })
+        Ok(Self::Sequence {
+            id,
+            children,
+            display: CommandDisplayMetadata::default(),
+        })
     }
 
     pub fn one_of(
@@ -274,7 +313,11 @@ impl CommandNode {
         if children.is_empty() {
             return Err(CommandNodeError::EmptyChildren);
         }
-        Ok(Self::OneOf { id, children })
+        Ok(Self::OneOf {
+            id,
+            children,
+            display: CommandDisplayMetadata::default(),
+        })
     }
 
     pub fn subject_directive(
@@ -304,7 +347,35 @@ impl CommandNode {
             subject_noise_words,
             subjects,
             directives,
+            display: CommandDisplayMetadata::default(),
         })
+    }
+
+    pub fn with_display(mut self, display: CommandDisplayMetadata) -> Self {
+        match &mut self {
+            CommandNode::Leaf {
+                display: current, ..
+            }
+            | CommandNode::Sequence {
+                display: current, ..
+            }
+            | CommandNode::OneOf {
+                display: current, ..
+            }
+            | CommandNode::SubjectDirective {
+                display: current, ..
+            } => *current = display,
+        }
+        self
+    }
+
+    pub fn display(&self) -> &CommandDisplayMetadata {
+        match self {
+            CommandNode::Leaf { display, .. }
+            | CommandNode::Sequence { display, .. }
+            | CommandNode::OneOf { display, .. }
+            | CommandNode::SubjectDirective { display, .. } => display,
+        }
     }
 
     pub fn id(&self) -> &str {
@@ -314,6 +385,20 @@ impl CommandNode {
             CommandNode::OneOf { id, .. } => id,
             CommandNode::SubjectDirective { id, .. } => id,
         }
+    }
+}
+
+impl SubjectDirectiveSubject {
+    pub fn with_display(mut self, display: CommandDisplayMetadata) -> Self {
+        self.display = display;
+        self
+    }
+}
+
+impl SubjectDirectiveDirective {
+    pub fn with_display(mut self, display: CommandDisplayMetadata) -> Self {
+        self.display = display;
+        self
     }
 }
 

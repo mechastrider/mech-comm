@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   changeDevice,
@@ -14,6 +14,7 @@ import {
   type UiSnapshot,
 } from "../types";
 import { Gauge } from "./Gauge";
+import { CommandReferenceModal } from "./CommandReferenceModal";
 import { ObsDockModal } from "./ObsDockModal";
 import { Row, Section } from "./Section";
 
@@ -29,6 +30,9 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const [obsOpen, setObsOpen] = useState(false);
+  const [commandReferenceOpen, setCommandReferenceOpen] = useState(false);
+  const commandReferenceButtonRef = useRef<HTMLButtonElement>(null);
+
   const cfg = snap.settings_draft ?? {};
   const sp: SidePanelState = cfg.ui?.side_panel ?? {
     collapsed: false,
@@ -144,6 +148,16 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           >
             RELOAD PROFILE
           </button>
+          <button
+            className="btn-physical command-reference-btn"
+            disabled={!snap.selected_profile}
+            ref={commandReferenceButtonRef}
+            type="button"
+            onClick={() => setCommandReferenceOpen(true)}
+          >
+            <span>COMMAND REFERENCE</span>
+            <small>PHRASES &amp; BINDINGS</small>
+          </button>
         </Section>
 
         <Section
@@ -224,6 +238,14 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         </div>
       </aside>
       {obsOpen && <ObsDockModal snap={snap} onClose={() => setObsOpen(false)} />}
+      {commandReferenceOpen && (
+        <CommandReferenceModal
+          onClose={() => {
+            setCommandReferenceOpen(false);
+            queueMicrotask(() => commandReferenceButtonRef.current?.focus());
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,5 +1,11 @@
 use mech_comm_domain::{AppResult, CommandNode, CommandSchema};
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProfileDefinition {
+    pub title: Option<String>,
+    pub commands: Vec<CommandNode>,
+}
+
 pub trait ProfileRepository: Send + Sync {
     fn load_profile(&self, name: &str) -> AppResult<Vec<CommandSchema>>;
     fn list_profiles(&self) -> AppResult<Vec<String>>;
@@ -7,6 +13,13 @@ pub trait ProfileRepository: Send + Sync {
 
     fn load_profile_nodes(&self, _name: &str) -> AppResult<Vec<CommandNode>> {
         Ok(Vec::new())
+    }
+
+    fn load_profile_definition(&self, name: &str) -> AppResult<ProfileDefinition> {
+        Ok(ProfileDefinition {
+            title: None,
+            commands: self.load_profile_nodes(name)?,
+        })
     }
 }
 

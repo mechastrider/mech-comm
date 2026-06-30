@@ -28,6 +28,31 @@ The traditional flat command with phrase variations and a single action.
 
 **Note:** The `type` field is optional for simple commands. If omitted, `"command"` is assumed for backward compatibility.
 
+## Command Reference Metadata
+
+Every command node, subject, and directive may include optional display metadata
+used by the desktop Command Reference:
+
+```json
+{
+  "name": "night_vision",
+  "title": "Ночное видение",
+  "description": "Включить или выключить ночное видение.",
+  "category": "Системы меха",
+  "phrase_variations": ["переключить ночное видение"],
+  "action": { "type": "key_press", "key": "n" }
+}
+```
+
+- `name` remains the stable technical command ID.
+- `title` is the human-readable command label.
+- `description` explains the effect of the command.
+- `category` groups root commands in the reference. Children inherit the nearest
+  parent category when their own value is omitted.
+- Missing metadata never changes matching or execution. The UI derives a title
+  from `name`, hides an absent description, and uses `PROFILE COMMANDS` as the
+  fallback category.
+
 ### 2. Sequence Command (type: "sequence")
 
 A sequence of commands that must all match in order. If any child command fails to match, the entire sequence fails.
@@ -159,6 +184,7 @@ See `profiles/mw5mercs.default.json` for a complete example combining simple com
 - Commands default to `type: "command"` if not specified
 - The old `get_schemas()` method still works for simple commands
 - Mixed configurations with both simple and compound commands are supported
+- Profiles without `title`, `description`, or `category` remain valid
 
 ## Testing
 

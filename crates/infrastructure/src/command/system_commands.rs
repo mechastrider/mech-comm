@@ -1,6 +1,6 @@
 //! Built-in system commands.
 
-use mech_comm_domain::{CommandAction, CommandNode, CommandSchema};
+use mech_comm_domain::{CommandAction, CommandDisplayMetadata, CommandNode, CommandSchema};
 
 pub const SYSTEM_COMMAND_PRIORITY: u32 = 10_000;
 
@@ -11,7 +11,13 @@ pub struct SystemCommandEntry {
     pub schema: CommandSchema,
 }
 
-fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandEntry> {
+fn entry(
+    id: &str,
+    title: &str,
+    description: &str,
+    phrases: &[&str],
+    action_name: &str,
+) -> Option<SystemCommandEntry> {
     let action = CommandAction::system_action(action_name).ok()?;
     let phrase_variations: Vec<String> = phrases.iter().map(|s| (*s).to_string()).collect();
     let node = CommandNode::leaf(
@@ -19,15 +25,20 @@ fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandE
         phrase_variations.clone(),
         action.clone(),
         SYSTEM_COMMAND_PRIORITY,
-        id.to_string(),
+        description,
     )
-    .ok()?;
+    .ok()?
+    .with_display(CommandDisplayMetadata::new(
+        Some(title.to_string()),
+        Some(description.to_string()),
+        Some("Системные команды".to_string()),
+    ));
     let schema = CommandSchema::new(
         id,
         phrase_variations,
         action,
         SYSTEM_COMMAND_PRIORITY,
-        id.to_string(),
+        description,
     )
     .ok()?;
     Some(SystemCommandEntry { node, schema })
@@ -36,14 +47,28 @@ fn entry(id: &str, phrases: &[&str], action_name: &str) -> Option<SystemCommandE
 /// All system commands to prepend before profile roots / flat schema list.
 pub fn system_command_entries() -> Vec<SystemCommandEntry> {
     let mut out = Vec::with_capacity(3);
-    if let Some(e) = entry("mute comms", &["заглушить связь"], "mute_comms") {
+    if let Some(e) = entry(
+        "mute comms",
+        "Заглушить связь",
+        "Отключает выполнение распознанных игровых команд.",
+        &["заглушить связь"],
+        "mute_comms",
+    ) {
         out.push(e);
     }
-    if let Some(e) = entry("unmute comms", &["включить связь"], "unmute_comms") {
+    if let Some(e) = entry(
+        "unmute comms",
+        "Включить связь",
+        "Возобновляет выполнение распознанных игровых команд.",
+        &["включить связь"],
+        "unmute_comms",
+    ) {
         out.push(e);
     }
     if let Some(e) = entry(
         "disable microphone",
+        "Выключить микрофон",
+        "Останавливает прослушивание микрофона.",
         &["выключить микрофон", "отключить микрофон"],
         "disable_microphone",
     ) {
@@ -85,6 +110,11 @@ mod tests {
         assert_eq!(e[2].schema.id, "disable microphone");
         for x in &e {
             assert_eq!(x.schema.priority, SYSTEM_COMMAND_PRIORITY);
+            assert_eq!(
+                x.node.display().category.as_deref(),
+                Some("Системные команды")
+            );
+            assert!(x.node.display().title.is_some());
         }
     }
 

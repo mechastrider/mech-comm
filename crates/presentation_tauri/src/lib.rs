@@ -79,6 +79,7 @@ pub fn run(controller: Arc<UiController>) {
             commands::tick,
             commands::refresh_stt_model_status,
             commands::get_snapshot,
+            commands::get_command_catalog,
             commands::list_model_suggestions,
             commands::copy_event_log,
             commands::get_obs_overlay_status,
