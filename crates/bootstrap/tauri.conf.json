@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mech-Comm",
+  "version": "0.1.0",
+  "identifier": "com.mechastrider.mechcomm",
+  "mainBinaryName": "mech-comm",
+  "build": {
+    "beforeBuildCommand": "npm --prefix ../presentation_tauri/ui run build",
+    "frontendDist": "../presentation_tauri/ui/dist"
+  },
+  "app": {
+    "windows": []
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "../presentation_tauri/icons/32x32.png",
+      "../presentation_tauri/icons/128x128.png",
+      "../presentation_tauri/icons/128x128@2x.png",
+      "../presentation_tauri/icons/icon.ico"
+    ],
+    "resources": {
+      "../../profiles/mw5mercs.default.ru.json": "profiles/mw5mercs.default.ru.json",
+      "../../profiles/mw5mercs.default.en.json": "profiles/mw5mercs.default.en.json",
+      "../../profiles/mw5mercs_modded.default.ru.json": "profiles/mw5mercs_modded.default.ru.json",
+      "../../profiles/mw5mercs_modded.default.en.json": "profiles/mw5mercs_modded.default.en.json",
+      "../../profiles/mw5clans.default.ru.json": "profiles/mw5clans.default.ru.json",
+      "../../profiles/mw5clans.default.en.json": "profiles/mw5clans.default.en.json",
+      "../../profiles/mw5clans_wot.default.ru.json": "profiles/mw5clans_wot.default.ru.json",
+      "../../profiles/mw5clans_wot.default.en.json": "profiles/mw5clans_wot.default.en.json",
+      "../../config.example.yaml": "config.example.yaml",
+      "../../dist-readme.txt": "README.txt",
+      "../../LICENSE": "LICENSE"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Russian"],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}

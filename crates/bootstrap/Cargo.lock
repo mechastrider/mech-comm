@@ -2195,6 +2195,7 @@ dependencies = [
  "mech-comm-presentation-tauri",
  "serde_json",
  "sysinfo",
+ "tauri",
  "tauri-winres",
  "tempfile",
  "tracing",

@@ -4,15 +4,27 @@ Mech-Comm — Voice-Controlled Game Input
 QUICK START
 -----------
 
-1. Copy config.example.yaml to config.yaml and edit model paths.
-2. Download a Vosk model (e.g. vosk-model-small-ru-0.22) and extract to ./models/.
-3. Download silero_vad.onnx and place at ./models/silero_vad.onnx.
-4. Run:  mech-comm.exe
-5. (Optional) UI without audio/STT/keyboard:  mech-comm.exe --fake
+1. Run:  mech-comm.exe
+2. The first-run wizard walks you through language (English/Russian),
+   microphone, STT model (with an in-app Download button), game profile,
+   and a voice check. No manual model downloads are needed for the
+   default Vosk models or Silero VAD.
+3. (Optional) UI without audio/STT/keyboard:  mech-comm.exe --fake
+
+Manual setup (optional):
+  Copy config.example.yaml to config.yaml and edit model paths, or use
+  the in-app Advanced Settings. Models live under ./models/.
 
 STT engines (stt.engine in config.yaml):
   vosk   — default; https://alphacephei.com/vosk/models
-  sherpa — streaming ONNX; see project docs/SHERPA_ONNX.md in the repository
+  sherpa — streaming ONNX (manual download); see docs/SHERPA_ONNX.md in the repository
+
+LANGUAGES
+---------
+The app language switch (EN | RU in the side panel) controls the UI
+texts, the spoken command language (profiles/*.en.json / *.ru.json),
+and the suggested STT model. Voice commands: say "mute comms" /
+"заглушить связь" to stop executing game commands.
 
 COMMAND-LINE OPTIONS
 --------------------
@@ -22,12 +34,15 @@ COMMAND-LINE OPTIONS
 
 PROFILES
 -------
-Example profiles ship under profiles/ (MW5 and others).
-At runtime the app reads ./profiles/ relative to the process working directory —
-run mech-comm from the folder that contains profiles/, or copy profiles/ next to the executable.
+Profiles ship under profiles/ in both languages (*.en.json / *.ru.json);
+the app picks the variant matching the app language. At runtime the app
+reads ./profiles/ relative to the process working directory — run
+mech-comm from the folder that contains profiles/, or copy profiles/
+next to the executable.
 
 MODELS
 ------
+Downloaded in-app to ./models/ (wizard or Advanced Settings), or manually:
 - Vosk STT:   https://alphacephei.com/vosk/models
 - Silero VAD: https://github.com/snakers4/silero-vad
 
