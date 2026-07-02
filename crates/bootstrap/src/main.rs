@@ -59,10 +59,15 @@ fn main() {
         Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
     };
 
-    let initial = repo.load().unwrap_or_else(|e| {
+    let mut initial = repo.load().unwrap_or_else(|e| {
         tracing::warn!(error = %e, "config load failed, using defaults");
         AppConfig::default()
     });
+
+    if !initial.ui.first_run_completed {
+        initial.language = mech_comm_infrastructure::locale::detect_system_language();
+        tracing::info!(language = initial.language.code(), "fresh install: language detected from OS locale");
+    }
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),

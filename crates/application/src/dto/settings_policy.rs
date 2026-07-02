@@ -19,6 +19,7 @@ pub fn sync_draft_safe_from_active(active: &AppConfig, draft: &mut AppConfig) {
 }
 
 pub fn copy_risky_from(from: &AppConfig, to: &mut AppConfig) {
+    to.language = from.language;
     to.audio.sample_rate = from.audio.sample_rate;
     to.audio.channels = from.audio.channels;
     to.audio.frame_ms = from.audio.frame_ms;
@@ -27,6 +28,7 @@ pub fn copy_risky_from(from: &AppConfig, to: &mut AppConfig) {
 }
 
 pub fn reset_draft_risky_to_active(active: &AppConfig, draft: &mut AppConfig) {
+    draft.language = active.language;
     draft.audio.sample_rate = active.audio.sample_rate;
     draft.audio.channels = active.audio.channels;
     draft.audio.frame_ms = active.audio.frame_ms;
@@ -35,7 +37,7 @@ pub fn reset_draft_risky_to_active(active: &AppConfig, draft: &mut AppConfig) {
 }
 
 pub fn risky_parts_differ(a: &AppConfig, b: &AppConfig) -> bool {
-    audio_risky(a) != audio_risky(b) || a.vad != b.vad || a.stt != b.stt
+    a.language != b.language || audio_risky(a) != audio_risky(b) || a.vad != b.vad || a.stt != b.stt
 }
 
 fn audio_risky(a: &AppConfig) -> (u32, u16, u32) {
@@ -82,6 +84,20 @@ mod tests {
         assert_eq!(active.stt.model_path, "m");
         assert_eq!(active.vad.threshold, 0.9);
         assert_eq!(active.keyboard.mode, KeyInputMode::VK);
+    }
+
+    #[test]
+    fn language_change_is_risky() {
+        use crate::dto::Language;
+        let a = AppConfig::default();
+        let mut b = AppConfig::default();
+        assert!(!risky_parts_differ(&a, &b));
+        b.language = Language::En;
+        assert!(risky_parts_differ(&a, &b));
+
+        let mut active = AppConfig::default();
+        copy_risky_from(&b, &mut active);
+        assert_eq!(active.language, Language::En);
     }
 
     #[test]
