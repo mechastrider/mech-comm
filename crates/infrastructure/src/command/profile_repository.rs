@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use mech_comm_application::dto::{Language, LanguageHandle};
 use mech_comm_application::ports::profile_repository::{ProfileDefinition, ProfileRepository};
 use mech_comm_domain::{
     AppError, AppResult, CommandAction, CommandDisplayMetadata, CommandNode, CommandNodeError,
@@ -12,12 +13,18 @@ use tracing;
 
 pub struct JsonProfileRepository {
     profiles_dir: PathBuf,
+    language: LanguageHandle,
 }
 
 impl JsonProfileRepository {
     pub fn new(profiles_dir: impl Into<PathBuf>) -> Self {
+        Self::with_language(profiles_dir, LanguageHandle::default())
+    }
+
+    pub fn with_language(profiles_dir: impl Into<PathBuf>, language: LanguageHandle) -> Self {
         Self {
             profiles_dir: profiles_dir.into(),
+            language,
         }
     }
 
@@ -25,8 +32,44 @@ impl JsonProfileRepository {
         Self::new("./profiles")
     }
 
+    pub fn with_default_dir_and_language(language: LanguageHandle) -> Self {
+        Self::with_language("./profiles", language)
+    }
+
+    /// Resolve a language-neutral profile id to a concrete file:
+    /// exact `{name}.json` (legacy/user files) wins, then the current
+    /// language variant, then any other language as a fallback.
     fn profile_path(&self, name: &str) -> PathBuf {
-        self.profiles_dir.join(format!("{name}.json"))
+        let exact = self.profiles_dir.join(format!("{name}.json"));
+        if exact.exists() {
+            return exact;
+        }
+        let current = self.localized_path(name, self.language.get());
+        if current.exists() {
+            return current;
+        }
+        for lang in Language::ALL {
+            let candidate = self.localized_path(name, lang);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+        current
+    }
+
+    fn localized_path(&self, name: &str, lang: Language) -> PathBuf {
+        self.profiles_dir
+            .join(format!("{name}.{}.json", lang.code()))
+    }
+
+    /// Strip a trailing `.{lang}` from a file stem, if it is a known code.
+    fn neutral_id(stem: &str) -> &str {
+        if let Some((base, suffix)) = stem.rsplit_once('.') {
+            if Language::from_code(suffix).is_some() {
+                return base;
+            }
+        }
+        stem
     }
 
     fn load_file(&self, path: &Path) -> AppResult<ProfileFile> {
@@ -383,7 +426,7 @@ impl ProfileRepository for JsonProfileRepository {
         if !self.profiles_dir.exists() {
             return Ok(Vec::new());
         }
-        let mut names = Vec::new();
+        let mut names = std::collections::BTreeSet::new();
         let entries = fs::read_dir(&self.profiles_dir).map_err(|e| AppError::Profile {
             msg: format!(
                 "failed to read profiles directory {}: {e}",
@@ -397,12 +440,11 @@ impl ProfileRepository for JsonProfileRepository {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) == Some("json") {
                 if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    names.push(stem.to_string());
+                    names.insert(Self::neutral_id(stem).to_string());
                 }
             }
         }
-        names.sort();
-        Ok(names)
+        Ok(names.into_iter().collect())
     }
 
     fn save_profile(&self, name: &str, schemas: &[CommandSchema]) -> AppResult<()> {
@@ -446,7 +488,12 @@ impl ProfileRepository for JsonProfileRepository {
             msg: format!("failed to serialize profile '{name}': {e}"),
         })?;
 
-        let target_path = self.profile_path(name);
+        let legacy = self.profiles_dir.join(format!("{name}.json"));
+        let target_path = if legacy.exists() {
+            legacy
+        } else {
+            self.localized_path(name, self.language.get())
+        };
         let tmp_path = target_path.with_extension("json.tmp");
 
         fs::write(&tmp_path, &json).map_err(|e| AppError::Profile {
@@ -614,7 +661,114 @@ mod tests {
         let repo = JsonProfileRepository::new(&nested);
 
         repo.save_profile("test", &[]).unwrap();
-        assert!(nested.join("test.json").exists());
+        assert!(nested.join("test.ru.json").exists());
+    }
+
+    #[test]
+    fn exact_file_name_wins_over_localized_variants() {
+        let (dir, repo) = setup_tmp_dir();
+        std::fs::write(
+            dir.path().join("custom.json"),
+            r#"{"title":"exact","commands":[]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("custom.ru.json"),
+            r#"{"title":"ru","commands":[]}"#,
+        )
+        .unwrap();
+
+        let def = repo.load_profile_definition("custom").unwrap();
+        assert_eq!(def.title.as_deref(), Some("exact"));
+    }
+
+    #[test]
+    fn current_language_variant_is_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("game.ru.json"),
+            r#"{"title":"ru","commands":[]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("game.en.json"),
+            r#"{"title":"en","commands":[]}"#,
+        )
+        .unwrap();
+
+        let lang = LanguageHandle::new(Language::En);
+        let repo = JsonProfileRepository::with_language(dir.path(), lang.clone());
+        assert_eq!(
+            repo.load_profile_definition("game")
+                .unwrap()
+                .title
+                .as_deref(),
+            Some("en")
+        );
+
+        lang.set(Language::Ru);
+        assert_eq!(
+            repo.load_profile_definition("game")
+                .unwrap()
+                .title
+                .as_deref(),
+            Some("ru")
+        );
+    }
+
+    #[test]
+    fn falls_back_to_other_language_when_current_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("game.ru.json"),
+            r#"{"title":"ru only","commands":[]}"#,
+        )
+        .unwrap();
+
+        let repo =
+            JsonProfileRepository::with_language(dir.path(), LanguageHandle::new(Language::En));
+        assert_eq!(
+            repo.load_profile_definition("game")
+                .unwrap()
+                .title
+                .as_deref(),
+            Some("ru only")
+        );
+    }
+
+    #[test]
+    fn list_profiles_dedupes_language_variants() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["game.ru.json", "game.en.json", "user_custom.json"] {
+            std::fs::write(dir.path().join(name), r#"{"commands":[]}"#).unwrap();
+        }
+        let repo = JsonProfileRepository::new(dir.path());
+        assert_eq!(repo.list_profiles().unwrap(), vec!["game", "user_custom"]);
+    }
+
+    #[test]
+    fn save_overwrites_legacy_file_in_place() {
+        let (dir, repo) = setup_tmp_dir();
+        std::fs::write(dir.path().join("legacy.json"), r#"{"commands":[]}"#).unwrap();
+
+        repo.save_profile("legacy", &[]).unwrap();
+        assert!(dir.path().join("legacy.json").exists());
+        assert!(!dir.path().join("legacy.ru.json").exists());
+    }
+
+    #[test]
+    fn profile_summaries_expose_titles() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("game.ru.json"),
+            r#"{"title":"Игра","commands":[]}"#,
+        )
+        .unwrap();
+        let repo = JsonProfileRepository::new(dir.path());
+        let summaries = repo.profile_summaries().unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].id, "game");
+        assert_eq!(summaries[0].title.as_deref(), Some("Игра"));
     }
 
     fn tracked_profiles_dir() -> PathBuf {

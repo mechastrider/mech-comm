@@ -1,9 +1,17 @@
 use mech_comm_domain::{AppResult, CommandNode, CommandSchema};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProfileDefinition {
     pub title: Option<String>,
     pub commands: Vec<CommandNode>,
+}
+
+/// Lightweight profile listing entry for selection UIs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileSummary {
+    pub id: String,
+    pub title: Option<String>,
 }
 
 pub trait ProfileRepository: Send + Sync {
@@ -20,6 +28,19 @@ pub trait ProfileRepository: Send + Sync {
             title: None,
             commands: self.load_profile_nodes(name)?,
         })
+    }
+
+    /// Ids with human-readable titles; unreadable profiles are skipped.
+    fn profile_summaries(&self) -> AppResult<Vec<ProfileSummary>> {
+        let mut out = Vec::new();
+        for id in self.list_profiles()? {
+            let title = self
+                .load_profile_definition(&id)
+                .ok()
+                .and_then(|def| def.title);
+            out.push(ProfileSummary { id, title });
+        }
+        Ok(out)
     }
 }
 

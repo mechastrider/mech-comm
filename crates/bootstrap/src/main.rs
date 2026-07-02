@@ -11,7 +11,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
-use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
+use mech_comm_application::dto::{AppConfig, LanguageHandle, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
@@ -143,7 +143,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     let profile_repo: Arc<dyn ProfileRepository> = Arc::new(FakeProfileRepo);
     let load_profile_uc = Arc::new(LoadProfileUseCase::new(
         profile_repo,
-        Arc::new(InfrastructureProfileComposition),
+        Arc::new(InfrastructureProfileComposition::default()),
         profile_buffers,
         stt.clone(),
     ));
@@ -209,8 +209,12 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     #[cfg(not(target_os = "windows"))]
     let keyboard: Arc<dyn KeyboardController> =
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController);
-    let profile_repo: Arc<dyn ProfileRepository> =
-        Arc::new(mech_comm_infrastructure::command::JsonProfileRepository::with_default_dir());
+    let language = LanguageHandle::new(initial.command_language());
+    let profile_repo: Arc<dyn ProfileRepository> = Arc::new(
+        mech_comm_infrastructure::command::JsonProfileRepository::with_default_dir_and_language(
+            language.clone(),
+        ),
+    );
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
@@ -259,7 +263,9 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     };
     let load_profile_uc = Arc::new(LoadProfileUseCase::new(
         profile_repo.clone(),
-        Arc::new(InfrastructureProfileComposition),
+        Arc::new(InfrastructureProfileComposition::with_language(
+            language.clone(),
+        )),
         profile_buffers,
         stt.clone(),
     ));

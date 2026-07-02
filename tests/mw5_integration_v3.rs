@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig};
+use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig, Language};
 use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, ProfileRepository};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
@@ -48,7 +48,7 @@ fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
         .expect("load mw5mercs.default profile nodes");
 
     // Merge system commands like the desktop app does
-    let all_nodes = merge_nodes_with_system(profile_nodes);
+    let all_nodes = merge_nodes_with_system(profile_nodes, Language::Ru);
     let analyzer_config = AppConfig::default().command_analyzer;
 
     PhoneticCommandAnalyzerV3::new(

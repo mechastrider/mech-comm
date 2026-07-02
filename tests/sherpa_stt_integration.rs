@@ -9,7 +9,9 @@ mod sherpa_tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use mech_comm_application::dto::{AppConfig, SherpaHotwordsMode, SttConfig, SttEngineKind};
+    use mech_comm_application::dto::{
+        AppConfig, Language, SherpaHotwordsMode, SttConfig, SttEngineKind,
+    };
     use mech_comm_application::ports::{ConfigRepository, ProfileRepository, SttEngine};
     use mech_comm_domain::{AudioChunk, RecognitionResult};
     use mech_comm_infrastructure::command::{
@@ -322,7 +324,7 @@ mod sherpa_tests {
         let nodes = repo
             .load_profile_nodes(&profile_id)
             .unwrap_or_else(|e| panic!("failed to load profile nodes {profile_id}: {e}"));
-        let merged = merge_nodes_with_system(nodes);
+        let merged = merge_nodes_with_system(nodes, Language::Ru);
         let phrases = whole_command_phrases(&merged);
         match hotwords_mode(&app) {
             SherpaHotwordsMode::Phrases => phrases,
