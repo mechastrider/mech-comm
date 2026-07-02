@@ -1,17 +1,50 @@
 use super::*;
 use crate::command::RussianPhoneticEncoder;
+use mech_comm_application::dto::{Language, LanguageHandle};
 use mech_comm_domain::CommandAction;
 
 fn make_analyzer(nodes: Vec<CommandNode>) -> PhoneticCommandAnalyzerV3 {
     PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         4,
         0.70,
         8,
         5,
         3,
     )
+}
+
+#[test]
+fn language_switch_rebuilds_index_with_new_encoder() {
+    let leaf = CommandNode::leaf(
+        "attack",
+        vec!["attack my target".into()],
+        CommandAction::key_press("f1"),
+        1,
+        "",
+    )
+    .unwrap();
+    let nodes = Arc::new(RwLock::new(vec![leaf]));
+    let lang = LanguageHandle::new(Language::Ru);
+    let analyzer =
+        PhoneticCommandAnalyzerV3::new(Arc::clone(&nodes), lang.clone(), 4, 0.70, 8, 5, 3);
+
+    // Same node tree, flipped language: fingerprint must differ and the
+    // rebuilt index must use the English encoder ("ck" collapses to "k").
+    let ru_fp = fingerprint_for(&nodes.read().unwrap(), Language::Ru);
+    let en_fp = fingerprint_for(&nodes.read().unwrap(), Language::En);
+    assert_ne!(ru_fp, en_fp);
+
+    lang.set(Language::En);
+    analyzer.ensure_index_current();
+    let cache = analyzer.cache.read().unwrap();
+    assert_eq!(cache.fingerprint, en_fp);
+    assert!(cache
+        .index
+        .expanded_phrases
+        .iter()
+        .any(|p| p.phoneme_key == "atakmytarget"));
 }
 
 #[test]
@@ -39,7 +72,7 @@ fn expand_and_build_index_for_sequence() {
     )
     .unwrap();
 
-    let index = build_index(&[seq], &RussianPhoneticEncoder);
+    let index = build_index(&[seq], &RussianPhoneticEncoder, Language::Ru);
     assert_eq!(index.expanded_phrases.len(), 4);
     assert!(index
         .expanded_phrases
@@ -129,7 +162,7 @@ fn retrieve_top_candidates_prefers_higher_similarity_then_priority() {
         )
         .unwrap(),
     ];
-    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let index = build_index(&nodes, &RussianPhoneticEncoder, Language::Ru);
     let top = PhoneticCommandAnalyzerV3::retrieve_top_candidates(
         &index,
         &RussianPhoneticEncoder.encode("атакуй"),
@@ -150,7 +183,7 @@ fn input_variations_are_exact_deduplicated() {
         "",
     )
     .unwrap()];
-    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let index = build_index(&nodes, &RussianPhoneticEncoder, Language::Ru);
     let tokens = vec!["ответ".into(), "атакуй".into()];
     let original_spans: Vec<(usize, usize)> = (0..tokens.len()).map(|idx| (idx, idx + 1)).collect();
 
@@ -205,7 +238,7 @@ fn optimized_retrieval_matches_bruteforce_order() {
         )
         .unwrap(),
     ];
-    let index = build_index(&nodes, &RussianPhoneticEncoder);
+    let index = build_index(&nodes, &RussianPhoneticEncoder, Language::Ru);
     let query = RussianPhoneticEncoder.encode("атакуй");
 
     let optimized = PhoneticCommandAnalyzerV3::retrieve_top_candidates(&index, &query, 1, 3);

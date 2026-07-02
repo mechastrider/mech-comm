@@ -254,7 +254,18 @@ impl AppViewState {
         }
         let id = self.next_event_id;
         self.next_event_id = self.next_event_id.saturating_add(1);
-        self.events.push(LoggedPipelineEvent::new(id, event));
+        let lang = self.settings_draft.ui_language();
+        self.events.push(LoggedPipelineEvent::new(id, event, lang));
+        touch_dock_revision(self);
+    }
+
+    /// Recompute precomputed log lines after a UI language switch;
+    /// the OBS dock mirrors `formatted` and follows automatically.
+    pub fn reformat_events(&mut self) {
+        let lang = self.settings_draft.ui_language();
+        for entry in &mut self.events {
+            entry.reformat(lang);
+        }
         touch_dock_revision(self);
     }
 }

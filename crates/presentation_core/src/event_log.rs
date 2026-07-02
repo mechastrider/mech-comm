@@ -1,6 +1,7 @@
-use mech_comm_application::dto::PipelineEvent;
+use mech_comm_application::dto::{Language, PipelineEvent};
 
 use crate::app_view_state::{EventCategory, EventFilter};
+use crate::i18n;
 
 /// One pipeline event with display metadata precomputed at push time (TD-GUI-006).
 #[derive(Debug, Clone)]
@@ -13,9 +14,9 @@ pub struct LoggedPipelineEvent {
 }
 
 impl LoggedPipelineEvent {
-    pub fn new(id: u64, event: PipelineEvent) -> Self {
+    pub fn new(id: u64, event: PipelineEvent, lang: Language) -> Self {
         let category = EventCategory::from(&event);
-        let formatted = format_pipeline_event(&event);
+        let formatted = format_pipeline_event(&event, lang);
         Self {
             id,
             logged_at_unix_ms: now_ms(),
@@ -24,9 +25,14 @@ impl LoggedPipelineEvent {
             category,
         }
     }
+
+    /// Recompute the display line after a UI language switch.
+    pub fn reformat(&mut self, lang: Language) {
+        self.formatted = format_pipeline_event(&self.event, lang);
+    }
 }
 
-pub(crate) fn format_pipeline_event(event: &PipelineEvent) -> String {
+pub(crate) fn format_pipeline_event(event: &PipelineEvent, lang: Language) -> String {
     match event {
         PipelineEvent::AudioStarted { device } => {
             format!("[AudioStarted] device={device}")
@@ -54,7 +60,10 @@ pub(crate) fn format_pipeline_event(event: &PipelineEvent) -> String {
             schema_id,
             confidence,
         } => {
-            format!("[Blocked] {schema_id} (conf={confidence:.2}) — channel muted")
+            format!(
+                "[Blocked] {schema_id} (conf={confidence:.2}) — {}",
+                i18n::channel_muted_suffix(lang)
+            )
         }
         PipelineEvent::CommandExecuted { schema_id, action } => {
             format!("[Executed] {schema_id} \u{2192} {action}")
@@ -89,40 +98,47 @@ mod tests {
     use super::*;
     use crate::app_view_state::AppViewState;
 
+    fn fmt_en(event: &PipelineEvent) -> String {
+        format_pipeline_event(event, Language::En)
+    }
+
     #[test]
     fn format_pipeline_event_final_text() {
         let event = PipelineEvent::FinalText {
             text: "fire".into(),
             latency_ms: 120,
         };
-        assert_eq!(format_pipeline_event(&event), "[Final] fire  (120ms)");
+        assert_eq!(
+            format_pipeline_event(&event, Language::En),
+            "[Final] fire  (120ms)"
+        );
     }
 
     #[test]
     fn format_pipeline_event_command_and_error_variants() {
         assert_eq!(
-            format_pipeline_event(&PipelineEvent::CommandBlocked {
+            fmt_en(&PipelineEvent::CommandBlocked {
                 schema_id: "mute".into(),
                 confidence: 0.876,
             }),
             "[Blocked] mute (conf=0.88) — channel muted"
         );
         assert_eq!(
-            format_pipeline_event(&PipelineEvent::CommandExecuted {
+            fmt_en(&PipelineEvent::CommandExecuted {
                 schema_id: "fire".into(),
                 action: "tap F".into(),
             }),
             "[Executed] fire \u{2192} tap F"
         );
         assert_eq!(
-            format_pipeline_event(&PipelineEvent::Error {
+            fmt_en(&PipelineEvent::Error {
                 source: "vad".into(),
                 context: "timeout".into(),
             }),
             "[Error] vad: timeout"
         );
         assert_eq!(
-            format_pipeline_event(&PipelineEvent::ProfileChanged {
+            fmt_en(&PipelineEvent::ProfileChanged {
                 profile_id: "mw5".into(),
             }),
             "[Profile] active=mw5"
@@ -135,22 +151,26 @@ mod tests {
             source: "stt".into(),
             context: "timeout".into(),
         };
-        let logged = LoggedPipelineEvent::new(7, event.clone());
+        let logged = LoggedPipelineEvent::new(7, event.clone(), Language::En);
         assert_eq!(logged.id, 7);
-        assert_eq!(logged.formatted, format_pipeline_event(&event));
+        assert_eq!(
+            logged.formatted,
+            format_pipeline_event(&event, Language::En)
+        );
         assert_eq!(logged.category, EventCategory::Error);
     }
 
     #[test]
     fn filtered_lines_for_copy_respects_filter() {
         let events = vec![
-            LoggedPipelineEvent::new(1, PipelineEvent::AudioStopped),
+            LoggedPipelineEvent::new(1, PipelineEvent::AudioStopped, Language::En),
             LoggedPipelineEvent::new(
                 2,
                 PipelineEvent::FinalText {
                     text: "x".into(),
                     latency_ms: 1,
                 },
+                Language::En,
             ),
         ];
         let filter = EventFilter {

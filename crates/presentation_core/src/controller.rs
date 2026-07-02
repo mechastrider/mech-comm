@@ -244,7 +244,10 @@ impl UiController {
             .load_profile_uc
             .loaded_profile_snapshot()
             .ok_or_else(|| "no command profile is loaded".to_string())?;
-        Ok(crate::command_catalog::build_command_catalog(&snapshot))
+        let lang = self.read_view().settings_draft.ui_language();
+        Ok(crate::command_catalog::build_command_catalog(
+            &snapshot, lang,
+        ))
     }
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
@@ -988,7 +991,7 @@ mod tests {
         assert_eq!(s.selected_device_id.as_deref(), Some("mic-a"));
         assert_eq!(
             s.last_error.as_deref(),
-            Some("Failed to change audio device: audio error: device busy")
+            Some("Не удалось сменить аудиоустройство: audio error: device busy")
         );
     }
 

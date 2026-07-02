@@ -1,3 +1,4 @@
+use mech_comm_application::dto::Language;
 use mech_comm_application::use_cases::LoadedProfileSnapshot;
 use mech_comm_domain::{
     CommandAction, CommandDisplayMetadata, CommandNode, SubjectDirectiveDirective,
@@ -5,7 +6,7 @@ use mech_comm_domain::{
 };
 use serde::{Deserialize, Serialize};
 
-const DEFAULT_CATEGORY: &str = "PROFILE COMMANDS";
+use crate::i18n::default_category;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandCatalogDto {
@@ -98,7 +99,10 @@ impl From<&CommandAction> for CommandActionDto {
     }
 }
 
-pub fn build_command_catalog(snapshot: &LoadedProfileSnapshot) -> CommandCatalogDto {
+pub fn build_command_catalog(
+    snapshot: &LoadedProfileSnapshot,
+    lang: Language,
+) -> CommandCatalogDto {
     let mut groups: Vec<CommandCatalogGroupDto> = Vec::new();
 
     for node in &snapshot.command_nodes {
@@ -106,7 +110,7 @@ pub fn build_command_catalog(snapshot: &LoadedProfileSnapshot) -> CommandCatalog
             .display()
             .category
             .as_deref()
-            .unwrap_or(DEFAULT_CATEGORY);
+            .unwrap_or(default_category(lang));
         let entry = entry_from_node(node);
         if let Some(group) = groups.iter_mut().find(|group| group.id == category) {
             group.entries.push(entry);
@@ -224,6 +228,10 @@ fn normalize_id(id: &str) -> String {
 mod tests {
     use super::*;
 
+    fn build_command_catalog_en(snapshot: &LoadedProfileSnapshot) -> CommandCatalogDto {
+        build_command_catalog(snapshot, Language::En)
+    }
+
     fn display(title: &str, category: &str) -> CommandDisplayMetadata {
         CommandDisplayMetadata::new(
             Some(title.to_string()),
@@ -280,7 +288,7 @@ mod tests {
         .unwrap()
         .with_display(display("Приказы", "Приказы"));
 
-        let catalog = build_command_catalog(&LoadedProfileSnapshot {
+        let catalog = build_command_catalog_en(&LoadedProfileSnapshot {
             name: "mw5_test".into(),
             title: Some("MW5 Test".into()),
             command_nodes: vec![leaf, sequence, orders],
@@ -313,14 +321,14 @@ mod tests {
             "",
         )
         .unwrap();
-        let catalog = build_command_catalog(&LoadedProfileSnapshot {
+        let catalog = build_command_catalog_en(&LoadedProfileSnapshot {
             name: "legacy_profile".into(),
             title: None,
             command_nodes: vec![node],
         });
 
         assert_eq!(catalog.profile_title, "Legacy profile");
-        assert_eq!(catalog.groups[0].title, DEFAULT_CATEGORY);
+        assert_eq!(catalog.groups[0].title, default_category(Language::En));
         let CommandCatalogEntryDto::Leaf { title, .. } = &catalog.groups[0].entries[0] else {
             panic!("leaf expected");
         };
@@ -352,7 +360,7 @@ mod tests {
         .unwrap()
         .with_display(display("Фонари", "Системы меха"));
 
-        let catalog = build_command_catalog(&LoadedProfileSnapshot {
+        let catalog = build_command_catalog_en(&LoadedProfileSnapshot {
             name: "mw5".into(),
             title: None,
             command_nodes: vec![system, profile],

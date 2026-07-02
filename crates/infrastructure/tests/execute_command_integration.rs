@@ -1,16 +1,14 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
-use mech_comm_application::dto::PipelineEvent;
+use mech_comm_application::dto::{Language, LanguageHandle, PipelineEvent};
 use mech_comm_application::ports::{
     EventSink, KeyboardController, NoopSystemCommandEffects, ProfileRepository,
 };
 use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
 use mech_comm_domain::{AppResult, CommandAction, CommandNode, CommandSchema};
 
-use mech_comm_infrastructure::command::{
-    JsonProfileRepository, PhoneticCommandAnalyzerV3, RussianPhoneticEncoder,
-};
+use mech_comm_infrastructure::command::{JsonProfileRepository, PhoneticCommandAnalyzerV3};
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 
 struct VecSink {
@@ -119,7 +117,7 @@ fn execute_with_real_analyzer_and_noop_keyboard() {
     let command_nodes = nodes_from_schemas(&schemas);
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         4,
         0.70,
         8,
@@ -158,7 +156,7 @@ fn execute_multiple_commands_with_real_analyzer() {
     let command_nodes = nodes_from_schemas(&schemas);
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         4,
         0.70,
         8,
@@ -197,7 +195,7 @@ fn execute_no_match_with_real_analyzer() {
     let command_nodes = nodes_from_schemas(&schemas);
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         4,
         0.70,
         8,
@@ -229,7 +227,7 @@ fn execute_multi_subject_order_with_real_analyzer() {
     let command_nodes = repo.load_profile_nodes("mw5mercs.default").unwrap();
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         8,
         0.70,
         8,
@@ -262,7 +260,7 @@ fn execute_bravo_follow_me_does_not_trigger_tank_command() {
     let command_nodes = repo.load_profile_nodes("mw5mercs.default").unwrap();
     let analyzer = PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(command_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         8,
         0.70,
         8,

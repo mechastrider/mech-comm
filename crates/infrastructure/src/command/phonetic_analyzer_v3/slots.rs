@@ -1,5 +1,4 @@
 use super::config::*;
-use super::confusion::SLOT_SUBJECT_CONFUSION_PATTERNS;
 use super::*;
 
 impl PhoneticCommandAnalyzerV3 {
@@ -216,7 +215,7 @@ impl PhoneticCommandAnalyzerV3 {
                 continue;
             }
 
-            for pattern in SLOT_SUBJECT_CONFUSION_PATTERNS {
+            for pattern in index.slot_subject_confusion_patterns {
                 let end = start + pattern.from.len();
                 if end > tokens.len() {
                     continue;

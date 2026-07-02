@@ -222,6 +222,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
             Arc::clone(&command_nodes),
             &initial.command_analyzer,
             initial.command_analyzer.min_confidence,
+            language.clone(),
         ),
         initial.command_analyzer.execution_gate,
     ));

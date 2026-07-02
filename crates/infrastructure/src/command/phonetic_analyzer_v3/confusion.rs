@@ -236,3 +236,21 @@ pub(super) const SLOT_SUBJECT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[
         to: &["отряд"],
     },
 ];
+
+use mech_comm_application::dto::Language;
+
+/// Confusion patterns are curated per language from real STT logs.
+/// English starts empty and grows via the stt-confusion-analysis workflow.
+pub(super) fn confusion_patterns(lang: Language) -> &'static [SttConfusionPattern] {
+    match lang {
+        Language::Ru => STT_CONFUSION_PATTERNS,
+        Language::En => &[],
+    }
+}
+
+pub(super) fn slot_subject_confusion_patterns(lang: Language) -> &'static [SttConfusionPattern] {
+    match lang {
+        Language::Ru => SLOT_SUBJECT_CONFUSION_PATTERNS,
+        Language::En => &[],
+    }
+}

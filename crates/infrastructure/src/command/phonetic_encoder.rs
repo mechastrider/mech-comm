@@ -54,6 +54,116 @@ impl PhoneticEncoder for RussianPhoneticEncoder {
     }
 }
 
+/// Simplified English grapheme-to-phoneme normalization tuned for matching
+/// STT output against known phrases (not for TTS). Digraphs are collapsed
+/// first, then a per-char map, then consecutive duplicates are merged.
+#[derive(Debug, Clone)]
+pub struct EnglishPhoneticEncoder;
+
+impl EnglishPhoneticEncoder {
+    fn char_to_phoneme(c: char, next: Option<char>) -> Option<&'static str> {
+        match c {
+            // 'c' is soft before e/i/y, hard otherwise
+            'c' => Some(match next {
+                Some('e') | Some('i') | Some('y') => "s",
+                _ => "k",
+            }),
+            'q' => Some("k"),
+            'x' => Some("ks"),
+            'z' => Some("s"),
+            'a' | 'b' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o'
+            | 'p' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'y' => None,
+            _ => Some(""),
+        }
+    }
+
+    fn apply_digraphs(word: &str) -> String {
+        let mut out = String::with_capacity(word.len());
+        let chars: Vec<char> = word.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let pair = (chars[i], chars.get(i + 1).copied());
+            let word_initial = i == 0;
+            match pair {
+                ('p', Some('h')) => {
+                    out.push('f');
+                    i += 2;
+                }
+                ('c', Some('k')) => {
+                    out.push('k');
+                    i += 2;
+                }
+                ('c', Some('h')) => {
+                    out.push_str("sh");
+                    i += 2;
+                }
+                ('w', Some('h')) => {
+                    out.push('w');
+                    i += 2;
+                }
+                ('k', Some('n')) if word_initial => {
+                    out.push('n');
+                    i += 2;
+                }
+                ('w', Some('r')) if word_initial => {
+                    out.push('r');
+                    i += 2;
+                }
+                ('g', Some('h')) if !word_initial => {
+                    // silent as in "night", "fight"
+                    i += 2;
+                }
+                ('s', Some('h')) => {
+                    out.push_str("sh");
+                    i += 2;
+                }
+                ('t', Some('h')) => {
+                    out.push('t');
+                    i += 2;
+                }
+                _ => {
+                    out.push(chars[i]);
+                    i += 1;
+                }
+            }
+        }
+        out
+    }
+
+    fn encode_word(word: &str) -> String {
+        let reduced = Self::apply_digraphs(word);
+        let chars: Vec<char> = reduced.chars().collect();
+        let mut out = String::with_capacity(chars.len());
+        for (i, &c) in chars.iter().enumerate() {
+            let next = chars.get(i + 1).copied();
+            match Self::char_to_phoneme(c, next) {
+                Some(mapped) => out.push_str(mapped),
+                None => out.push(c),
+            }
+        }
+        // collapse consecutive duplicates ("attack" -> "atak")
+        let mut collapsed = String::with_capacity(out.len());
+        let mut prev = None;
+        for c in out.chars() {
+            if Some(c) != prev {
+                collapsed.push(c);
+            }
+            prev = Some(c);
+        }
+        collapsed
+    }
+}
+
+impl PhoneticEncoder for EnglishPhoneticEncoder {
+    fn encode(&self, text: &str) -> String {
+        let mut result = String::with_capacity(text.len());
+        for word in text.to_lowercase().split_whitespace() {
+            result.push_str(&Self::encode_word(word));
+        }
+        result
+    }
+}
+
 pub fn levenshtein_similarity(s1: &str, s2: &str) -> f32 {
     if s1 == s2 {
         return 1.0;
@@ -130,6 +240,40 @@ mod tests {
         let enc = RussianPhoneticEncoder;
         assert_eq!(enc.encode("hello"), "hello");
         assert_eq!(enc.encode("123"), "123");
+    }
+
+    #[test]
+    fn english_encode_words() {
+        let enc = EnglishPhoneticEncoder;
+        assert_eq!(enc.encode("attack"), "atak");
+        assert_eq!(enc.encode("alpha"), "alfa");
+        assert_eq!(enc.encode("bravo"), "bravo");
+        assert_eq!(enc.encode("charlie"), "sharlie");
+        assert_eq!(enc.encode("night"), "nit");
+        assert_eq!(enc.encode("knight"), "nit");
+        assert_eq!(enc.encode("wrench"), "rensh");
+    }
+
+    #[test]
+    fn english_encode_soft_and_hard_c_g() {
+        let enc = EnglishPhoneticEncoder;
+        assert_eq!(enc.encode("cancel"), "kansel");
+        assert_eq!(enc.encode("target"), "target");
+        assert_eq!(enc.encode("engage"), "engage");
+    }
+
+    #[test]
+    fn english_encode_strips_spaces_and_case() {
+        let enc = EnglishPhoneticEncoder;
+        assert_eq!(enc.encode("Open Fire"), enc.encode("open fire"));
+        assert_eq!(enc.encode("open fire"), "openfire");
+    }
+
+    #[test]
+    fn english_encode_homophones_converge() {
+        let enc = EnglishPhoneticEncoder;
+        assert_eq!(enc.encode("phase"), enc.encode("fase"));
+        assert_eq!(enc.encode("whether"), enc.encode("weter"));
     }
 
     #[test]
