@@ -227,6 +227,7 @@ impl SettingsUseCase {
         }
 
         self.set_apply_state(SettingsApplyState::Switching);
+        self.risky.apply_language(draft.command_language());
         if let Err(e) = self.risky.replace_stt_engine(&draft.stt) {
             self.set_apply_failed(e.to_string());
             return Err(e);

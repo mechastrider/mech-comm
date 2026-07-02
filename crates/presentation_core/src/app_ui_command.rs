@@ -1,4 +1,6 @@
-use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SidePanelState};
+use mech_comm_application::dto::{
+    AppConfig, ConfigSaveState, Language, PipelineEvent, SidePanelState,
+};
 
 use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus, StageStatus};
 use crate::recoverable_error::RecoverableError;
@@ -23,6 +25,11 @@ pub enum AppUiCommand {
     },
     ApplyRiskySettings {
         draft: AppConfig,
+    },
+    /// Switch the app language: applies via the risky pipeline (STT swap),
+    /// then reloads the active profile variant and reformats the log.
+    ChangeLanguage {
+        language: Language,
     },
     /// Discard risky draft and close advanced settings modal.
     CancelAdvancedSettings,

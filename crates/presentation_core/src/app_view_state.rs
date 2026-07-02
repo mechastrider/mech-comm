@@ -210,6 +210,9 @@ pub struct AppViewState {
     pub last_error: Option<String>,
     /// Monotonic counter for OBS dock WebSocket push deduplication.
     pub dock_revision: u64,
+    /// Set while a language-switch apply job is in flight: on success the
+    /// controller reloads the active profile variant and reformats the log.
+    pub pending_language_reload: bool,
 }
 
 impl Default for AppViewState {
@@ -234,6 +237,7 @@ impl Default for AppViewState {
             stt_model_status: SttModelStatus::Unknown,
             last_error: None,
             dock_revision: 0,
+            pending_language_reload: false,
         }
     }
 }

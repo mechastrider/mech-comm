@@ -275,6 +275,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         Arc::new(risky_executor::BootstrapRiskyExecutor {
             stt: stt.clone(),
             vad,
+            language: language.clone(),
         });
     let settings = Arc::new(SettingsUseCase::new(repo, risky, initial));
     let apply_job = ApplyJob::new();

@@ -4,7 +4,7 @@
 
 use tauri::State;
 
-use mech_comm_application::dto::{AppConfig, ObsOverlayConfig, SidePanelState};
+use mech_comm_application::dto::{AppConfig, Language, ObsOverlayConfig, SidePanelState};
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
 use mech_comm_presentation_core::command_catalog::CommandCatalogDto;
@@ -54,6 +54,13 @@ pub fn apply_risky_settings(state: State<'_, AppState>, draft: AppConfig) {
     state
         .controller
         .handle(AppUiCommand::ApplyRiskySettings { draft });
+}
+
+#[tauri::command]
+pub fn change_language(state: State<'_, AppState>, language: Language) {
+    state
+        .controller
+        .handle(AppUiCommand::ChangeLanguage { language });
 }
 
 #[tauri::command]

@@ -65,6 +65,7 @@ pub fn run(controller: Arc<UiController>) {
             commands::open_advanced_settings,
             commands::cancel_advanced_settings,
             commands::apply_risky_settings,
+            commands::change_language,
             commands::begin_first_run_if_needed,
             commands::complete_first_run,
             commands::close_first_run,

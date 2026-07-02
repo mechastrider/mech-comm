@@ -537,11 +537,24 @@ impl PhoneticCommandAnalyzerV3 {
             .any(|leaf_id| leaf_id == "follow_me" || leaf_id.ends_with("_follow_me"))
     }
 
+    /// RU and EN evidence tokens coexist safely: alphabets never overlap
+    /// within one utterance's tokens.
     pub(super) fn variation_has_follow_me_evidence(text: &str) -> bool {
         text.split_whitespace().any(|token| {
             matches!(
                 token,
-                "за" | "мной" | "ко" | "мне" | "следуй" | "следуйте" | "следовать"
+                "за" | "мной"
+                    | "ко"
+                    | "мне"
+                    | "следуй"
+                    | "следуйте"
+                    | "следовать"
+                    | "follow"
+                    | "form"
+                    | "regroup"
+                    | "come"
+                    | "stay"
+                    | "me"
             )
         })
     }

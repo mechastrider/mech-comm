@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use mech_comm_application::dto::{
-    settings_policy, AppConfig, DiagnosticEvent, PipelineEvent, SttConfig, SttEngineKind,
+    settings_policy, AppConfig, DiagnosticEvent, Language, PipelineEvent, SttConfig, SttEngineKind,
     SttModelStatus,
 };
 use mech_comm_application::ports::{
@@ -278,6 +278,7 @@ impl UiController {
             }
             AppUiCommand::CloseFirstRun { now_secs } => self.close_first_run(now_secs),
             AppUiCommand::ApplyRiskySettings { draft } => self.apply_risky_settings(draft),
+            AppUiCommand::ChangeLanguage { language } => self.change_language(language),
             AppUiCommand::CancelAdvancedSettings => {
                 self.discard_risky_settings();
                 self.close_advanced_settings_modal();
@@ -324,6 +325,7 @@ impl UiController {
             return;
         };
         let mut s = self.write_view();
+        let language_reload = std::mem::take(&mut s.pending_language_reload);
         match opt_err {
             None => {
                 if let Ok(d) = self.deps.settings.draft_snapshot() {
@@ -331,10 +333,48 @@ impl UiController {
                 } else {
                     s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 }
+                if language_reload {
+                    s.reformat_events();
+                    drop(s);
+                    self.finish_language_switch();
+                    let _ = self.deps.settings.reset_apply_state_idle();
+                    return;
+                }
             }
             Some(msg) => apply_apply_job_failure(&mut s, msg),
         }
         let _ = self.deps.settings.reset_apply_state_idle();
+    }
+
+    /// Post-apply half of a language switch: the neutral profile id now
+    /// resolves to the other language variant, so reload it and refresh
+    /// the profile list and STT model status.
+    fn finish_language_switch(&self) {
+        let now = std::time::SystemTime::UNIX_EPOCH
+            .elapsed()
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        self.reload_selected_profile(now);
+        self.refresh_profiles();
+        self.refresh_stt_model_status();
+    }
+
+    fn change_language(&self, language: Language) {
+        let Ok(active) = self.deps.settings.active_snapshot() else {
+            return;
+        };
+        if active.language == language {
+            return;
+        }
+        let mut draft = active;
+        draft.language = language;
+        draft.stt.language = language.code().to_string();
+        draft.stt.sherpa.language = language.code().to_string();
+        {
+            let mut s = self.write_view();
+            s.pending_language_reload = true;
+        }
+        self.apply_risky_settings(draft);
     }
 
     pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
