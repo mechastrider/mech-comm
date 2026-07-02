@@ -8,6 +8,7 @@ use mech_comm_application::dto::{AppConfig, Language, ObsOverlayConfig, SidePane
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
 use mech_comm_presentation_core::command_catalog::CommandCatalogDto;
+use mech_comm_presentation_core::model_download::ModelDownloadOptionDto;
 use mech_comm_presentation_core::model_scan::{scan_model_suggestions, ModelSuggestions};
 use mech_comm_presentation_core::snapshot_dto::UiSnapshotDto;
 use serde::Serialize;
@@ -61,6 +62,21 @@ pub fn change_language(state: State<'_, AppState>, language: Language) {
     state
         .controller
         .handle(AppUiCommand::ChangeLanguage { language });
+}
+
+#[tauri::command]
+pub fn list_model_downloads(state: State<'_, AppState>) -> Vec<ModelDownloadOptionDto> {
+    state.controller.model_download_options()
+}
+
+#[tauri::command]
+pub fn start_model_download(state: State<'_, AppState>, spec_id: String) {
+    state.controller.start_model_download(&spec_id);
+}
+
+#[tauri::command]
+pub fn cancel_model_download(state: State<'_, AppState>) {
+    state.controller.cancel_model_download();
 }
 
 #[tauri::command]

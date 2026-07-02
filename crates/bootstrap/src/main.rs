@@ -166,6 +166,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: None,
     }));
 
     mech_comm_presentation_tauri::run(controller);
@@ -291,6 +292,9 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: Some(Arc::new(
+            mech_comm_infrastructure::download::HttpModelDownloader,
+        )),
     }));
 
     mech_comm_presentation_tauri::run(controller);

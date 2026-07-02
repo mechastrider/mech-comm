@@ -15,6 +15,7 @@ pub enum RecoverableError {
     EventFilterPersist(String),
     SidePanelPersist(String),
     ProblemReport(String),
+    ModelDownload(String),
 }
 
 impl RecoverableError {
@@ -48,6 +49,7 @@ impl RecoverableError {
             }
             Self::SidePanelPersist(detail) => format!("Failed to save side panel state: {detail}"),
             Self::ProblemReport(detail) => format!("Failed to save STT problem report: {detail}"),
+            Self::ModelDownload(detail) => format!("Model download failed: {detail}"),
         }
     }
 
@@ -83,6 +85,7 @@ impl RecoverableError {
             Self::ProblemReport(detail) => {
                 format!("Не удалось сохранить STT-отчёт о проблеме: {detail}")
             }
+            Self::ModelDownload(detail) => format!("Не удалось скачать модель: {detail}"),
         }
     }
 }
@@ -140,6 +143,7 @@ mod tests {
             RecoverableError::EventFilterPersist("d".into()),
             RecoverableError::SidePanelPersist("d".into()),
             RecoverableError::ProblemReport("d".into()),
+            RecoverableError::ModelDownload("d".into()),
         ];
         for err in &variants {
             for lang in Language::ALL {

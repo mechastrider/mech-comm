@@ -213,6 +213,8 @@ pub struct AppViewState {
     /// Set while a language-switch apply job is in flight: on success the
     /// controller reloads the active profile variant and reformats the log.
     pub pending_language_reload: bool,
+    /// In-flight (or last finished) in-app model download.
+    pub model_download: Option<crate::model_download::ModelDownloadDto>,
 }
 
 impl Default for AppViewState {
@@ -238,6 +240,7 @@ impl Default for AppViewState {
             last_error: None,
             dock_revision: 0,
             pending_language_reload: false,
+            model_download: None,
         }
     }
 }

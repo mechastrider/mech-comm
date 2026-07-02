@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod command;
 pub mod config;
+pub mod download;
 pub mod keyboard;
 pub mod locale;
 #[cfg(any(feature = "sherpa", feature = "vosk", feature = "whisper"))]
