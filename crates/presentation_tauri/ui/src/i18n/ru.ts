@@ -179,6 +179,37 @@ export const ru: Dict = {
   wiz_model_not_installed: "Не установлена",
   wiz_model_broken: "Повреждена",
 
+  // FirstRunModal wizard steps
+  wiz_step_of: (n: number, total: number) => `ШАГ ${n}/${total}`,
+  wiz_next: "ДАЛЕЕ",
+  wiz_back: "НАЗАД",
+  wiz_lang_heading: "ЯЗЫК",
+  wiz_lang_hint:
+    "Один переключатель управляет интерфейсом, языком голосовых команд и рекомендуемой моделью распознавания.",
+  wiz_mic_hint: "Выберите микрофон и скажите что-нибудь — индикатор уровня должен отреагировать.",
+  wiz_mic_level: "Уровень сигнала",
+  wiz_model_hint:
+    "Приложение может само скачать рекомендуемую модель распознавания и детектор речи.",
+  wiz_download: "СКАЧАТЬ",
+  wiz_download_stt: (name: string, mb: number) => `Модель распознавания: ${name} (~${mb} МБ)`,
+  wiz_download_vad: (name: string) => `Детектор речи: ${name}`,
+  wiz_download_progress: (pct: string) => `Загрузка… ${pct}`,
+  wiz_download_extracting: "Распаковка…",
+  wiz_download_done: "Установлено",
+  wiz_download_failed: "Ошибка загрузки",
+  wiz_download_cancel: "ОТМЕНА",
+  wiz_manual_paths: "Пути к моделям вручную",
+  wiz_profile_heading: "ИГРОВОЙ ПРОФИЛЬ",
+  wiz_profile_hint: "Выберите игру, которой хотите управлять голосом.",
+  wiz_no_profiles: "(профили не найдены)",
+  wiz_voice_heading: "ПРОВЕРКА ГОЛОСА",
+  wiz_voice_applying: "Применение настроек…",
+  wiz_voice_hint: (phrase: string) => `Скажите: «${phrase}»`,
+  wiz_voice_explain:
+    "Во время проверки вывод на клавиатуру отключён — распознанные команды только показываются ниже.",
+  wiz_voice_waiting: "Слушаю…",
+  wiz_voice_matched: "Команда распознана — всё работает!",
+
   // CommandReferenceModal
   ref_title: "СПРАВОЧНИК КОМАНД",
   ref_subtitle_fallback: "Активный профиль команд",

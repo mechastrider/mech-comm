@@ -178,6 +178,37 @@ export const en = {
   wiz_model_not_installed: "Not installed",
   wiz_model_broken: "Broken",
 
+  // FirstRunModal wizard steps
+  wiz_step_of: (n: number, total: number) => `STEP ${n}/${total}`,
+  wiz_next: "NEXT",
+  wiz_back: "BACK",
+  wiz_lang_heading: "LANGUAGE",
+  wiz_lang_hint:
+    "One switch controls the interface, the spoken command language, and the suggested speech model.",
+  wiz_mic_hint: "Pick your microphone and say something — the level meter should react.",
+  wiz_mic_level: "Input level",
+  wiz_model_hint:
+    "The app can download the recommended speech model and voice detector for you.",
+  wiz_download: "DOWNLOAD",
+  wiz_download_stt: (name: string, mb: number) => `Speech model: ${name} (~${mb} MB)`,
+  wiz_download_vad: (name: string) => `Voice detector: ${name}`,
+  wiz_download_progress: (pct: string) => `Downloading… ${pct}`,
+  wiz_download_extracting: "Unpacking…",
+  wiz_download_done: "Installed",
+  wiz_download_failed: "Download failed",
+  wiz_download_cancel: "CANCEL",
+  wiz_manual_paths: "Manual model paths",
+  wiz_profile_heading: "GAME PROFILE",
+  wiz_profile_hint: "Choose the game you want to control by voice.",
+  wiz_no_profiles: "(no profiles found)",
+  wiz_voice_heading: "VOICE CHECK",
+  wiz_voice_applying: "Applying settings…",
+  wiz_voice_hint: (phrase: string) => `Say: “${phrase}”`,
+  wiz_voice_explain:
+    "Keyboard output is disabled during the check — recognized commands are only shown below.",
+  wiz_voice_waiting: "Listening…",
+  wiz_voice_matched: "Command recognized — everything works!",
+
   // CommandReferenceModal
   ref_title: "COMMAND REFERENCE",
   ref_subtitle_fallback: "Active command profile",

@@ -5,6 +5,7 @@
 use tauri::State;
 
 use mech_comm_application::dto::{AppConfig, Language, ObsOverlayConfig, SidePanelState};
+use mech_comm_application::ports::profile_repository::ProfileSummary;
 use mech_comm_presentation_core::app_ui_command::AppUiCommand;
 use mech_comm_presentation_core::app_view_state::EventFilter;
 use mech_comm_presentation_core::command_catalog::CommandCatalogDto;
@@ -67,6 +68,11 @@ pub fn change_language(state: State<'_, AppState>, language: Language) {
 #[tauri::command]
 pub fn list_model_downloads(state: State<'_, AppState>) -> Vec<ModelDownloadOptionDto> {
     state.controller.model_download_options()
+}
+
+#[tauri::command]
+pub fn list_profile_summaries(state: State<'_, AppState>) -> Vec<ProfileSummary> {
+    state.controller.profile_summaries()
 }
 
 #[tauri::command]

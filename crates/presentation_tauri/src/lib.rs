@@ -67,6 +67,7 @@ pub fn run(controller: Arc<UiController>) {
             commands::apply_risky_settings,
             commands::change_language,
             commands::list_model_downloads,
+            commands::list_profile_summaries,
             commands::start_model_download,
             commands::cancel_model_download,
             commands::begin_first_run_if_needed,

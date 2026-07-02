@@ -772,6 +772,16 @@ impl UiController {
         }
     }
 
+    /// Profile ids with human-readable titles for the wizard's profile step.
+    pub fn profile_summaries(
+        &self,
+    ) -> Vec<mech_comm_application::ports::profile_repository::ProfileSummary> {
+        self.deps
+            .load_profile_uc
+            .profile_summaries()
+            .unwrap_or_default()
+    }
+
     /// All downloadable models the wizard can offer (empty when the
     /// downloader is unavailable, e.g. `--fake`).
     pub fn model_download_options(&self) -> Vec<crate::model_download::ModelDownloadOptionDto> {

@@ -45,6 +45,14 @@ export interface ModelDownloadOption {
 
 export const listModelDownloads = () =>
   invoke<ModelDownloadOption[]>("list_model_downloads");
+
+export interface ProfileSummary {
+  id: string;
+  title: string | null;
+}
+
+export const listProfileSummaries = () =>
+  invoke<ProfileSummary[]>("list_profile_summaries");
 export const startModelDownload = (specId: string) =>
   invoke<void>("start_model_download", { specId });
 export const cancelModelDownload = () => invoke<void>("cancel_model_download");
