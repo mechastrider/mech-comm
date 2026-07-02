@@ -2,11 +2,13 @@ import { useRef, useState } from "react";
 
 import {
   changeDevice,
+  changeLanguage,
   changeProfile,
   openAdvancedSettings,
   persistSidePanelState,
   reloadSelectedProfile,
 } from "../api";
+import { LANGUAGES, useI18n } from "../i18n";
 import {
   keyboardModeLabel,
   type SidePanelSections,
@@ -29,6 +31,7 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 /// Right side panel: collapsible strip + Settings (device, profiles, read-only
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
+  const { t, lang } = useI18n();
   const [obsOpen, setObsOpen] = useState(false);
   const [commandReferenceOpen, setCommandReferenceOpen] = useState(false);
   const commandReferenceButtonRef = useRef<HTMLButtonElement>(null);
@@ -57,7 +60,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
     <>
       <aside
         className={`side-panel-shell${collapsed ? " collapsed" : ""}`}
-        aria-label="Configuration and metrics"
+        aria-label={t.side_aria}
       >
         <button
           aria-expanded={!collapsed}
@@ -65,22 +68,39 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           className="collapse-strip"
           type="button"
           onClick={() => persist({ collapsed: !collapsed })}
-          title={collapsed ? "Expand settings" : "Collapse settings"}
+          title={collapsed ? t.side_expand : t.side_collapse}
         >
           <span className="collapse-chevron" aria-hidden="true" />
-          {collapsed && <span className="collapse-vert">SETTINGS</span>}
+          {collapsed && <span className="collapse-vert">{t.side_settings}</span>}
         </button>
         <div className="side-panel-separator" />
         <div className="side-panel" id="settings-panel" aria-hidden={collapsed}>
           <div className="panel-title-block">
-            <span className="eyebrow">CONSOLE CONFIGURATION</span>
-            <h2 className="panel-heading">Control Systems</h2>
+            <span className="eyebrow">{t.side_eyebrow}</span>
+            <h2 className="panel-heading">{t.side_heading}</h2>
           </div>
           {snap.apply_running && (
             <div className="apply-status" role="status">
-              Applying engine settings…
+              {t.side_applying}
             </div>
           )}
+
+        <div className="filter-group" role="group" aria-label={t.side_lang_aria}>
+          {LANGUAGES.map((l) => (
+            <button
+              aria-pressed={lang === l.code}
+              className={`filter-toggle ${lang === l.code ? "active" : ""}`}
+              disabled={snap.apply_running}
+              key={l.code}
+              type="button"
+              onClick={() => {
+                if (lang !== l.code) changeLanguage(l.code);
+              }}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
 
         <div className="sidebar-actions">
           <button
@@ -88,52 +108,56 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
             type="button"
             onClick={() => openAdvancedSettings()}
           >
-            <span>ADVANCED SETTINGS</span>
-            <small>ENGINE &amp; INPUT</small>
+            <span>{t.side_advanced}</span>
+            <small>{t.side_advanced_sub}</small>
           </button>
           <button
             className="btn-physical sidebar-action obs-setup-btn"
             type="button"
             onClick={() => setObsOpen(true)}
           >
-            <span>OBS SETUP</span>
-            <small>DOCK &amp; OVERLAY</small>
+            <span>{t.side_obs}</span>
+            <small>{t.side_obs_sub}</small>
           </button>
         </div>
 
         <Section
-          title="Audio"
+          id="audio"
+          title={t.side_audio}
           open={sections.audio}
           onToggle={() => toggleSection("audio")}
         >
-          <div className="row-label">Device</div>
+          <div className="row-label">{t.side_device}</div>
           <select
             className="selector"
             value={snap.selected_device_id ?? ""}
             onChange={(e) => changeDevice(e.target.value)}
           >
-            {snap.devices.length === 0 && <option value="">(no devices)</option>}
+            {snap.devices.length === 0 && (
+              <option value="">{t.side_no_devices}</option>
+            )}
             {snap.devices.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
-                {d.is_default ? " (default)" : ""}
+                {d.is_default ? t.side_default_suffix : ""}
               </option>
             ))}
           </select>
         </Section>
 
         <Section
-          title="Command Profile"
+          id="command-profile"
+          title={t.side_profile}
           open={sections.profiles}
           onToggle={() => toggleSection("profiles")}
         >
-          <div className="row-label">Active profile</div>
+          <div className="row-label">{t.side_active_profile}</div>
           <select
             className="selector"
             value={snap.selected_profile ?? ""}
             onChange={(e) => changeProfile(e.target.value)}
           >
-            {!snap.selected_profile && <option value="">(none)</option>}
+            {!snap.selected_profile && <option value="">{t.side_none}</option>}
             {snap.profiles.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -146,7 +170,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
             type="button"
             onClick={() => reloadSelectedProfile()}
           >
-            RELOAD PROFILE
+            {t.side_reload}
           </button>
           <button
             className="btn-physical command-reference-btn"
@@ -155,49 +179,51 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
             type="button"
             onClick={() => setCommandReferenceOpen(true)}
           >
-            <span>COMMAND REFERENCE</span>
-            <small>PHRASES &amp; BINDINGS</small>
+            <span>{t.side_reference}</span>
+            <small>{t.side_reference_sub}</small>
           </button>
         </Section>
 
         <Section
-          title="VAD"
+          id="vad"
+          title={t.side_vad}
           open={sections.vad}
           onToggle={() => toggleSection("vad")}
         >
-          <Row label="Threshold" value={Number(vad.threshold ?? 0).toFixed(2)} />
-          <Row label="Pre-buffer" value={`${vad.pre_buffer_ms ?? 0} ms`} />
-          <Row label="Min speech" value={`${vad.min_speech_ms ?? 0} ms`} />
-          <Row label="Min silence" value={`${vad.min_silence_ms ?? 0} ms`} />
+          <Row label={t.side_threshold} value={Number(vad.threshold ?? 0).toFixed(2)} />
+          <Row label={t.side_pre_buffer} value={`${vad.pre_buffer_ms ?? 0} ms`} />
+          <Row label={t.side_min_speech} value={`${vad.min_speech_ms ?? 0} ms`} />
+          <Row label={t.side_min_silence} value={`${vad.min_silence_ms ?? 0} ms`} />
         </Section>
 
         <Section
-          title="STT"
+          id="stt"
+          title={t.side_stt}
           open={sections.stt}
           onToggle={() => toggleSection("stt")}
         >
-          <Row label="Engine" value={stt.engine ?? "vosk"} />
+          <Row label={t.side_engine} value={stt.engine ?? "vosk"} />
           {stt.engine === "sherpa" ? (
             <>
-              <Row label="Mode" value={sherpa.mode ?? ""} />
-              <Row label="Hotwords mode" value={sherpa.hotwords_mode ?? ""} />
-              <Row label="Language" value={sherpa.language ?? ""} />
+              <Row label={t.side_mode} value={sherpa.mode ?? ""} />
+              <Row label={t.side_hotwords_mode} value={sherpa.hotwords_mode ?? ""} />
+              <Row label={t.side_language} value={sherpa.language ?? ""} />
               <Row
-                label="Sherpa dir"
-                value={sherpa.model_dir || "(not set)"}
+                label={t.side_sherpa_dir}
+                value={sherpa.model_dir || t.side_not_set}
                 warn={!sherpa.model_dir}
               />
               <Row
-                label="Hotwords score"
+                label={t.side_hotwords_score}
                 value={Number(sherpa.hotwords_score ?? 0).toFixed(2)}
               />
             </>
           ) : (
             <>
-              <Row label="Language" value={stt.language ?? ""} />
+              <Row label={t.side_language} value={stt.language ?? ""} />
               <Row
-                label="Vosk folder"
-                value={stt.model_path || "(not set)"}
+                label={t.side_vosk_folder}
+                value={stt.model_path || t.side_not_set}
                 warn={!stt.model_path}
               />
             </>
@@ -205,33 +231,34 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         </Section>
 
         <Section
-          title="Keyboard"
+          id="keyboard"
+          title={t.side_keyboard}
           open={sections.keyboard}
           onToggle={() => toggleSection("keyboard")}
         >
-          <Row label="Mode" value={keyboardModeLabel(kb.mode ?? "")} />
-          <Row label="Delay" value={`${kb.default_delay_ms ?? 0} ms`} />
+          <Row label={t.side_mode} value={keyboardModeLabel(kb.mode ?? "")} />
+          <Row label={t.side_delay} value={`${kb.default_delay_ms ?? 0} ms`} />
         </Section>
 
-        <h3 className="panel-heading metrics-heading">System Metrics</h3>
+        <h3 className="panel-heading metrics-heading">{t.side_metrics}</h3>
         <Gauge
-          label="Avg latency"
+          label={t.side_g_latency}
           fraction={m.avg_latency_ms / 1000}
           value={`${Math.round(m.avg_latency_ms)} ms`}
         />
         <Gauge
-          label="Commands"
+          label={t.side_g_commands}
           fraction={m.command_count / 25}
           value={String(m.command_count)}
         />
         <Gauge
-          label="Errors"
+          label={t.side_g_errors}
           fraction={m.error_count / 10}
           value={String(m.error_count)}
           color="var(--red-alert)"
         />
         <Gauge
-          label="Dropped"
+          label={t.side_g_dropped}
           fraction={m.dropped_chunks / 10}
           value={String(m.dropped_chunks)}
         />

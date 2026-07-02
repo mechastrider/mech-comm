@@ -6,6 +6,8 @@ import {
   type RefObject,
 } from "react";
 
+import { useI18n } from "../i18n";
+
 /// Modal shell: dimmed overlay, bordered panel, header with a CLOSE button.
 /// Mirrors egui's `Modal` + `modal_header`.
 export function Modal({
@@ -23,6 +25,7 @@ export function Modal({
   footer: ReactNode;
   initialFocusRef?: RefObject<HTMLElement>;
 }) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -54,7 +57,7 @@ export function Modal({
         <div className="modal-head">
           <h2 className="modal-title" id={titleId}>{title}</h2>
           <button className="btn-physical" type="button" onClick={onClose}>
-            CLOSE
+            {t.modal_close}
           </button>
         </div>
         {subtitle && <div className="modal-subtitle">{subtitle}</div>}

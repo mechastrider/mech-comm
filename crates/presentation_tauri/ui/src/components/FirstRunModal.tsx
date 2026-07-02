@@ -2,9 +2,25 @@ import { useState } from "react";
 
 import { changeDevice, closeFirstRun, completeFirstRun } from "../api";
 import { setIn } from "../draft";
+import { useI18n, type Dict } from "../i18n";
 import { useModelSuggestions } from "../store";
-import type { AppConfig, UiSnapshot } from "../types";
+import type { AppConfig, SttModelStatus, UiSnapshot } from "../types";
 import { Modal, ModelPathRow } from "./Modal";
+
+function modelStatusLabel(status: SttModelStatus, t: Dict): string {
+  switch (status) {
+    case "Checking":
+      return t.wiz_model_checking;
+    case "Ready":
+      return t.wiz_model_ready;
+    case "NotInstalled":
+      return t.wiz_model_not_installed;
+    case "Broken":
+      return t.wiz_model_broken;
+    default:
+      return t.wiz_model_unknown;
+  }
+}
 
 const SHERPA_MODES = [
   "streaming_transducer",
@@ -16,6 +32,7 @@ const SHERPA_MODES = [
 /// chosen paths and marks setup complete; SKIP/CLOSE just dismisses. Mirrors
 /// egui `first_run_wizard_window`.
 export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
+  const { t } = useI18n();
   const seed = snap.first_run_draft ?? snap.settings_draft;
   const [draft, setDraft] = useState<AppConfig>(() => structuredClone(seed));
   const set = (path: string[], value: unknown) => setDraft((d) => setIn(d, path, value));
@@ -31,42 +48,44 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
         className="btn-physical btn-start"
         onClick={() => completeFirstRun(draft)}
       >
-        FINISH
+        {t.wiz_finish}
       </button>
       <button className="btn-physical" onClick={() => closeFirstRun()}>
-        SKIP
+        {t.wiz_skip}
       </button>
     </>
   );
 
   return (
     <Modal
-      title="WELCOME TO MECH-COMM"
-      subtitle="Quick setup: microphone, STT folder, and Silero VAD ONNX."
+      title={t.wiz_title}
+      subtitle={t.wiz_subtitle}
       onClose={() => closeFirstRun()}
       footer={footer}
     >
       <div className="adv-section">
-        <div className="modal-section-heading">MICROPHONE</div>
+        <div className="modal-section-heading">{t.wiz_mic_heading}</div>
         <select
           className="selector"
           value={snap.selected_device_id ?? ""}
           onChange={(e) => changeDevice(e.target.value)}
         >
-          {snap.devices.length === 0 && <option value="">(no devices)</option>}
+          {snap.devices.length === 0 && (
+            <option value="">{t.side_no_devices}</option>
+          )}
           {snap.devices.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
-              {d.is_default ? " (default)" : ""}
+              {d.is_default ? t.side_default_suffix : ""}
             </option>
           ))}
         </select>
       </div>
 
       <div className="adv-section">
-        <div className="modal-section-heading">MODEL PATHS</div>
+        <div className="modal-section-heading">{t.wiz_paths_heading}</div>
         <div className="adv-row">
-          <label>Engine</label>
+          <label>{t.side_engine}</label>
           <select
             className="selector"
             value={stt.engine ?? "vosk"}
@@ -79,7 +98,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
         {stt.engine === "sherpa" ? (
           <>
             <div className="adv-row">
-              <label>Mode</label>
+              <label>{t.side_mode}</label>
               <select
                 className="selector"
                 value={sherpa.mode ?? SHERPA_MODES[0]}
@@ -93,7 +112,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
               </select>
             </div>
             <ModelPathRow
-              label="Sherpa dir"
+              label={t.side_sherpa_dir}
               listId="first-sherpa"
               value={sherpa.model_dir ?? ""}
               suggestions={models.sherpa_folders}
@@ -102,7 +121,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
           </>
         ) : (
           <ModelPathRow
-            label="Vosk folder"
+            label={t.side_vosk_folder}
             listId="first-vosk"
             value={stt.model_path ?? ""}
             suggestions={models.vosk_folders}
@@ -110,7 +129,7 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
           />
         )}
         <ModelPathRow
-          label="Silero ONNX"
+          label={t.adv_silero}
           listId="first-vad"
           value={vad.model_path ?? ""}
           suggestions={models.vad_onnx}
@@ -119,10 +138,10 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
       </div>
 
       <div className="adv-section">
-        <div className="modal-section-heading">STATUS</div>
+        <div className="modal-section-heading">{t.wiz_status_heading}</div>
         <div className="row">
-          <span>Model status</span>
-          <span className="val">{snap.stt_model_status}</span>
+          <span>{t.wiz_model_status}</span>
+          <span className="val">{modelStatusLabel(snap.stt_model_status, t)}</span>
         </div>
       </div>
     </Modal>

@@ -1,8 +1,10 @@
 import { dismissLastError } from "../api";
+import { useI18n } from "../i18n";
 
 /// Dismissible error banner, shown when the controller reports a recoverable
 /// error. Mirrors egui `show_error_banner_panel`.
 export function ErrorBanner({ message }: { message: string }) {
+  const { t } = useI18n();
   return (
     <div className="error-banner" role="alert">
       <svg className="error-icon" aria-hidden="true" viewBox="0 0 24 24">
@@ -11,7 +13,7 @@ export function ErrorBanner({ message }: { message: string }) {
       </svg>
       <span className="error-text">{message}</span>
       <button className="btn-physical" type="button" onClick={() => dismissLastError()}>
-        Dismiss
+        {t.err_dismiss}
       </button>
     </div>
   );

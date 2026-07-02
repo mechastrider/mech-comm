@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getCommandCatalog } from "../api";
+import { useI18n, type Dict } from "../i18n";
 import type {
   CommandActionDto,
   CommandCatalogDirectiveDto,
@@ -10,23 +11,26 @@ import type {
 } from "../types";
 import { Modal } from "./Modal";
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown, t: Dict): string {
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.message;
-  return "Unable to load the command catalog.";
+  return t.ref_load_error;
 }
 
-function actionLabel(action: CommandActionDto | null): string {
-  if (!action) return "NO BINDING";
+function actionLabel(action: CommandActionDto | null, t: Dict): string {
+  if (!action) return t.ref_no_binding;
   switch (action.type) {
     case "key_press":
       return action.key.replace(/_/g, " ").toUpperCase();
     case "key_hold":
-      return `${action.key.replace(/_/g, " ").toUpperCase()} · ${action.duration_ms} MS`;
+      return t.ref_hold(
+        action.key.replace(/_/g, " ").toUpperCase(),
+        action.duration_ms,
+      );
     case "combo":
       return action.keys.map((key) => key.replace(/_/g, " ").toUpperCase()).join(" + ");
     case "system_action":
-      return "SYSTEM";
+      return t.ref_system_action;
   }
 }
 
@@ -95,10 +99,12 @@ function countCommands(entry: CommandCatalogEntryDto): number {
 }
 
 function ActionBadge({ action }: { action: CommandActionDto | null }) {
-  return <span className="command-action-badge">{actionLabel(action)}</span>;
+  const { t } = useI18n();
+  return <span className="command-action-badge">{actionLabel(action, t)}</span>;
 }
 
 function PhraseList({ phrases, query }: { phrases: string[]; query: string }) {
+  const { t } = useI18n();
   const matchingPhrase = query
     ? phrases.find((phrase) => normalized(phrase).includes(query))
     : undefined;
@@ -108,7 +114,7 @@ function PhraseList({ phrases, query }: { phrases: string[]; query: string }) {
 
   return (
     <div className="command-phrases">
-      <div className="command-phrase-list" aria-label="Primary voice phrases">
+      <div className="command-phrase-list" aria-label={t.ref_phrases_aria}>
         {visible.map((phrase) => (
           <code key={phrase} className="command-phrase">
             {phrase}
@@ -117,7 +123,7 @@ function PhraseList({ phrases, query }: { phrases: string[]; query: string }) {
       </div>
       {hidden.length > 0 && (
         <details className="command-phrase-details">
-          <summary>{hidden.length} MORE PHRASES</summary>
+          <summary>{t.ref_more_phrases(hidden.length)}</summary>
           <div className="command-phrase-list">
             {hidden.map((phrase) => (
               <code key={phrase} className="command-phrase">
@@ -163,11 +169,12 @@ function CompositeEntry({
   query: string;
   nested?: boolean;
 }) {
-  const separator = entry.kind === "sequence" ? "THEN" : "OR";
+  const { t } = useI18n();
+  const separator = entry.kind === "sequence" ? t.ref_then : t.ref_or;
   return (
     <article className={`command-entry command-entry--composite${nested ? " is-nested" : ""}`}>
       <EntryHeading id={entry.id} title={entry.title} description={entry.description} />
-      <div className="command-composite" aria-label={`${entry.title} command structure`}>
+      <div className="command-composite" aria-label={t.ref_structure_aria(entry.title)}>
         {entry.children.map((child, index) => (
           <div className="command-composite-part" key={child.id}>
             {index > 0 && <span className="command-composite-separator">{separator}</span>}
@@ -188,17 +195,18 @@ function SubjectDirectiveEntry({
   query: string;
   nested?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <article className={`command-entry command-entry--orders${nested ? " is-nested" : ""}`}>
       <EntryHeading id={entry.id} title={entry.title} description={entry.description} />
       <div className="command-rule-line">
-        <span>ADDRESS</span>
+        <span>{t.ref_address}</span>
         <b>→</b>
-        <span>DIRECTIVE</span>
-        <small>UP TO {entry.max_subjects}</small>
+        <span>{t.ref_directive}</span>
+        <small>{t.ref_up_to(entry.max_subjects)}</small>
       </div>
       <section className="command-subjects" aria-labelledby={`${entry.id}-subjects`}>
-        <h5 id={`${entry.id}-subjects`}>AVAILABLE ADDRESSEES</h5>
+        <h5 id={`${entry.id}-subjects`}>{t.ref_addressees}</h5>
         <div className="command-subject-grid">
           {entry.subjects.map((subject) => (
             <div className="command-subject" key={subject.id}>
@@ -213,7 +221,7 @@ function SubjectDirectiveEntry({
         </div>
       </section>
       <section className="command-directives" aria-labelledby={`${entry.id}-directives`}>
-        <h5 id={`${entry.id}-directives`}>DIRECTIVES</h5>
+        <h5 id={`${entry.id}-directives`}>{t.ref_directives}</h5>
         {entry.directives.map((directive) => (
           <article className="command-directive" key={directive.id}>
             <EntryHeading
@@ -222,8 +230,8 @@ function SubjectDirectiveEntry({
               description={directive.description}
               action={directive.action}
             />
-            <div className="command-action-chain" aria-label="Key sequence">
-              <span>ADDRESSEE KEY</span>
+            <div className="command-action-chain" aria-label={t.ref_key_seq_aria}>
+              <span>{t.ref_addressee_key}</span>
               <b>→</b>
               <ActionBadge action={directive.action} />
             </div>
@@ -264,6 +272,7 @@ function CommandEntry({
 }
 
 export function CommandReferenceModal({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const searchRef = useRef<HTMLInputElement>(null);
   const [catalog, setCatalog] = useState<CommandCatalogDto | null>(null);
   const [query, setQuery] = useState("");
@@ -279,7 +288,7 @@ export function CommandReferenceModal({ onClose }: { onClose: () => void }) {
         if (active) setCatalog(value);
       })
       .catch((reason) => {
-        if (active) setError(errorMessage(reason));
+        if (active) setError(errorMessage(reason, t));
       });
     return () => {
       active = false;
@@ -307,58 +316,58 @@ export function CommandReferenceModal({ onClose }: { onClose: () => void }) {
     <>
       <span className="command-reference-count" role="status">
         {catalog
-          ? `${commandCount} COMMANDS`
+          ? t.ref_count(commandCount)
           : error
-            ? "COMMANDS UNAVAILABLE"
-            : "LOADING COMMANDS"}
+            ? t.ref_unavailable
+            : t.ref_loading_count}
       </span>
       <button className="btn-physical btn-stop" type="button" onClick={onClose}>
-        CLOSE
+        {t.modal_close}
       </button>
     </>
   );
 
   return (
     <Modal
-      title="COMMAND REFERENCE"
-      subtitle={catalog?.profile_title ?? "Active command profile"}
+      title={t.ref_title}
+      subtitle={catalog?.profile_title ?? t.ref_subtitle_fallback}
       onClose={onClose}
       footer={footer}
       initialFocusRef={searchRef}
     >
       <div className="command-reference">
         <div className="command-search-bar">
-          <label htmlFor="command-reference-search">SEARCH COMMANDS &amp; PHRASES</label>
+          <label htmlFor="command-reference-search">{t.ref_search_label}</label>
           <div className="command-search-control">
             <input
               id="command-reference-search"
               className="adv-text"
               type="search"
               autoComplete="off"
-              placeholder="Название, фраза или клавиша"
+              placeholder={t.ref_search_placeholder}
               ref={searchRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             {query && (
               <button className="btn-physical" type="button" onClick={() => setQuery("")}>
-                CLEAR
+                {t.ref_clear}
               </button>
             )}
           </div>
         </div>
 
-        {!catalog && !error && <div className="command-reference-state">LOADING PROFILE…</div>}
+        {!catalog && !error && <div className="command-reference-state">{t.ref_loading}</div>}
         {error && (
           <div className="command-reference-state command-reference-state--error" role="alert">
             <p>{error}</p>
             <button className="btn-physical btn-amber" type="button" onClick={() => setRequestId((id) => id + 1)}>
-              RETRY
+              {t.ref_retry}
             </button>
           </div>
         )}
         {catalog && filteredGroups.length === 0 && (
-          <div className="command-reference-state">NO COMMANDS MATCH “{query}”</div>
+          <div className="command-reference-state">{t.ref_no_match(query)}</div>
         )}
         {filteredGroups.map((group) => (
           <section className="command-group" key={group.id}>

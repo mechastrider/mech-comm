@@ -7,17 +7,32 @@ import {
   type ObsOverlayStatus,
 } from "../api";
 import { setIn, numOr, clampInt } from "../draft";
+import { useI18n, type Dict } from "../i18n";
 import type { UiSnapshot } from "../types";
 import { Modal } from "./Modal";
 
 type ObsTab = "setup" | "appearance";
 
-const PREVIEW_SIZES: { id: string; label: string; w: number; h: number }[] = [
-  { id: "v280", label: "280 × 720 (vertical)", w: 280, h: 720 },
-  { id: "v320", label: "320 × 900 (vertical)", w: 320, h: 900 },
-  { id: "h640", label: "640 × 280 (horizontal)", w: 640, h: 280 },
-  { id: "custom", label: "Custom", w: 320, h: 720 },
+const PREVIEW_SIZES: {
+  id: string;
+  orient: "v" | "h" | null;
+  w: number;
+  h: number;
+}[] = [
+  { id: "v280", orient: "v", w: 280, h: 720 },
+  { id: "v320", orient: "v", w: 320, h: 900 },
+  { id: "h640", orient: "h", w: 640, h: 280 },
+  { id: "custom", orient: null, w: 320, h: 720 },
 ];
+
+function previewSizeLabel(
+  size: (typeof PREVIEW_SIZES)[number],
+  t: Dict,
+): string {
+  if (size.orient === "v") return t.obs_size_vertical(size.w, size.h);
+  if (size.orient === "h") return t.obs_size_horizontal(size.w, size.h);
+  return t.obs_size_custom;
+}
 
 function defaultObsConfig(): ObsOverlayConfig {
   return {
@@ -70,12 +85,12 @@ function buildPreviewUrl(
   return url.toString();
 }
 
-function statusLabel(status: ObsOverlayStatus | null): string {
-  if (!status) return "Unknown";
-  if (!status.enabled) return "Disabled";
-  if (status.state === "running") return "Running";
-  if (status.state === "failed") return "Failed";
-  return "Stopped";
+function statusLabel(status: ObsOverlayStatus | null, t: Dict): string {
+  if (!status) return t.obs_status_unknown;
+  if (!status.enabled) return t.obs_status_disabled;
+  if (status.state === "running") return t.obs_status_running;
+  if (status.state === "failed") return t.obs_status_failed;
+  return t.obs_status_stopped;
 }
 
 /// OBS operator dock setup and appearance editor with live preview iframe.
@@ -86,6 +101,7 @@ export function ObsDockModal({
   snap: UiSnapshot;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const seed = normalizeObsConfig(snap.settings_draft?.obs_overlay);
   const [tab, setTab] = useState<ObsTab>("setup");
   const [draft, setDraft] = useState<ObsOverlayConfig>(seed);
@@ -140,20 +156,20 @@ export function ObsDockModal({
   const copyUrl = async () => {
     try {
       await navigator.clipboard.writeText(dockUrl);
-      setCopyNote("Dock URL copied.");
+      setCopyNote(t.obs_copied_dock);
     } catch (e) {
       console.error("copy failed", e);
-      setCopyNote("Copy failed.");
+      setCopyNote(t.obs_copy_failed);
     }
   };
 
   const copyOverlayUrl = async () => {
     try {
       await navigator.clipboard.writeText(overlayUrl);
-      setCopyNote("Overlay URL copied.");
+      setCopyNote(t.obs_copied_overlay);
     } catch (e) {
       console.error("copy failed", e);
-      setCopyNote("Copy failed.");
+      setCopyNote(t.obs_copy_failed);
     }
   };
 
@@ -170,10 +186,10 @@ export function ObsDockModal({
     try {
       await persistObsOverlayConfig(sanitized);
       refreshStatus();
-      setCopyNote("Settings saved.");
+      setCopyNote(t.obs_saved);
     } catch (e) {
       console.error("persist_obs_overlay_config failed", e);
-      setCopyNote("Save failed.");
+      setCopyNote(t.obs_save_failed);
     } finally {
       setSaving(false);
     }
@@ -186,10 +202,10 @@ export function ObsDockModal({
         disabled={!dirty || saving}
         onClick={() => void save()}
       >
-        SAVE
+        {t.obs_save}
       </button>
       <button className="btn-physical btn-stop" onClick={onClose}>
-        CLOSE
+        {t.modal_close}
       </button>
       {copyNote && <span className="save-status">{copyNote}</span>}
     </>
@@ -197,13 +213,13 @@ export function ObsDockModal({
 
   return (
     <Modal
-      title="OBS Dock & Overlay"
-      subtitle="Custom Browser Dock for stream control — visible only to you in OBS."
+      title={t.obs_title}
+      subtitle={t.obs_subtitle}
       onClose={onClose}
       footer={footer}
     >
       <div className="obs-dialog">
-        <div className="obs-tabs" role="tablist" aria-label="OBS sections">
+        <div className="obs-tabs" role="tablist" aria-label={t.obs_tabs_aria}>
           <button
             type="button"
             className={`obs-tab ${tab === "setup" ? "active" : ""}`}
@@ -211,7 +227,7 @@ export function ObsDockModal({
             aria-selected={tab === "setup"}
             onClick={() => setTab("setup")}
           >
-            Setup
+            {t.obs_tab_setup}
           </button>
           <button
             type="button"
@@ -220,16 +236,13 @@ export function ObsDockModal({
             aria-selected={tab === "appearance"}
             onClick={() => setTab("appearance")}
           >
-            Appearance
+            {t.obs_tab_appearance}
           </button>
         </div>
 
         {tab === "setup" && (
           <section className="obs-panel">
-            <p className="panel-intro">
-              Add a Custom Browser Dock in OBS and paste the URL below. The dock
-              includes START/STOP, voice gate, waveform, and the event log.
-            </p>
+            <p className="panel-intro">{t.obs_intro}</p>
             <div className="adv-row">
               <label>
                 <input
@@ -237,11 +250,11 @@ export function ObsDockModal({
                   checked={draft.enabled}
                   onChange={(e) => set(["enabled"], e.target.checked)}
                 />{" "}
-                Enable local dock server
+                {t.obs_enable}
               </label>
             </div>
             <div className="adv-row">
-              <label>Listen port</label>
+              <label>{t.obs_port}</label>
               <input
                 className="adv-text obs-port-input"
                 type="number"
@@ -254,16 +267,16 @@ export function ObsDockModal({
               />
             </div>
             <div className="adv-row">
-              <label>Dock URL</label>
+              <label>{t.obs_dock_url}</label>
               <div className="obs-url-row">
                 <input className="adv-text" type="text" readOnly value={dockUrl} />
                 <button className="btn-physical" type="button" onClick={() => void copyUrl()}>
-                  Copy
+                  {t.obs_copy}
                 </button>
               </div>
             </div>
             <div className="adv-row">
-              <label>Stream overlay URL</label>
+              <label>{t.obs_overlay_url}</label>
               <div className="obs-url-row">
                 <input
                   className="adv-text"
@@ -276,25 +289,22 @@ export function ObsDockModal({
                   type="button"
                   onClick={() => void copyOverlayUrl()}
                 >
-                  Copy
+                  {t.obs_copy}
                 </button>
               </div>
             </div>
-            <p className="panel-intro">
-              Browser Source on scene: voice carrier scope (same look as the desktop
-              app). Recommended size ~178×36 px or wider.
-            </p>
+            <p className="panel-intro">{t.obs_overlay_hint}</p>
             <div className="adv-row">
-              <label>Server status</label>
+              <label>{t.obs_server_status}</label>
               <span className={`obs-status obs-status--${status?.state ?? "stopped"}`}>
-                {statusLabel(status)}
+                {statusLabel(status, t)}
                 {status?.error ? ` — ${status.error}` : ""}
               </span>
             </div>
             <ol className="obs-steps">
-              <li>OBS → Docks → Custom Browser Docks → [+] — paste the dock URL</li>
-              <li>OBS → Sources → Browser — paste the stream overlay URL for viewers</li>
-              <li>Use 127.0.0.1, not localhost; save settings here after port changes</li>
+              <li>{t.obs_step_dock}</li>
+              <li>{t.obs_step_overlay}</li>
+              <li>{t.obs_step_localhost}</li>
             </ol>
           </section>
         )}
@@ -303,42 +313,42 @@ export function ObsDockModal({
           <section className="obs-panel obs-panel--split">
             <div className="obs-appearance-form">
               <div className="adv-row">
-                <label>Layout</label>
+                <label>{t.obs_layout}</label>
                 <select
                   className="selector"
                   value={draft.layout}
                   onChange={(e) => set(["layout"], e.target.value)}
                 >
-                  <option value="auto">Auto</option>
-                  <option value="vertical">Vertical</option>
-                  <option value="horizontal">Horizontal</option>
+                  <option value="auto">{t.obs_layout_auto}</option>
+                  <option value="vertical">{t.obs_layout_vertical}</option>
+                  <option value="horizontal">{t.obs_layout_horizontal}</option>
                 </select>
               </div>
               <div className="adv-row">
-                <label>Density</label>
+                <label>{t.obs_density}</label>
                 <select
                   className="selector"
                   value={draft.density}
                   onChange={(e) => set(["density"], e.target.value)}
                 >
-                  <option value="normal">Normal</option>
-                  <option value="compact">Compact</option>
+                  <option value="normal">{t.obs_density_normal}</option>
+                  <option value="compact">{t.obs_density_compact}</option>
                 </select>
               </div>
               <div className="adv-row">
-                <label>Log mode</label>
+                <label>{t.obs_log_mode}</label>
                 <select
                   className="selector"
                   value={draft.log_mode}
                   onChange={(e) => set(["log_mode"], e.target.value)}
                 >
-                  <option value="mirror_app">Mirror app filters</option>
-                  <option value="stream">Stream (commands + STT final)</option>
-                  <option value="debug">Debug (all categories)</option>
+                  <option value="mirror_app">{t.obs_log_mirror}</option>
+                  <option value="stream">{t.obs_log_stream}</option>
+                  <option value="debug">{t.obs_log_debug}</option>
                 </select>
               </div>
               <div className="adv-row">
-                <label>Max events</label>
+                <label>{t.obs_max_events}</label>
                 <input
                   className="adv-text obs-port-input"
                   type="number"
@@ -351,7 +361,7 @@ export function ObsDockModal({
                 />
               </div>
               <div className="adv-row">
-                <label>Font size (px)</label>
+                <label>{t.obs_font_size}</label>
                 <input
                   className="adv-text obs-port-input"
                   type="number"
@@ -367,7 +377,7 @@ export function ObsDockModal({
             <div className="obs-preview">
               <div className="obs-preview-controls">
                 <label>
-                  Preview
+                  {t.obs_preview}
                   <select
                     className="selector"
                     value={previewSize}
@@ -375,7 +385,7 @@ export function ObsDockModal({
                   >
                     {PREVIEW_SIZES.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.label}
+                        {previewSizeLabel(p, t)}
                       </option>
                     ))}
                   </select>
@@ -386,7 +396,7 @@ export function ObsDockModal({
                     checked={samplePreview}
                     onChange={(e) => setSamplePreview(e.target.checked)}
                   />{" "}
-                  Sample data
+                  {t.obs_sample}
                 </label>
                 {previewSize === "custom" && (
                   <>
@@ -415,18 +425,14 @@ export function ObsDockModal({
                 style={{ width: previewW, height: previewH }}
               >
                 {previewLive ? (
-                  <iframe title="OBS dock preview" src={previewSrc} />
+                  <iframe title={t.obs_preview_title} src={previewSrc} />
                 ) : (
                   <p className="obs-preview-placeholder">
-                    Enable the dock server on the Setup tab and click Save. Preview
-                    loads from {dockUrl}.
+                    {t.obs_preview_placeholder(dockUrl)}
                   </p>
                 )}
               </div>
-              <p className="obs-preview-note">
-                Sample preview uses demo events and does not require a running pipeline.
-                Appearance changes apply to the live dock after Save.
-              </p>
+              <p className="obs-preview-note">{t.obs_preview_note}</p>
             </div>
           </section>
         )}
