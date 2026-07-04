@@ -2,7 +2,7 @@ version: 2
 hub:
     repo: https://github.com/muonsoft/skills.git
     ref: main
-    commit: 46c1fb71c989fc780912d3fec64ff1618d9da315
+    commit: 27456e72cdde70c0b5c7b866f80e3449c3dfaa18
 preset: desktop-app
 include:
     - theme: frontend/design
@@ -26,10 +26,10 @@ selected_paths:
     - ui-styling
     - ui-ux-pro-max
 hashes:
-    agent-memory-usage: sha256:ac3730a8242f0a083e2ff35a9c6f8e3516df4719475b9ef778260cd05ffbf9d9
+    agent-memory-usage: sha256:ad73f95434d1de4f2cd1abbf93865f61a6ff4eb9f0f2d02f6e3f7d92da1360f4
     banner-design: sha256:1177010a0d04ccc290b7edd6af1f2d50e935fb0446dcac7b4755fbe1f6057fa4
     brand: sha256:2306f9b0c0998b0fe8852f1a0e5c95cf862e118bedb7ded02d13d08116872ee0
-    closeout: sha256:8f8b5de14f15e36deac38dd9c580f74bde46614a0f9daae8b93268ed2e99e629
+    closeout: sha256:6457b351aa4e6d3a922bd2d6cf66fa4cec35fa72124bb4963802316aa31ee180
     database-migrations: sha256:118ce23f4e0e7ccea54c898798d1678dc05e2b9127ad3b44a863be9a59f8bd57
     design: sha256:a297d99f681ecda7194135b109e81ebd4ed1edf5fd31439511f2c0743fa7e00a
     design-system: sha256:0e932aef72b09d7bbff9868dbd81828cb34746e57181a48c986b9be9e7041742
