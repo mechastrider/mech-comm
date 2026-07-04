@@ -102,6 +102,8 @@ pub struct UiSnapshotDto {
     /// Whether a risky-settings apply job is running. Like `voice_input_enabled`
     /// this lives on the controller, not `AppViewState`.
     pub apply_running: bool,
+    /// In-flight (or last finished) in-app model download.
+    pub model_download: Option<crate::model_download::ModelDownloadDto>,
 }
 
 impl UiSnapshotDto {
@@ -142,6 +144,7 @@ impl UiSnapshotDto {
             // and the apply job.
             voice_input_enabled: false,
             apply_running: false,
+            model_download: view.model_download.clone(),
         }
     }
 }

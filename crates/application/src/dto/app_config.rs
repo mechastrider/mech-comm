@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+use super::language::Language;
 use super::settings_state::UiPreferences;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppConfig {
+    #[serde(default)]
+    pub language: Language,
     #[serde(default)]
     pub audio: AudioConfig,
     #[serde(default)]
@@ -354,9 +357,24 @@ impl Default for CommandExecutionGateConfig {
     }
 }
 
+impl AppConfig {
+    /// Language for interface texts. Currently coupled to the single app
+    /// language switch; kept as a separate accessor so UI and command
+    /// languages can diverge later without touching call sites.
+    pub fn ui_language(&self) -> Language {
+        self.language
+    }
+
+    /// Language for command profiles, phonetic matching, and STT defaults.
+    pub fn command_language(&self) -> Language {
+        self.language
+    }
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             audio: AudioConfig::default(),
             vad: VadConfig::default(),
             stt: SttConfig {
@@ -441,6 +459,7 @@ mod tests {
     #[test]
     fn app_config_roundtrip_json() {
         let config = AppConfig {
+            language: Language::Ru,
             audio: AudioConfig {
                 device_id: Some("dev0".into()),
                 sample_rate: 16000,

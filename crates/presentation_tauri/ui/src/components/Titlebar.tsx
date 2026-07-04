@@ -1,37 +1,40 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import { useI18n } from "../i18n";
+
 /// Custom window chrome (the OS title bar is disabled via decorations:false).
 /// The bar itself is a Tauri drag region; the buttons drive the window.
 export function Titlebar() {
+  const { t } = useI18n();
   const win = getCurrentWindow();
   return (
     <div className="app-titlebar" data-tauri-drag-region>
       <span className="app-titlebar-text" data-tauri-drag-region>
-        MECH-COMM: TACTICAL COMBAT CONSOLE
+        {t.tb_title}
       </span>
       <div className="app-titlebar-buttons">
         <button
-          aria-label="Minimize window"
+          aria-label={t.tb_minimize_aria}
           className="win-btn"
-          title="Minimize"
+          title={t.tb_minimize}
           type="button"
           onClick={() => win.minimize()}
         >
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 11.5h10" /></svg>
         </button>
         <button
-          aria-label="Maximize window"
+          aria-label={t.tb_maximize_aria}
           className="win-btn"
-          title="Maximize"
+          title={t.tb_maximize}
           type="button"
           onClick={() => win.toggleMaximize()}
         >
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" /></svg>
         </button>
         <button
-          aria-label="Close window"
+          aria-label={t.tb_close_aria}
           className="win-btn win-btn-close"
-          title="Close"
+          title={t.tb_close}
           type="button"
           onClick={() => win.close()}
         >

@@ -1,4 +1,6 @@
-use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SidePanelState};
+use mech_comm_application::dto::{
+    AppConfig, ConfigSaveState, Language, PipelineEvent, SidePanelState,
+};
 
 use crate::app_view_state::{AppViewState, EventFilter, PipelineStatus, StageStatus};
 use crate::recoverable_error::RecoverableError;
@@ -23,6 +25,11 @@ pub enum AppUiCommand {
     },
     ApplyRiskySettings {
         draft: AppConfig,
+    },
+    /// Switch the app language: applies via the risky pipeline (STT swap),
+    /// then reloads the active profile variant and reformats the log.
+    ChangeLanguage {
+        language: Language,
     },
     /// Discard risky draft and close advanced settings modal.
     CancelAdvancedSettings,
@@ -61,7 +68,8 @@ pub fn clear_last_error(state: &mut AppViewState) {
 }
 
 pub fn report_recoverable_error(state: &mut AppViewState, error: RecoverableError) {
-    set_last_error(state, error.user_message());
+    let lang = state.settings_draft.ui_language();
+    set_last_error(state, error.user_message(lang));
 }
 
 pub fn apply_start_running(state: &mut AppViewState) {
@@ -70,10 +78,7 @@ pub fn apply_start_running(state: &mut AppViewState) {
 
 pub fn apply_start_error(state: &mut AppViewState, message: String) {
     state.status = PipelineStatus::Error(message.clone());
-    set_last_error(
-        state,
-        RecoverableError::StartPipeline(message).user_message(),
-    );
+    report_recoverable_error(state, RecoverableError::StartPipeline(message));
 }
 
 pub fn apply_dismiss_last_error(state: &mut AppViewState) {
@@ -131,10 +136,7 @@ pub fn apply_apply_job_success(state: &mut AppViewState, draft: AppConfig) {
 
 pub fn apply_apply_job_failure(state: &mut AppViewState, message: String) {
     state.config_save_state = ConfigSaveState::Failed(message.clone());
-    set_last_error(
-        state,
-        RecoverableError::ApplySettings(message).user_message(),
-    );
+    report_recoverable_error(state, RecoverableError::ApplySettings(message));
 }
 
 pub fn apply_event_log_filter(state: &mut AppViewState, filter: EventFilter) {
@@ -287,7 +289,7 @@ mod tests {
         );
         assert_eq!(
             state.last_error.as_deref(),
-            Some("Failed to apply settings: disk full")
+            Some("Не удалось применить настройки: disk full")
         );
     }
 
@@ -313,7 +315,7 @@ mod tests {
         );
         assert_eq!(
             state.last_error.as_deref(),
-            Some("Failed to start pipeline: mic unavailable")
+            Some("Не удалось запустить пайплайн: mic unavailable")
         );
     }
 

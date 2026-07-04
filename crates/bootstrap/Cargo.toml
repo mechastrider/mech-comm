@@ -21,6 +21,9 @@ mech-comm-application = { path = "../application" }
 mech-comm-infrastructure = { path = "../infrastructure" }
 mech-comm-presentation-core = { path = "../presentation_core" }
 mech-comm-presentation-tauri = { path = "../presentation_tauri" }
+# Direct dependency (already in the tree via presentation_tauri) so tauri-cli
+# recognizes this crate when bundling the NSIS installer.
+tauri = { version = "2", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tracing-appender = "0.2"

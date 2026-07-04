@@ -1,5 +1,4 @@
 use super::config::*;
-use super::confusion::STT_CONFUSION_PATTERNS;
 use super::*;
 
 impl PhoneticCommandAnalyzerV3 {
@@ -185,6 +184,7 @@ impl PhoneticCommandAnalyzerV3 {
     }
 
     pub(super) fn apply_confusion_once(
+        index: &CommandIndex,
         tokens: &[String],
         original_spans: &[(usize, usize)],
         base_confusion_count: usize,
@@ -192,7 +192,7 @@ impl PhoneticCommandAnalyzerV3 {
         let mut variants = Vec::new();
 
         for start in 0..tokens.len() {
-            for pattern in STT_CONFUSION_PATTERNS {
+            for pattern in index.confusion_patterns {
                 let end = start + pattern.from.len();
                 if end > tokens.len() {
                     continue;
@@ -252,14 +252,17 @@ impl PhoneticCommandAnalyzerV3 {
         let mut variants = Vec::new();
         let mut seen = HashSet::new();
 
-        for first in Self::apply_confusion_once(tokens, original_spans, 0) {
+        for first in Self::apply_confusion_once(index, tokens, original_spans, 0) {
             let Some(first) = push_unique(&mut variants, &mut seen, first) else {
                 continue;
             };
 
-            for second in
-                Self::apply_confusion_once(&first.tokens, &first.spans, first.confusion_count)
-            {
+            for second in Self::apply_confusion_once(
+                index,
+                &first.tokens,
+                &first.spans,
+                first.confusion_count,
+            ) {
                 push_unique(&mut variants, &mut seen, second);
             }
 

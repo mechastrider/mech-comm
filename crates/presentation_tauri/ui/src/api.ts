@@ -31,6 +31,31 @@ export const completeFirstRun = (draft: AppConfig) =>
   invoke<void>("complete_first_run", { draft });
 export const closeFirstRun = () => invoke<void>("close_first_run");
 
+export const changeLanguage = (language: "en" | "ru") =>
+  invoke<void>("change_language", { language });
+
+export interface ModelDownloadOption {
+  id: string;
+  engine: string | null;
+  language: string | null;
+  target_name: string;
+  install_path: string;
+  approx_bytes: number;
+}
+
+export const listModelDownloads = () =>
+  invoke<ModelDownloadOption[]>("list_model_downloads");
+
+export interface ProfileSummary {
+  id: string;
+  title: string | null;
+}
+
+export const listProfileSummaries = () =>
+  invoke<ProfileSummary[]>("list_profile_summaries");
+export const startModelDownload = (specId: string) =>
+  invoke<void>("start_model_download", { specId });
+export const cancelModelDownload = () => invoke<void>("cancel_model_download");
 export const changeProfile = (name: string) => invoke<void>("change_profile", { name });
 export const reloadSelectedProfile = () => invoke<void>("reload_selected_profile");
 export const changeDevice = (deviceId: string) =>

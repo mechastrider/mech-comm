@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-use mech_comm_application::dto::{PipelineEvent, SttConfig, VadConfig};
+use mech_comm_application::dto::{Language, LanguageHandle, PipelineEvent, SttConfig, VadConfig};
 use mech_comm_application::ports::{
     AudioCapture, Clock, EventSink, KeyboardController, NoopSystemCommandEffects, SttEngine,
     VoiceActivityDetector,
@@ -27,7 +27,7 @@ use mech_comm_domain::{
     AppResult, AudioCaptureMetrics, AudioChunk, AudioDevice, CommandAction, CommandNode,
     CommandSchema,
 };
-use mech_comm_infrastructure::command::{PhoneticCommandAnalyzerV3, RussianPhoneticEncoder};
+use mech_comm_infrastructure::command::PhoneticCommandAnalyzerV3;
 use mech_comm_infrastructure::keyboard::NoopKeyboardController;
 use mech_comm_infrastructure::vad::SileroVad;
 
@@ -402,7 +402,7 @@ impl PipelineRunner {
         };
         let analyzer = Arc::new(PhoneticCommandAnalyzerV3::new(
             Arc::clone(&command_nodes),
-            Box::new(RussianPhoneticEncoder),
+            LanguageHandle::new(Language::Ru),
             4,
             0.5,
             8,

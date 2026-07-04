@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use mech_comm_application::dto::{SttConfig, SttEngineKind, VadConfig};
+use mech_comm_application::dto::{Language, LanguageHandle, SttConfig, SttEngineKind, VadConfig};
 use mech_comm_application::ports::{RiskySettingsExecutor, SttEngine, VoiceActivityDetector};
 use mech_comm_domain::{AppError, AppResult};
 
@@ -10,9 +10,14 @@ use crate::FakeStt;
 pub struct BootstrapRiskyExecutor {
     pub stt: Arc<Mutex<Box<dyn SttEngine>>>,
     pub vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>>,
+    pub language: LanguageHandle,
 }
 
 impl RiskySettingsExecutor for BootstrapRiskyExecutor {
+    fn apply_language(&self, language: Language) {
+        self.language.set(language);
+    }
+
     fn preflight_stt(&self, config: &SttConfig) -> AppResult<()> {
         match config.engine {
             SttEngineKind::Vosk => preflight_vosk(config),

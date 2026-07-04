@@ -1,18 +1,22 @@
 import type { ReactNode } from "react";
 
 /// Collapsible side-panel section, mirroring egui's CollapsingHeader.
+/// `id` keeps the DOM id stable across languages (localized titles may not
+/// slugify to a usable ASCII id).
 export function Section({
+  id,
   title,
   open,
   onToggle,
   children,
 }: {
+  id?: string;
   title: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const bodyId = `section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  const bodyId = `section-${id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <section className="section">
       <button

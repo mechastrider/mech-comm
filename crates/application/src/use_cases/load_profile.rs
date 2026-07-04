@@ -67,6 +67,12 @@ impl LoadProfileUseCase {
         self.profile_repo.list_profiles()
     }
 
+    pub fn profile_summaries(
+        &self,
+    ) -> mech_comm_domain::AppResult<Vec<crate::ports::profile_repository::ProfileSummary>> {
+        self.profile_repo.profile_summaries()
+    }
+
     pub fn execute(&self, name: &str) -> LoadProfileOutcome {
         let mut outcome = LoadProfileOutcome::default();
         let mut loaded_profile = None;

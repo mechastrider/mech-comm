@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use mech_comm_application::dto::AppConfig;
+use mech_comm_application::dto::{AppConfig, Language, LanguageHandle};
 use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, ProfileRepository};
 use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
@@ -52,11 +52,11 @@ fn modded_analyzer_v3() -> Arc<dyn CommandAnalyzer> {
     let profile_nodes = repo
         .load_profile_nodes(MODDED_PROFILE_ID)
         .expect("load modded MW5 profile nodes");
-    let all_nodes = merge_nodes_with_system(profile_nodes);
+    let all_nodes = merge_nodes_with_system(profile_nodes, Language::Ru);
     let config = AppConfig::default().command_analyzer;
     let raw: Arc<dyn CommandAnalyzer> = Arc::new(PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(all_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         config.max_ngram_length,
         config.min_confidence,
         config.v3.early_gate_max_words,

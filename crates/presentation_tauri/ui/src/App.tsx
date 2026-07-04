@@ -9,7 +9,9 @@ import { SidePanel } from "./components/SidePanel";
 import { StatusBar } from "./components/StatusBar";
 import { Titlebar } from "./components/Titlebar";
 import { TopControls } from "./components/TopControls";
+import { I18nProvider, normalizeLang, useI18n, type LangCode } from "./i18n";
 import { useSnapshot } from "./store";
+import type { UiSnapshot } from "./types";
 
 const FUNCTION_KEYS = new Set(
   Array.from({ length: 24 }, (_, index) => `F${index + 1}`),
@@ -17,6 +19,19 @@ const FUNCTION_KEYS = new Set(
 
 export function App() {
   const snap = useSnapshot();
+  // The boot splash (no snapshot yet) renders with the default "en".
+  const lang: LangCode = snap
+    ? normalizeLang(snap.settings_draft?.language)
+    : "en";
+  return (
+    <I18nProvider lang={lang}>
+      <AppContent snap={snap} />
+    </I18nProvider>
+  );
+}
+
+function AppContent({ snap }: { snap: UiSnapshot | null }) {
+  const { t } = useI18n();
   const advancedOpen = snap?.advanced_settings_open ?? false;
   const firstRunOpen = snap?.first_run_wizard_open ?? false;
 
@@ -39,7 +54,7 @@ export function App() {
 
   return (
     <div className="bezel">
-      <a className="skip-link" href="#main-console">Skip to event log</a>
+      <a className="skip-link" href="#main-console">{t.app_skip_link}</a>
       <Titlebar />
       {snap ? (
         <>
@@ -54,7 +69,7 @@ export function App() {
           {firstRunOpen && <FirstRunModal snap={snap} />}
         </>
       ) : (
-        <div className="boot-splash">INITIALIZING TACTICAL CONSOLE…</div>
+        <div className="boot-splash">{t.app_boot}</div>
       )}
     </div>
   );

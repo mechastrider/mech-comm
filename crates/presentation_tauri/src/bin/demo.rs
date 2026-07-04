@@ -210,6 +210,7 @@ fn main() {
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: None,
     }));
 
     mech_comm_presentation_tauri::run(controller);

@@ -1,6 +1,8 @@
 // TypeScript mirrors of the serde DTOs crossing the Tauri IPC boundary.
 // Kept hand-written (the surface is small); see crates/presentation_core/src/snapshot_dto.rs.
 
+import type { Dict } from "./i18n";
+
 export type PipelineStatus = "Idle" | "Running" | { Error: string };
 export type StageStatus = "Idle" | "Ok" | { Error: string };
 export type EventCategory = "Audio" | "Speech" | "Stt" | "Command" | "Error";
@@ -157,12 +159,29 @@ export interface UiSnapshot {
   dev_enabled: boolean;
   voice_input_enabled: boolean;
   apply_running: boolean;
+  model_download: ModelDownload | null;
 }
 
 export interface ModelSuggestions {
   vosk_folders: string[];
   sherpa_folders: string[];
   vad_onnx: string[];
+}
+
+export type ModelDownloadPhase =
+  | "connecting"
+  | "downloading"
+  | "extracting"
+  | "done"
+  | "failed";
+
+export interface ModelDownload {
+  spec_id: string;
+  phase: ModelDownloadPhase;
+  received: number;
+  total: number | null;
+  installed_path: string | null;
+  error: string | null;
 }
 
 export interface SidePanelSections {
@@ -207,17 +226,21 @@ export function statusIsError(s: PipelineStatus): s is { Error: string } {
 }
 
 // Pipeline status: Idle -> yellow "IDLE", Running -> green "RUNNING",
-// Error -> red "ERROR" (matches egui top_panel exactly).
-export function pipelineView(s: PipelineStatus): {
+// Error -> red "ERROR" (matches egui top_panel exactly). Labels/hovers come
+// from the active dictionary; code must branch on statusIs*(), not on labels.
+export function pipelineView(
+  s: PipelineStatus,
+  t: Dict,
+): {
   label: string;
   light: Light;
   hover: string;
 } {
   if (s === "Running")
-    return { label: "RUNNING", light: "green", hover: "Pipeline is running." };
+    return { label: t.status_running, light: "green", hover: t.status_hover_running };
   if (statusIsError(s))
-    return { label: "ERROR", light: "red", hover: s.Error };
-  return { label: "IDLE", light: "yellow", hover: "Pipeline is stopped." };
+    return { label: t.status_error, light: "red", hover: s.Error };
+  return { label: t.status_idle, light: "yellow", hover: t.status_hover_idle };
 }
 
 // Stage light: Ok -> green, Idle -> yellow, Error -> red (matches egui).
@@ -227,10 +250,10 @@ export function stageLight(s: StageStatus): Light {
   return "red"; // { Error }
 }
 
-export function stageHover(s: StageStatus, summary: string): string {
-  if (s === "Ok") return `${summary}\n\nStatus: active`;
-  if (s === "Idle") return `${summary}\n\nStatus: idle`;
-  return `${summary}\n\nError:\n${(s as { Error: string }).Error}`;
+export function stageHover(s: StageStatus, summary: string, t: Dict): string {
+  if (s === "Ok") return `${summary}\n\n${t.stage_active}`;
+  if (s === "Idle") return `${summary}\n\n${t.stage_idle}`;
+  return `${summary}\n\n${t.stage_error_prefix}\n${(s as { Error: string }).Error}`;
 }
 
 // Event-log line CSS class, mirroring egui's event_display_color.

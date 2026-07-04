@@ -210,6 +210,11 @@ pub struct AppViewState {
     pub last_error: Option<String>,
     /// Monotonic counter for OBS dock WebSocket push deduplication.
     pub dock_revision: u64,
+    /// Set while a language-switch apply job is in flight: on success the
+    /// controller reloads the active profile variant and reformats the log.
+    pub pending_language_reload: bool,
+    /// In-flight (or last finished) in-app model download.
+    pub model_download: Option<crate::model_download::ModelDownloadDto>,
 }
 
 impl Default for AppViewState {
@@ -234,6 +239,8 @@ impl Default for AppViewState {
             stt_model_status: SttModelStatus::Unknown,
             last_error: None,
             dock_revision: 0,
+            pending_language_reload: false,
+            model_download: None,
         }
     }
 }
@@ -254,7 +261,18 @@ impl AppViewState {
         }
         let id = self.next_event_id;
         self.next_event_id = self.next_event_id.saturating_add(1);
-        self.events.push(LoggedPipelineEvent::new(id, event));
+        let lang = self.settings_draft.ui_language();
+        self.events.push(LoggedPipelineEvent::new(id, event, lang));
+        touch_dock_revision(self);
+    }
+
+    /// Recompute precomputed log lines after a UI language switch;
+    /// the OBS dock mirrors `formatted` and follows automatically.
+    pub fn reformat_events(&mut self) {
+        let lang = self.settings_draft.ui_language();
+        for entry in &mut self.events {
+            entry.reformat(lang);
+        }
         touch_dock_revision(self);
     }
 }

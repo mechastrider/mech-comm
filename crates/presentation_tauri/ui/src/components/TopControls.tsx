@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { startListening, stopListening, toggleVoiceInput } from "../api";
+import { useI18n } from "../i18n";
 import {
   pipelineView,
   stageHover,
@@ -12,8 +13,9 @@ import { Indicator } from "./Lamp";
 
 /// Primary communications controls and the compact signal-chain indicators.
 export function TopControls({ snap }: { snap: UiSnapshot }) {
+  const { t } = useI18n();
   const idle = statusIsIdle(snap.status);
-  const status = pipelineView(snap.status);
+  const status = pipelineView(snap.status, t);
   const [commsPending, setCommsPending] = useState(false);
   const pendingStart = useRef(false);
 
@@ -39,20 +41,20 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
 
   const commsAction = commsPending
     ? idle
-      ? "STARTING…"
-      : "STOPPING…"
+      ? t.top_starting
+      : t.top_stopping
     : idle
-      ? "START COMMS"
-      : "STOP COMMS";
+      ? t.top_start
+      : t.top_stop;
 
   return (
-    <header className="top-bar" aria-label="Communication controls">
+    <header className="top-bar" aria-label={t.top_aria}>
       <div className="brand-lockup">
         <span className="brand-kicker">MCC / RCB-09</span>
         <h1 className="brand-name">
           MECH-<span>COMM</span>
         </h1>
-        <span className="brand-sub">COMBAT VOICE LINK</span>
+        <span className="brand-sub">{t.top_brand_sub}</span>
       </div>
 
       <div className="primary-actions">
@@ -62,7 +64,7 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           className={`btn-physical compound-control comms-control ${idle ? "btn-start" : "btn-stop"}`}
           disabled={commsPending}
           type="button"
-          title={commsPending ? "Communication pipeline is changing state." : status.hover}
+          title={commsPending ? t.top_pending_hover : status.hover}
           onClick={toggleComms}
         >
           <span className="action-label">{commsAction}</span>
@@ -71,52 +73,52 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
               aria-hidden="true"
               className={`light light-${commsPending ? "yellow" : status.light}`}
             />
-            {commsPending ? "PLEASE WAIT" : status.label}
+            {commsPending ? t.top_wait : status.label}
           </span>
         </button>
 
         <button
           aria-pressed={snap.voice_input_enabled}
           className={`btn-physical compound-control voice-control ${snap.voice_input_enabled ? "armed" : "muted"}`}
-          title="Toggle whether recognized voice commands are sent to the game."
+          title={t.top_voice_hover}
           type="button"
           onClick={() => toggleVoiceInput()}
         >
           <span className="action-label">
-            {snap.voice_input_enabled ? "VOICE ARMED" : "VOICE MUTED"}
+            {snap.voice_input_enabled ? t.top_voice_armed : t.top_voice_muted}
           </span>
           <span className="control-state">
             <span
               aria-hidden="true"
               className={`light light-${snap.voice_input_enabled ? "green" : "yellow"}`}
             />
-            {snap.voice_input_enabled ? "OUTPUT ENABLED" : "OUTPUT BLOCKED"}
+            {snap.voice_input_enabled ? t.top_output_enabled : t.top_output_blocked}
           </span>
         </button>
       </div>
 
-      <section className="stage-cluster" aria-label="Signal chain status">
-        <span className="control-label">SYSTEM PIPELINE</span>
+      <section className="stage-cluster" aria-label={t.top_chain_aria}>
+        <span className="control-label">{t.top_pipeline}</span>
         <div className="stages-row">
           <Indicator
             light={stageLight(snap.stages.mic)}
-            label="MIC"
-            title={stageHover(snap.stages.mic, "Microphone / audio capture.")}
+            label={t.top_stage_mic}
+            title={stageHover(snap.stages.mic, t.top_hover_mic, t)}
           />
           <Indicator
             light={stageLight(snap.stages.vad)}
-            label="VAD"
-            title={stageHover(snap.stages.vad, "Voice activity detection.")}
+            label={t.top_stage_vad}
+            title={stageHover(snap.stages.vad, t.top_hover_vad, t)}
           />
           <Indicator
             light={stageLight(snap.stages.stt)}
-            label="STT"
-            title={stageHover(snap.stages.stt, "Speech-to-text recognition.")}
+            label={t.top_stage_stt}
+            title={stageHover(snap.stages.stt, t.top_hover_stt, t)}
           />
           <Indicator
             light={stageLight(snap.stages.input)}
-            label="KEY"
-            title={stageHover(snap.stages.input, "Command to keyboard / game input.")}
+            label={t.top_stage_key}
+            title={stageHover(snap.stages.input, t.top_hover_key, t)}
           />
         </div>
       </section>

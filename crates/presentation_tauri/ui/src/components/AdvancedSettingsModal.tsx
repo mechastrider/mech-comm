@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { applyRiskySettings, cancelAdvancedSettings } from "../api";
 import { setIn, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
+import { useI18n } from "../i18n";
 import { useModelSuggestions } from "../store";
 import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
 import { Modal, ModelPathRow, Slider } from "./Modal";
@@ -16,6 +17,7 @@ const SHERPA_MODES = [
 /// Advanced Settings modal: edits a local AppConfig draft and applies the risky
 /// parameters via apply_risky_settings. Mirrors egui `advanced_settings_window`.
 export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
+  const { t } = useI18n();
   const seed = snap.advanced_settings_draft ?? snap.settings_draft;
   const [draft, setDraft] = useState<AppConfig>(() => structuredClone(seed));
   const set = (path: string[], value: unknown) => setDraft((d) => setIn(d, path, value));
@@ -51,32 +53,32 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
         className="btn-physical btn-start"
         onClick={() => applyRiskySettings(sanitize(draft))}
       >
-        APPLY
+        {t.adv_apply}
       </button>
       <button
         className="btn-physical btn-stop"
         onClick={() => cancelAdvancedSettings()}
       >
-        CANCEL
+        {t.adv_cancel}
       </button>
       {snap.apply_running && (
-        <span className="apply-status">Applying engine settings…</span>
+        <span className="apply-status">{t.side_applying}</span>
       )}
-      {dirty && <span className="dirty-warn">Unsaved risky changes</span>}
+      {dirty && <span className="dirty-warn">{t.adv_dirty}</span>}
     </>
   );
 
   return (
     <Modal
-      title="ADVANCED SETTINGS"
-      subtitle="Risky parameters require Apply and stop the pipeline if it is running."
+      title={t.adv_title}
+      subtitle={t.adv_subtitle}
       onClose={() => cancelAdvancedSettings()}
       footer={footer}
     >
       <div className="adv-section">
-        <div className="modal-section-heading">STT</div>
+        <div className="modal-section-heading">{t.adv_stt_heading}</div>
         <div className="adv-row">
-          <label>Engine</label>
+          <label>{t.side_engine}</label>
           <select
             className="selector"
             value={stt.engine ?? "vosk"}
@@ -89,7 +91,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
         {stt.engine === "sherpa" ? (
           <>
             <div className="adv-row">
-              <label>Mode</label>
+              <label>{t.side_mode}</label>
               <select
                 className="selector"
                 value={sherpa.mode ?? SHERPA_MODES[0]}
@@ -103,14 +105,14 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               </select>
             </div>
             <ModelPathRow
-              label="Sherpa dir"
+              label={t.side_sherpa_dir}
               listId="adv-sherpa"
               value={sherpa.model_dir ?? ""}
               suggestions={models.sherpa_folders}
               onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
             />
             <div className="adv-row">
-              <label>Language</label>
+              <label>{t.side_language}</label>
               <input
                 className="adv-text"
                 value={sherpa.language ?? ""}
@@ -118,7 +120,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               />
             </div>
             <div className="adv-row">
-              <label>Threads</label>
+              <label>{t.adv_threads}</label>
               <input
                 className="adv-text"
                 type="number"
@@ -134,7 +136,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               />
             </div>
             <div className="adv-row">
-              <label>Decoding</label>
+              <label>{t.adv_decoding}</label>
               <input
                 className="adv-text"
                 value={sherpa.decoding_method ?? ""}
@@ -144,7 +146,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               />
             </div>
             <div className="adv-row">
-              <label>Hotwords mode</label>
+              <label>{t.side_hotwords_mode}</label>
               <select
                 className="selector"
                 value={sherpa.hotwords_mode ?? "words"}
@@ -157,7 +159,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
               </select>
             </div>
             <div className="adv-row">
-              <label>Hotwords score</label>
+              <label>{t.side_hotwords_score}</label>
               <input
                 className="adv-text"
                 type="number"
@@ -177,14 +179,14 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
         ) : (
           <>
             <ModelPathRow
-              label="Vosk folder"
+              label={t.side_vosk_folder}
               listId="adv-vosk"
               value={stt.model_path ?? ""}
               suggestions={models.vosk_folders}
               onChange={(v) => set(["stt", "model_path"], v)}
             />
             <div className="adv-row">
-              <label>Language</label>
+              <label>{t.side_language}</label>
               <input
                 className="adv-text"
                 value={stt.language ?? ""}
@@ -196,16 +198,16 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
       </div>
 
       <div className="adv-section">
-        <div className="modal-section-heading">VAD (SILERO)</div>
+        <div className="modal-section-heading">{t.adv_vad_heading}</div>
         <ModelPathRow
-          label="Silero ONNX"
+          label={t.adv_silero}
           listId="adv-vad"
           value={vad.model_path ?? ""}
           suggestions={models.vad_onnx}
           onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
         />
         <Slider
-          label="threshold"
+          label={t.adv_threshold}
           value={vad.threshold ?? 0.5}
           min={0}
           max={1}
@@ -213,21 +215,21 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
           onChange={(v) => set(["vad", "threshold"], v)}
         />
         <Slider
-          label="pre-buffer ms"
+          label={t.adv_pre_buffer}
           value={vad.pre_buffer_ms ?? 0}
           min={0}
           max={2000}
           onChange={(v) => set(["vad", "pre_buffer_ms"], v)}
         />
         <Slider
-          label="min speech ms"
+          label={t.adv_min_speech}
           value={vad.min_speech_ms ?? 0}
           min={0}
           max={2000}
           onChange={(v) => set(["vad", "min_speech_ms"], v)}
         />
         <Slider
-          label="min silence ms"
+          label={t.adv_min_silence}
           value={vad.min_silence_ms ?? 0}
           min={0}
           max={3000}
@@ -236,7 +238,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
       </div>
 
       <div className="adv-section">
-        <div className="modal-section-heading">AUDIO (RISKY)</div>
+        <div className="modal-section-heading">{t.adv_audio_heading}</div>
         <Slider
           label="sample_rate"
           value={audio.sample_rate ?? 16000}
@@ -262,9 +264,9 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
       </div>
 
       <div className="adv-section">
-        <div className="modal-section-heading">KEYBOARD</div>
+        <div className="modal-section-heading">{t.adv_kb_heading}</div>
         <div className="adv-row">
-          <label>Mode</label>
+          <label>{t.side_mode}</label>
           <select
             className="selector"
             value={kb.mode ?? "scan_code_with_extended"}
@@ -278,7 +280,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
           </select>
         </div>
         <Slider
-          label="delay ms"
+          label={t.adv_delay}
           value={kb.default_delay_ms ?? 0}
           min={0}
           max={500}

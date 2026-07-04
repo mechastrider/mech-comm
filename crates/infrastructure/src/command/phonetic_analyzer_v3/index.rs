@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 
 use mech_comm_domain::{SubjectDirectiveDirective, SubjectDirectiveSubject};
 
-use super::confusion::STT_CONFUSION_PATTERNS;
+use super::confusion::{confusion_patterns, slot_subject_confusion_patterns};
 use super::*;
 
 fn hash_command_tree(nodes: &[CommandNode], hasher: &mut DefaultHasher) {
@@ -522,7 +522,11 @@ fn collect_subject_directive_slot_phrases(
     }
 }
 
-pub(super) fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) -> CommandIndex {
+pub(super) fn build_index(
+    nodes: &[CommandNode],
+    encoder: &dyn PhoneticEncoder,
+    lang: Language,
+) -> CommandIndex {
     let mut expanded_phrases = Vec::new();
     let mut expanded_by_word_count: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut subject_directive_context_tokens = HashSet::new();
@@ -569,36 +573,41 @@ pub(super) fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) 
             });
         }
     }
-    subject_directive_context_tokens.insert("все".to_string());
+    // Short "address everyone" aliases that the greedy expansion cannot
+    // derive from the profile itself; Russian-specific.
+    if lang == Language::Ru {
+        subject_directive_context_tokens.insert("все".to_string());
 
-    add_exact_compound_alias(
-        &mut expanded_phrases,
-        &mut expanded_by_word_count,
-        encoder,
-        ExactCompoundAlias {
-            phrase_parts: &["все", "за", "мной"],
-            root_id: "order",
-            leaf_ids: &["to_all_lance", "follow_me"],
-            leaf_phrases: &[&["все"], &["за", "мной"]],
-            root_priority: 0,
-            reject_subject_context_outside_span: true,
-        },
-    );
-    add_exact_compound_alias(
-        &mut expanded_phrases,
-        &mut expanded_by_word_count,
-        encoder,
-        ExactCompoundAlias {
-            phrase_parts: &["все", "ко", "мне"],
-            root_id: "order",
-            leaf_ids: &["to_all_lance", "follow_me"],
-            leaf_phrases: &[&["все"], &["ко", "мне"]],
-            root_priority: 0,
-            reject_subject_context_outside_span: true,
-        },
-    );
+        add_exact_compound_alias(
+            &mut expanded_phrases,
+            &mut expanded_by_word_count,
+            encoder,
+            ExactCompoundAlias {
+                phrase_parts: &["все", "за", "мной"],
+                root_id: "order",
+                leaf_ids: &["to_all_lance", "follow_me"],
+                leaf_phrases: &[&["все"], &["за", "мной"]],
+                root_priority: 0,
+                reject_subject_context_outside_span: true,
+            },
+        );
+        add_exact_compound_alias(
+            &mut expanded_phrases,
+            &mut expanded_by_word_count,
+            encoder,
+            ExactCompoundAlias {
+                phrase_parts: &["все", "ко", "мне"],
+                root_id: "order",
+                leaf_ids: &["to_all_lance", "follow_me"],
+                leaf_phrases: &[&["все"], &["ко", "мне"]],
+                root_priority: 0,
+                reject_subject_context_outside_span: true,
+            },
+        );
+    }
 
-    let subject_directive_context_alias_tokens: HashSet<String> = STT_CONFUSION_PATTERNS
+    let confusion = confusion_patterns(lang);
+    let subject_directive_context_alias_tokens: HashSet<String> = confusion
         .iter()
         .filter(|pattern| pattern.from.len() == 1 && pattern.to.len() == 1)
         .filter(|pattern| subject_directive_context_tokens.contains(pattern.to[0]))
@@ -612,6 +621,8 @@ pub(super) fn build_index(nodes: &[CommandNode], encoder: &dyn PhoneticEncoder) 
         subject_directive_context_alias_tokens,
         subject_slot_phrases,
         directive_slot_phrases,
+        confusion_patterns: confusion,
+        slot_subject_confusion_patterns: slot_subject_confusion_patterns(lang),
     }
 }
 

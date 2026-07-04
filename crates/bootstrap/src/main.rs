@@ -11,7 +11,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
-use mech_comm_application::dto::{AppConfig, PipelineEvent, SttEngineKind};
+use mech_comm_application::dto::{AppConfig, LanguageHandle, PipelineEvent, SttEngineKind};
 use mech_comm_application::ports::NoopRiskySettingsExecutor;
 use mech_comm_application::ports::{
     AudioCapture, Clock, CommandAnalyzer, ConfigRepository, GatedCommandAnalyzer,
@@ -59,10 +59,15 @@ fn main() {
         Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
     };
 
-    let initial = repo.load().unwrap_or_else(|e| {
+    let mut initial = repo.load().unwrap_or_else(|e| {
         tracing::warn!(error = %e, "config load failed, using defaults");
         AppConfig::default()
     });
+
+    if !initial.ui.first_run_completed {
+        initial.language = mech_comm_infrastructure::locale::detect_system_language();
+        tracing::info!(language = initial.language.code(), "fresh install: language detected from OS locale");
+    }
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
@@ -138,7 +143,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     let profile_repo: Arc<dyn ProfileRepository> = Arc::new(FakeProfileRepo);
     let load_profile_uc = Arc::new(LoadProfileUseCase::new(
         profile_repo,
-        Arc::new(InfrastructureProfileComposition),
+        Arc::new(InfrastructureProfileComposition::default()),
         profile_buffers,
         stt.clone(),
     ));
@@ -161,6 +166,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: None,
     }));
 
     mech_comm_presentation_tauri::run(controller);
@@ -204,8 +210,12 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     #[cfg(not(target_os = "windows"))]
     let keyboard: Arc<dyn KeyboardController> =
         Arc::new(mech_comm_infrastructure::keyboard::NoopKeyboardController);
-    let profile_repo: Arc<dyn ProfileRepository> =
-        Arc::new(mech_comm_infrastructure::command::JsonProfileRepository::with_default_dir());
+    let language = LanguageHandle::new(initial.command_language());
+    let profile_repo: Arc<dyn ProfileRepository> = Arc::new(
+        mech_comm_infrastructure::command::JsonProfileRepository::with_default_dir_and_language(
+            language.clone(),
+        ),
+    );
     let schemas = Arc::new(RwLock::new(Vec::<CommandSchema>::new()));
     let command_nodes = Arc::new(RwLock::new(Vec::<CommandNode>::new()));
     let analyzer: Arc<dyn CommandAnalyzer> = Arc::new(GatedCommandAnalyzer::new(
@@ -213,6 +223,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
             Arc::clone(&command_nodes),
             &initial.command_analyzer,
             initial.command_analyzer.min_confidence,
+            language.clone(),
         ),
         initial.command_analyzer.execution_gate,
     ));
@@ -254,7 +265,9 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     };
     let load_profile_uc = Arc::new(LoadProfileUseCase::new(
         profile_repo.clone(),
-        Arc::new(InfrastructureProfileComposition),
+        Arc::new(InfrastructureProfileComposition::with_language(
+            language.clone(),
+        )),
         profile_buffers,
         stt.clone(),
     ));
@@ -263,6 +276,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         Arc::new(risky_executor::BootstrapRiskyExecutor {
             stt: stt.clone(),
             vad,
+            language: language.clone(),
         });
     let settings = Arc::new(SettingsUseCase::new(repo, risky, initial));
     let apply_job = ApplyJob::new();
@@ -278,6 +292,9 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: Some(Arc::new(
+            mech_comm_infrastructure::download::HttpModelDownloader,
+        )),
     }));
 
     mech_comm_presentation_tauri::run(controller);

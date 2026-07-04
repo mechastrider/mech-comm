@@ -7,24 +7,28 @@ import {
 } from "react";
 
 import { copyEventLog, persistEventLogFilter, reportSttIssue } from "../api";
+import { useI18n, type Dict } from "../i18n";
 import {
   logLineClass,
   PIPELINE_EVENT_TYPE,
-  pipelineView,
   stageLight,
-  statusIsIdle,
+  statusIsRunning,
   type EventCategory,
   type EventFilter,
   type UiSnapshot,
 } from "../types";
 import { AudioScope } from "./AudioScope";
 
-const FILTERS: { key: keyof EventFilter; label: string; cat: EventCategory }[] = [
-  { key: "audio", label: "Audio", cat: "Audio" },
-  { key: "speech", label: "Speech", cat: "Speech" },
-  { key: "stt", label: "STT", cat: "Stt" },
-  { key: "command", label: "Cmd", cat: "Command" },
-  { key: "error", label: "Err", cat: "Error" },
+const FILTERS: {
+  key: keyof EventFilter;
+  label: (t: Dict) => string;
+  cat: EventCategory;
+}[] = [
+  { key: "audio", label: (t) => t.log_filter_audio, cat: "Audio" },
+  { key: "speech", label: (t) => t.log_filter_speech, cat: "Speech" },
+  { key: "stt", label: (t) => t.log_filter_stt, cat: "Stt" },
+  { key: "command", label: (t) => t.log_filter_cmd, cat: "Command" },
+  { key: "error", label: (t) => t.log_filter_err, cat: "Error" },
 ];
 
 const WAVEFORM_MIN_HEIGHT = 38;
@@ -53,6 +57,7 @@ function matches(filter: EventFilter, cat: EventCategory): boolean {
 /// Central event console: category filter toggles, COPY, and the colored,
 /// stick-to-bottom log. Mirrors egui `central_panel_events`.
 export function EventLog({ snap }: { snap: UiSnapshot }) {
+  const { t } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
   const waveformDragRef = useRef<{
     pointerId: number;
@@ -64,15 +69,13 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
   );
   const [waveformHeight, setWaveformHeight] = useState(WAVEFORM_MIN_HEIGHT);
   const filter = snap.event_filter;
-  const idle = statusIsIdle(snap.status);
-  const status = pipelineView(snap.status);
-  const running = !idle && status.label === "RUNNING";
+  const running = statusIsRunning(snap.status);
   const vadLabel =
     snap.stages.vad === "Ok"
-      ? "VAD ACTIVE"
+      ? t.log_vad_active
       : snap.stages.vad === "Idle"
-        ? "VAD READY"
-        : "VAD FAULT";
+        ? t.log_vad_ready
+        : t.log_vad_fault;
 
   // Track the newest event id, not just the count: once the ring buffer is full
   // the length stops changing while new lines keep arriving, so keying the
@@ -162,10 +165,10 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
     <section className="console-panel" aria-labelledby="event-log-heading">
       <div className="console-header">
         <div className="console-title-block">
-          <span className="eyebrow">LIVE TELEMETRY</span>
-          <h2 className="heading" id="event-log-heading">Combat Event Log</h2>
+          <span className="eyebrow">{t.log_eyebrow}</span>
+          <h2 className="heading" id="event-log-heading">{t.log_title}</h2>
         </div>
-        <div className="filter-group" aria-label="Event channels">
+        <div className="filter-group" aria-label={t.log_channels_aria}>
           {FILTERS.map((f) => (
             <button
               aria-pressed={filter[f.key]}
@@ -174,7 +177,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
               type="button"
               onClick={() => toggle(f.key)}
             >
-              {f.label}
+              {f.label(t)}
             </button>
           ))}
         </div>
@@ -183,16 +186,16 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           type="button"
           onClick={doCopy}
         >
-          Copy
+          {t.log_copy}
         </button>
       </div>
       <section
-        aria-label="Voice input monitor"
+        aria-label={t.log_monitor_aria}
         className="voice-monitor"
         id="voice-input-monitor"
         style={{ height: waveformHeight }}
       >
-        <span className="monitor-title">VOICE INPUT</span>
+        <span className="monitor-title">{t.log_voice_input}</span>
         <AudioScope
           level={snap.metrics.audio_level}
           listening={running && snap.stages.mic === "Ok"}
@@ -200,7 +203,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           muted={!snap.voice_input_enabled}
         />
         <span className="monitor-readout level-readout">
-          <b>LEVEL</b> {Math.round(snap.metrics.audio_level * 100)}%
+          <b>{t.log_level}</b> {Math.round(snap.metrics.audio_level * 100)}%
         </span>
         <span className="monitor-readout vad-readout">
           <span
@@ -211,7 +214,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
         </span>
         <div
           aria-controls="voice-input-monitor"
-          aria-label="Resize waveform panel"
+          aria-label={t.log_resize_aria}
           aria-orientation="horizontal"
           aria-valuemax={WAVEFORM_MAX_HEIGHT}
           aria-valuemin={WAVEFORM_MIN_HEIGHT}
@@ -219,7 +222,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           className="waveform-resize-handle"
           role="separator"
           tabIndex={0}
-          title="Drag to resize waveform. Double-click to reset."
+          title={t.log_resize_hover}
           onDoubleClick={() => setWaveformHeight(WAVEFORM_MIN_HEIGHT)}
           onKeyDown={resizeWaveformWithKeyboard}
           onLostPointerCapture={() => {
@@ -261,9 +264,9 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
                 tabIndex={canReport ? 0 : undefined}
                 title={
                   reported
-                    ? "STT problem report saved"
+                    ? t.log_report_saved
                     : canReport
-                      ? "Click to save an STT problem report"
+                      ? t.log_report_hint
                       : undefined
                 }
               >
@@ -281,8 +284,8 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           })}
         {snap.events.length === 0 && (
           <div className="console-empty">
-            <span>NO SIGNAL TRAFFIC</span>
-            <small>Start comms to receive pipeline events</small>
+            <span>{t.log_empty}</span>
+            <small>{t.log_empty_hint}</small>
           </div>
         )}
       </div>

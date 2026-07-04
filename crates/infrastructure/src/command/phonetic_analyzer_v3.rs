@@ -1,11 +1,15 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
 
+use mech_comm_application::dto::{Language, LanguageHandle};
 use mech_comm_application::ports::CommandAnalyzer;
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 
-use super::phonetic_encoder::{levenshtein_similarity, PhoneticEncoder};
+use super::phonetic_encoder::{
+    levenshtein_similarity, EnglishPhoneticEncoder, PhoneticEncoder, RussianPhoneticEncoder,
+};
 
 mod config;
 mod confusion;
@@ -18,8 +22,11 @@ mod slots;
 mod tests;
 
 use config::*;
+use confusion::SttConfusionPattern;
 use index::{build_index, fingerprint_nodes};
 
+/// RU and EN filler lists coexist safely: their alphabets never overlap
+/// within one utterance's tokens.
 fn is_stop_like_token(token: &str, short_word_max_len: usize) -> bool {
     if token.chars().count() <= short_word_max_len {
         return true;
@@ -42,7 +49,31 @@ fn is_stop_like_token(token: &str, short_word_max_len: usize) -> bool {
             | "типа"
             | "просто"
             | "вообще"
+            | "please"
+            | "okay"
+            | "just"
+            | "like"
+            | "well"
+            | "right"
+            | "actually"
+            | "really"
     )
+}
+
+fn encoder_for(lang: Language) -> Box<dyn PhoneticEncoder> {
+    match lang {
+        Language::Ru => Box::new(RussianPhoneticEncoder),
+        Language::En => Box::new(EnglishPhoneticEncoder),
+    }
+}
+
+/// Nodes fingerprint mixed with the language, so an encoder swap rebuilds
+/// the index even when the command tree itself is unchanged.
+fn fingerprint_for(nodes: &[CommandNode], lang: Language) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    fingerprint_nodes(nodes).hash(&mut h);
+    lang.code().hash(&mut h);
+    h.finish()
 }
 
 #[derive(Clone)]
@@ -95,11 +126,14 @@ struct CommandIndex {
     subject_directive_context_alias_tokens: HashSet<String>,
     subject_slot_phrases: Vec<SlotPhrase>,
     directive_slot_phrases: Vec<SlotPhrase>,
+    confusion_patterns: &'static [SttConfusionPattern],
+    slot_subject_confusion_patterns: &'static [SttConfusionPattern],
 }
 
 struct IndexCache {
     fingerprint: u64,
     index: CommandIndex,
+    encoder: Box<dyn PhoneticEncoder>,
 }
 
 struct Ngram {
@@ -221,7 +255,7 @@ struct ScoreBreakdown {
 pub struct PhoneticCommandAnalyzerV3 {
     command_nodes: Arc<RwLock<Vec<CommandNode>>>,
     cache: RwLock<IndexCache>,
-    encoder: Box<dyn PhoneticEncoder>,
+    language: LanguageHandle,
     max_ngram_length: usize,
     min_confidence: f32,
     early_gate_max_words: usize,
@@ -232,7 +266,7 @@ pub struct PhoneticCommandAnalyzerV3 {
 impl PhoneticCommandAnalyzerV3 {
     pub fn new(
         command_nodes: Arc<RwLock<Vec<CommandNode>>>,
-        encoder: Box<dyn PhoneticEncoder>,
+        language: LanguageHandle,
         max_ngram_length: usize,
         min_confidence: f32,
         early_gate_max_words: usize,
@@ -240,11 +274,14 @@ impl PhoneticCommandAnalyzerV3 {
         short_word_max_len: usize,
     ) -> Self {
         let snapshot = command_nodes.read().unwrap().clone();
-        let fp = fingerprint_nodes(&snapshot);
-        let index = build_index(&snapshot, &*encoder);
+        let lang = language.get();
+        let fp = fingerprint_for(&snapshot, lang);
+        let encoder = encoder_for(lang);
+        let index = build_index(&snapshot, &*encoder, lang);
 
         tracing::info!(
             expanded = index.expanded_phrases.len(),
+            language = lang.code(),
             "PhoneticCommandAnalyzerV3 initialized"
         );
 
@@ -253,8 +290,9 @@ impl PhoneticCommandAnalyzerV3 {
             cache: RwLock::new(IndexCache {
                 fingerprint: fp,
                 index,
+                encoder,
             }),
-            encoder,
+            language,
             max_ngram_length: if max_ngram_length == 0 {
                 DEFAULT_MAX_NGRAM
             } else {
@@ -277,7 +315,8 @@ impl PhoneticCommandAnalyzerV3 {
 
     fn ensure_index_current(&self) {
         let snapshot = self.command_nodes.read().unwrap().clone();
-        let fp = fingerprint_nodes(&snapshot);
+        let lang = self.language.get();
+        let fp = fingerprint_for(&snapshot, lang);
         {
             let r = self.cache.read().unwrap();
             if r.fingerprint == fp {
@@ -288,11 +327,13 @@ impl PhoneticCommandAnalyzerV3 {
         if w.fingerprint == fp {
             return;
         }
-        w.index = build_index(&snapshot, &*self.encoder);
+        w.encoder = encoder_for(lang);
+        w.index = build_index(&snapshot, &*w.encoder, lang);
         w.fingerprint = fp;
         tracing::info!(
             expanded = w.index.expanded_phrases.len(),
-            "PhoneticCommandAnalyzerV3 index rebuilt after profile change"
+            language = lang.code(),
+            "PhoneticCommandAnalyzerV3 index rebuilt after profile/language change"
         );
     }
 
@@ -343,7 +384,7 @@ impl PhoneticCommandAnalyzerV3 {
             &original_spans,
             self.max_ngram_length,
             self.short_word_max_len,
-            &*self.encoder,
+            &*cache.encoder,
         );
         let variations_elapsed = variations_started.elapsed();
         let variations = input_output.variations;
@@ -370,7 +411,7 @@ impl PhoneticCommandAnalyzerV3 {
             index,
             &variations,
             self.top_n,
-            &*self.encoder,
+            &*cache.encoder,
             &tokens,
             &mut retrieval_metrics,
         );
@@ -393,7 +434,7 @@ impl PhoneticCommandAnalyzerV3 {
         };
 
         if std::env::var("MECH_COMM_ANALYZER_DIAG").as_deref() == Ok("1") {
-            Self::log_diagnostics(index, &variations, self.top_n, &*self.encoder);
+            Self::log_diagnostics(index, &variations, self.top_n, &*cache.encoder);
         }
 
         if best.score.final_score < self.min_confidence {

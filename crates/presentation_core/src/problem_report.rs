@@ -292,7 +292,7 @@ mod tests {
     use super::*;
 
     fn logged(id: u64, event: PipelineEvent) -> LoggedPipelineEvent {
-        LoggedPipelineEvent::new(id, event)
+        LoggedPipelineEvent::new(id, event, mech_comm_application::dto::Language::En)
     }
 
     #[test]

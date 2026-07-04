@@ -12,6 +12,8 @@ pub mod controller;
 mod controller_test_support;
 pub mod desktop_system_command_effects;
 pub mod event_log;
+pub(crate) mod i18n;
+pub mod model_download;
 pub mod model_scan;
 pub mod muted_command_cue;
 pub mod obs_dock_snapshot;

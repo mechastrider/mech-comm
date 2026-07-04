@@ -156,6 +156,15 @@ pub(crate) fn test_controller_with_apply_job(
     test_controller_with_parts(view_state, apply_job, audio)
 }
 
+pub(crate) fn test_controller_with_downloader(
+    view_state: Arc<SharedViewState>,
+    downloader: Arc<dyn mech_comm_application::ports::ModelDownloader>,
+) -> UiController {
+    let mut controller = test_controller(view_state);
+    controller.set_model_downloader_for_test(downloader);
+    controller
+}
+
 fn test_controller_with_parts(
     view_state: Arc<SharedViewState>,
     apply_job: ApplyJob,
@@ -212,5 +221,6 @@ fn test_controller_with_parts(
         voice_input_enabled,
         settings,
         apply_job,
+        model_downloader: None,
     })
 }

@@ -7,12 +7,11 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig};
+use mech_comm_application::dto::{AppConfig, CommandExecutionGateConfig, Language, LanguageHandle};
 use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, ProfileRepository};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
     merge_nodes_with_system, JsonProfileRepository, PhoneticCommandAnalyzerV3,
-    RussianPhoneticEncoder,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,12 +47,12 @@ fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
         .expect("load mw5mercs.default profile nodes");
 
     // Merge system commands like the desktop app does
-    let all_nodes = merge_nodes_with_system(profile_nodes);
+    let all_nodes = merge_nodes_with_system(profile_nodes, Language::Ru);
     let analyzer_config = AppConfig::default().command_analyzer;
 
     PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(all_nodes)),
-        Box::new(RussianPhoneticEncoder),
+        LanguageHandle::new(Language::Ru),
         analyzer_config.max_ngram_length,
         analyzer_config.min_confidence,
         analyzer_config.v3.early_gate_max_words,

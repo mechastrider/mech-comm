@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use mech_comm_application::dto::{
-    settings_policy, AppConfig, DiagnosticEvent, PipelineEvent, SttConfig, SttEngineKind,
+    settings_policy, AppConfig, DiagnosticEvent, Language, PipelineEvent, SttConfig, SttEngineKind,
     SttModelStatus,
 };
 use mech_comm_application::ports::{
-    AudioCapture, EventSink, NoopRuntimeDiagnostics, RuntimeDiagnostics,
+    AudioCapture, EventSink, ModelDownloadPhase, ModelDownloader, NoopRuntimeDiagnostics,
+    RuntimeDiagnostics,
 };
 use mech_comm_application::use_cases::{
     ExecuteCommandUseCase, LoadProfileUseCase, SettingsUseCase, StartListeningUseCase,
@@ -155,15 +156,22 @@ pub struct UiDependencies {
     pub voice_input_enabled: Arc<AtomicBool>,
     pub settings: Arc<SettingsUseCase>,
     pub apply_job: ApplyJob,
+    /// `None` in fake/demo builds: the wizard hides the download button
+    /// and falls back to manual model paths.
+    pub model_downloader: Option<Arc<dyn ModelDownloader>>,
 }
 
 pub struct UiController {
     deps: UiDependencies,
+    download_cancel: Arc<AtomicBool>,
 }
 
 impl UiController {
     pub fn new(deps: UiDependencies) -> Self {
-        Self { deps }
+        Self {
+            deps,
+            download_cancel: Arc::new(AtomicBool::new(false)),
+        }
     }
 
     pub fn settings(&self) -> &Arc<SettingsUseCase> {
@@ -244,7 +252,10 @@ impl UiController {
             .load_profile_uc
             .loaded_profile_snapshot()
             .ok_or_else(|| "no command profile is loaded".to_string())?;
-        Ok(crate::command_catalog::build_command_catalog(&snapshot))
+        let lang = self.read_view().settings_draft.ui_language();
+        Ok(crate::command_catalog::build_command_catalog(
+            &snapshot, lang,
+        ))
     }
 
     pub fn voice_input_enabled(&self) -> &Arc<AtomicBool> {
@@ -275,6 +286,7 @@ impl UiController {
             }
             AppUiCommand::CloseFirstRun { now_secs } => self.close_first_run(now_secs),
             AppUiCommand::ApplyRiskySettings { draft } => self.apply_risky_settings(draft),
+            AppUiCommand::ChangeLanguage { language } => self.change_language(language),
             AppUiCommand::CancelAdvancedSettings => {
                 self.discard_risky_settings();
                 self.close_advanced_settings_modal();
@@ -321,6 +333,7 @@ impl UiController {
             return;
         };
         let mut s = self.write_view();
+        let language_reload = std::mem::take(&mut s.pending_language_reload);
         match opt_err {
             None => {
                 if let Ok(d) = self.deps.settings.draft_snapshot() {
@@ -328,10 +341,48 @@ impl UiController {
                 } else {
                     s.config_save_state = mech_comm_application::dto::ConfigSaveState::Saved;
                 }
+                if language_reload {
+                    s.reformat_events();
+                    drop(s);
+                    self.finish_language_switch();
+                    let _ = self.deps.settings.reset_apply_state_idle();
+                    return;
+                }
             }
             Some(msg) => apply_apply_job_failure(&mut s, msg),
         }
         let _ = self.deps.settings.reset_apply_state_idle();
+    }
+
+    /// Post-apply half of a language switch: the neutral profile id now
+    /// resolves to the other language variant, so reload it and refresh
+    /// the profile list and STT model status.
+    fn finish_language_switch(&self) {
+        let now = std::time::SystemTime::UNIX_EPOCH
+            .elapsed()
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        self.reload_selected_profile(now);
+        self.refresh_profiles();
+        self.refresh_stt_model_status();
+    }
+
+    fn change_language(&self, language: Language) {
+        let Ok(active) = self.deps.settings.active_snapshot() else {
+            return;
+        };
+        if active.language == language {
+            return;
+        }
+        let mut draft = active;
+        draft.language = language;
+        draft.stt.language = language.code().to_string();
+        draft.stt.sherpa.language = language.code().to_string();
+        {
+            let mut s = self.write_view();
+            s.pending_language_reload = true;
+        }
+        self.apply_risky_settings(draft);
     }
 
     pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
@@ -720,6 +771,128 @@ impl UiController {
             sync_discard_draft_to_view(&mut s, d);
         }
     }
+
+    /// Profile ids with human-readable titles for the wizard's profile step.
+    pub fn profile_summaries(
+        &self,
+    ) -> Vec<mech_comm_application::ports::profile_repository::ProfileSummary> {
+        self.deps
+            .load_profile_uc
+            .profile_summaries()
+            .unwrap_or_default()
+    }
+
+    /// All downloadable models the wizard can offer (empty when the
+    /// downloader is unavailable, e.g. `--fake`).
+    pub fn model_download_options(&self) -> Vec<crate::model_download::ModelDownloadOptionDto> {
+        if self.deps.model_downloader.is_none() {
+            return Vec::new();
+        }
+        mech_comm_application::dto::builtin_model_specs()
+            .iter()
+            .map(crate::model_download::ModelDownloadOptionDto::from)
+            .collect()
+    }
+
+    pub fn start_model_download(&self, spec_id: &str) {
+        use crate::model_download::{ModelDownloadDto, ModelDownloadPhaseDto};
+
+        let Some(downloader) = self.deps.model_downloader.clone() else {
+            self.report_error(RecoverableError::ModelDownload(
+                "downloader is not available in this build".into(),
+            ));
+            return;
+        };
+        let Some(spec) = mech_comm_application::dto::spec_by_id(spec_id) else {
+            self.report_error(RecoverableError::ModelDownload(format!(
+                "unknown model id: {spec_id}"
+            )));
+            return;
+        };
+
+        {
+            let mut s = self.write_view();
+            if s.model_download
+                .as_ref()
+                .is_some_and(|d| d.phase.is_active())
+            {
+                tracing::warn!(spec_id, "model download already in progress, ignoring");
+                return;
+            }
+            s.model_download = Some(ModelDownloadDto {
+                spec_id: spec.id.to_string(),
+                phase: ModelDownloadPhaseDto::Connecting,
+                received: 0,
+                total: Some(spec.approx_bytes),
+                installed_path: None,
+                error: None,
+            });
+        }
+        self.download_cancel.store(false, Ordering::SeqCst);
+
+        let view_state = Arc::clone(&self.deps.view_state);
+        let cancel = Arc::clone(&self.download_cancel);
+        let spec = *spec;
+        let spawned = std::thread::Builder::new()
+            .name("model-download".into())
+            .spawn(move || {
+                let progress_view = Arc::clone(&view_state);
+                let on_progress: mech_comm_application::ports::ProgressCallback =
+                    Box::new(move |p| {
+                        let mut s = progress_view.write().unwrap_or_else(|e| e.into_inner());
+                        if let Some(d) = s.model_download.as_mut() {
+                            d.phase = match p.phase {
+                                ModelDownloadPhase::Connecting => ModelDownloadPhaseDto::Connecting,
+                                ModelDownloadPhase::Downloading => {
+                                    ModelDownloadPhaseDto::Downloading
+                                }
+                                ModelDownloadPhase::Extracting => ModelDownloadPhaseDto::Extracting,
+                            };
+                            d.received = p.received;
+                            if p.total.is_some() {
+                                d.total = p.total;
+                            }
+                        }
+                    });
+
+                let result = downloader.download(
+                    &spec,
+                    std::path::Path::new("./models"),
+                    on_progress,
+                    cancel,
+                );
+
+                let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
+                if let Some(d) = s.model_download.as_mut() {
+                    match result {
+                        Ok(path) => {
+                            d.phase = ModelDownloadPhaseDto::Done;
+                            d.installed_path = Some(path.to_string_lossy().to_string());
+                        }
+                        Err(e) => {
+                            d.phase = ModelDownloadPhaseDto::Failed;
+                            d.error = Some(e.to_string());
+                        }
+                    }
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::error!(error = %e, "failed to spawn model download thread");
+            let mut s = self.write_view();
+            s.model_download = None;
+            drop(s);
+            self.report_error(RecoverableError::ModelDownload(e.to_string()));
+        }
+    }
+
+    pub fn cancel_model_download(&self) {
+        self.download_cancel.store(true, Ordering::SeqCst);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_model_downloader_for_test(&mut self, downloader: Arc<dyn ModelDownloader>) {
+        self.deps.model_downloader = Some(downloader);
+    }
 }
 
 pub fn spawn_event_processor(
@@ -843,9 +1016,125 @@ mod tests {
 
     use mech_comm_application::dto::AppConfig;
 
-    use crate::controller_test_support::{test_controller, test_controller_with_apply_job};
+    use crate::controller_test_support::{
+        test_controller, test_controller_with_apply_job, test_controller_with_downloader,
+    };
 
     use super::*;
+
+    #[test]
+    fn model_download_success_reaches_done_with_installed_path() {
+        use crate::model_download::ModelDownloadPhaseDto;
+        use mech_comm_application::dto::ModelDownloadSpec;
+        use mech_comm_application::ports::ProgressCallback;
+        use std::path::{Path, PathBuf};
+
+        struct FakeDownloader;
+        impl ModelDownloader for FakeDownloader {
+            fn download(
+                &self,
+                spec: &ModelDownloadSpec,
+                models_dir: &Path,
+                on_progress: ProgressCallback,
+                _cancel: Arc<AtomicBool>,
+            ) -> mech_comm_domain::AppResult<PathBuf> {
+                on_progress(mech_comm_application::ports::ModelDownloadProgress {
+                    phase: ModelDownloadPhase::Downloading,
+                    received: 10,
+                    total: Some(20),
+                });
+                Ok(models_dir.join(spec.target_name))
+            }
+        }
+
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller =
+            test_controller_with_downloader(view_state.clone(), Arc::new(FakeDownloader));
+
+        controller.start_model_download("silero-vad");
+        // The worker thread finishes quickly; poll for the terminal state.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            {
+                let s = view_state.read().unwrap();
+                if let Some(d) = s.model_download.as_ref() {
+                    if d.phase == ModelDownloadPhaseDto::Done {
+                        assert_eq!(d.spec_id, "silero-vad");
+                        assert!(d.installed_path.as_deref().is_some_and(|p| p
+                            .replace('\\', "/")
+                            .ends_with("models/silero_vad.onnx")));
+                        break;
+                    }
+                }
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "download did not reach Done"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn model_download_failure_reports_error_state() {
+        use crate::model_download::ModelDownloadPhaseDto;
+        use mech_comm_application::dto::ModelDownloadSpec;
+        use mech_comm_application::ports::ProgressCallback;
+        use std::path::{Path, PathBuf};
+
+        struct FailingDownloader;
+        impl ModelDownloader for FailingDownloader {
+            fn download(
+                &self,
+                _spec: &ModelDownloadSpec,
+                _models_dir: &Path,
+                _on_progress: ProgressCallback,
+                _cancel: Arc<AtomicBool>,
+            ) -> mech_comm_domain::AppResult<PathBuf> {
+                Err(mech_comm_domain::AppError::Other {
+                    message: "network down".into(),
+                })
+            }
+        }
+
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller =
+            test_controller_with_downloader(view_state.clone(), Arc::new(FailingDownloader));
+
+        controller.start_model_download("silero-vad");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            {
+                let s = view_state.read().unwrap();
+                if let Some(d) = s.model_download.as_ref() {
+                    if d.phase == ModelDownloadPhaseDto::Failed {
+                        assert!(d
+                            .error
+                            .as_deref()
+                            .is_some_and(|e| e.contains("network down")));
+                        break;
+                    }
+                }
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "download did not reach Failed"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn model_download_without_downloader_sets_error_banner() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+
+        controller.start_model_download("silero-vad");
+
+        let s = view_state.read().unwrap();
+        assert!(s.model_download.is_none());
+        assert!(s.last_error.as_deref().is_some_and(|e| !e.is_empty()));
+    }
 
     #[test]
     fn handle_stop_listening_sets_idle() {
@@ -988,7 +1277,7 @@ mod tests {
         assert_eq!(s.selected_device_id.as_deref(), Some("mic-a"));
         assert_eq!(
             s.last_error.as_deref(),
-            Some("Failed to change audio device: audio error: device busy")
+            Some("Не удалось сменить аудиоустройство: audio error: device busy")
         );
     }
 
