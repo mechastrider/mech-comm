@@ -54,11 +54,14 @@ observer.observe(canvas, options);
 ```js
 canvas.onpaint = () => {
   if (gl.texElementImage2D) {
-    try {
-      gl.texElementImage2D(gl.TEXTURE_2D, gl.RGBA8, uiElement);
-    } catch (err) {
-      console.error('texElementImage2D copy failed:', err);
-    }
+    gl.texElementImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      uiElement,
+    );
   }
 };
 ```
@@ -67,19 +70,9 @@ canvas.onpaint = () => {
 
 ```js
 canvas.onpaint = () => {
-  if (root.device.queue.copyElementImageToTexture) {
-    try {
-      const sourceDict = { source: valueElement };
-      const destDict = {
-        destination: { texture: targetTexture },
-        width: 512,
-        height: 128,
-      };
-      root.device.queue.copyElementImageToTexture(sourceDict, destDict);
-    } catch (err) {
-      console.error('copyElementImageToTexture copy failed:', err);
-    }
-  }
+  root.device.queue.copyElementImageToTexture(valueElement, 512, 128, {
+    texture: targetTexture,
+  });
 };
 ```
 
@@ -206,11 +199,14 @@ if ('requestPaint' in HTMLCanvasElement.prototype) {
   canvas.onpaint = () => {
     // 1. Update texture with HTML content
     if (gl.texElementImage2D) {
-      try {
-        gl.texElementImage2D(gl.TEXTURE_2D, gl.RGBA8, uiElement);
-      } catch (err) {
-        console.error('texElementImage2D copy failed:', err);
-      }
+      gl.texElementImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        uiElement,
+      );
     }
 
     // ... Render your 3D scene here, calculating htmlElementMVP matrix ...
@@ -268,17 +264,9 @@ if ('requestPaint' in HTMLCanvasElement.prototype) {
   canvas.onpaint = () => {
     // 1. Copy HTML content to texture
     if (device.queue.copyElementImageToTexture) {
-      try {
-        const sourceDict = { source: uiElement };
-        const destDict = {
-          destination: { texture: targetTexture },
-          width: width,
-          height: height,
-        };
-        device.queue.copyElementImageToTexture(sourceDict, destDict);
-      } catch (err) {
-        console.error('copyElementImageToTexture copy failed:', err);
-      }
+      device.queue.copyElementImageToTexture(uiElement, width, height, {
+        texture: targetTexture,
+      });
     }
 
     // 2. Sync DOM position (same matrix math as WebGL)

@@ -158,3 +158,9 @@ then `npm --prefix crates/presentation_tauri/ui run build` — `generate_context
 **Background GUI:** use tmux (`tmux -f /exec-daemon/tmux.portal.conf`) for long-running `mech-comm` processes.
 
 **Full voice pipeline:** requires downloaded models under `./models/` and optional Cargo features (`vosk`, `sherpa`, `whisper`); see `README.md` and `config.example.yaml`. Real keyboard output needs Windows.
+
+<!-- agentmem:closeout:start -->
+This repository is registered in agentmem as `mechastrider/mech-comm`.
+Run `@closeout for mechastrider/mech-comm` after non-trivial work (skill: `.agents/skills/closeout/SKILL.md`).
+Consult `.agents/skills/agent-memory-usage/SKILL.md` for MCP usage.
+<!-- agentmem:closeout:end -->
