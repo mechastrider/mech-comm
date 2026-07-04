@@ -9,7 +9,8 @@ pub fn detect_system_language() -> Language {
 
 #[cfg(target_os = "windows")]
 fn detect_impl() -> Option<Language> {
-    use windows::Win32::Globalization::{GetUserDefaultLocaleName, LOCALE_NAME_MAX_LENGTH};
+    use windows::Win32::Globalization::GetUserDefaultLocaleName;
+    use windows::Win32::System::SystemServices::LOCALE_NAME_MAX_LENGTH;
 
     let mut buf = [0u16; LOCALE_NAME_MAX_LENGTH as usize];
     let len = unsafe { GetUserDefaultLocaleName(&mut buf) };
