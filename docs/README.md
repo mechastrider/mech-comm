@@ -34,3 +34,8 @@
 - [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)
 - [ui-mockups/](ui-mockups/) — HTML-макеты интерфейса
 - [dev/UI_DESIGN_SYSTEM.md](dev/UI_DESIGN_SYSTEM.md) — дизайн-система desktop UI
+
+## Лицензия
+
+Проект распространяется под **GNU GPL-3.0-or-later** — полный текст в [../LICENSE](../LICENSE),
+краткий нотис в [корневом README](../README.md#лицензия).
