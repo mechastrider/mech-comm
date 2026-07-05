@@ -161,4 +161,11 @@ sudo apt-get install -y \
 
 ## Лицензия
 
-MIT — [LICENSE](LICENSE).
+Copyright (C) 2026 Igor Lazarev.
+
+Mech-Comm — свободное ПО: вы можете распространять и/или изменять его на условиях
+**GNU General Public License версии 3 или (по вашему выбору) любой более поздней версии**,
+опубликованной Free Software Foundation. Полный текст — [LICENSE](LICENSE)
+(`SPDX-License-Identifier: GPL-3.0-or-later`).
+
+Программа распространяется в надежде, что она будет полезной, но БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.
