@@ -6,14 +6,16 @@ import {
   changeDevice,
   changeLanguage,
   changeProfile,
-  closeFirstRun,
   completeFirstRun,
+  dismissFirstRun,
   listModelDownloads,
   listProfileSummaries,
+  skipFirstRun,
   startListening,
   startModelDownload,
   stopListening,
   toggleVoiceInput,
+  updateFirstRunDraft,
   type ModelDownloadOption,
   type ProfileSummary,
 } from "../api";
@@ -23,6 +25,48 @@ import { useModelSuggestions } from "../store";
 import type { AppConfig, SttModelStatus, UiSnapshot } from "../types";
 import { PIPELINE_EVENT_TYPE, statusIsRunning } from "../types";
 import { Modal, ModelPathRow } from "./Modal";
+
+const SHERPA_SETUP: Record<LangCode, { mode: string; folder: string }> = {
+  en: {
+    mode: "streaming_transducer",
+    folder: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  },
+  ru: {
+    mode: "offline_transducer",
+    folder: "sherpa-onnx-small-zipformer-ru-2024-09-18",
+  },
+};
+
+function suggestedModelDir(lang: LangCode): string {
+  return `./models/${SHERPA_SETUP[lang].folder}`;
+}
+
+function isKnownSuggestedModelDir(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return (Object.keys(SHERPA_SETUP) as LangCode[]).some((code) => {
+    const suggested = suggestedModelDir(code).replace(/\\/g, "/");
+    return (
+      normalized === suggested ||
+      normalized.endsWith(`/${SHERPA_SETUP[code].folder}`)
+    );
+  });
+}
+
+function applySherpaLanguageSetup(draft: AppConfig, code: LangCode): AppConfig {
+  const setup = SHERPA_SETUP[code];
+  let next = setIn(draft, ["language"], code);
+  next = setIn(next, ["stt", "language"], code);
+  next = setIn(next, ["stt", "sherpa", "language"], code);
+  next = setIn(next, ["stt", "engine"], "sherpa");
+  next = setIn(next, ["stt", "sherpa", "mode"], setup.mode);
+  const current = (next.stt?.sherpa?.model_dir ?? "").trim();
+  // Only auto-switch when empty or still on a stock suggested folder —
+  // never clobber a custom path just because it lives under ./models/.
+  if (!current || isKnownSuggestedModelDir(current)) {
+    next = setIn(next, ["stt", "sherpa", "model_dir"], suggestedModelDir(code));
+  }
+  return next;
+}
 
 function modelStatusLabel(status: SttModelStatus, t: Dict): string {
   switch (status) {
@@ -39,12 +83,6 @@ function modelStatusLabel(status: SttModelStatus, t: Dict): string {
   }
 }
 
-const SHERPA_MODES = [
-  "streaming_transducer",
-  "offline_transducer",
-  "offline_sense_voice",
-];
-
 const STEPS = ["language", "microphone", "model", "profile", "voice"] as const;
 type Step = (typeof STEPS)[number];
 
@@ -55,10 +93,12 @@ const TEST_PHRASE: Record<LangCode, string> = {
 
 /// First-run wizard: language → microphone → STT model (with in-app
 /// download) → game profile → live voice check. FINISH applies the draft
-/// and marks setup complete; SKIP dismisses at any step.
+/// and marks setup complete; dismiss closes for this session only.
 export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
   const seed = snap.first_run_draft ?? snap.settings_draft;
-  const [draft, setDraft] = useState<AppConfig>(() => structuredClone(seed));
+  const [draft, setDraft] = useState<AppConfig>(() =>
+    applySherpaLanguageSetup(structuredClone(seed), normalizeLang(seed.language)),
+  );
   const [lang, setLang] = useState<LangCode>(() => normalizeLang(seed.language));
   const [stepIdx, setStepIdx] = useState(0);
   const step: Step = STEPS[stepIdx];
@@ -68,15 +108,9 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
 
   const pickLanguage = (code: LangCode) => {
     setLang(code);
-    setDraft((d) => {
-      let next = setIn(d, ["language"], code);
-      next = setIn(next, ["stt", "language"], code);
-      return setIn(next, ["stt", "sherpa", "language"], code);
-    });
+    setDraft((d) => applySherpaLanguageSetup(d, code));
   };
 
-  // The wizard renders in its locally chosen language immediately; the
-  // config-level switch applies later with the rest of the draft.
   return (
     <I18nProvider lang={lang}>
       <WizardBody
@@ -121,8 +155,6 @@ function WizardBody({
     snap.selected_profile,
   );
   const [downloads, setDownloads] = useState<ModelDownloadOption[]>([]);
-  // Voice-check bookkeeping: which log events belong to the check, and
-  // whether we muted the command channel ourselves (restore on exit).
   const watermark = useRef<number | null>(null);
   const mutedByWizard = useRef(false);
   const voiceStarted = useRef(false);
@@ -136,8 +168,12 @@ function WizardBody({
       .catch((e) => console.error("list_model_downloads failed", e));
   }, []);
 
-  // Microphone and voice steps run the audio pipeline; stop it when the
-  // step is left (the voice step keeps it running until FINISH/SKIP).
+  useEffect(() => {
+    updateFirstRunDraft(draft).catch((e) =>
+      console.error("update_first_run_draft failed", e),
+    );
+  }, [draft]);
+
   useEffect(() => {
     if (step === "microphone") {
       startListening();
@@ -148,8 +184,6 @@ function WizardBody({
     return undefined;
   }, [step]);
 
-  // Voice check: wait for the apply job to finish, then activate the
-  // chosen profile, mute keyboard output, and start listening.
   useEffect(() => {
     if (step !== "voice") return undefined;
     if (snap.apply_running || voiceStarted.current) return undefined;
@@ -165,8 +199,6 @@ function WizardBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, snap.apply_running]);
 
-  // Record the newest event id when the voice pipeline comes up, so only
-  // fresh recognitions count as check results.
   useEffect(() => {
     if (step === "voice" && watermark.current === null && statusIsRunning(snap.status)) {
       watermark.current = snap.events.length
@@ -184,8 +216,6 @@ function WizardBody({
     }
   };
 
-  // Escape closes the wizard without going through skip(); make sure the
-  // voice-check pipeline and the muted channel are restored on unmount.
   useEffect(() => teardownVoice, []);
 
   const finish = () => {
@@ -195,20 +225,21 @@ function WizardBody({
     completeFirstRun(final);
   };
 
+  const dismiss = () => {
+    teardownVoice();
+    dismissFirstRun();
+  };
+
   const skip = () => {
     teardownVoice();
-    closeFirstRun();
+    skipFirstRun();
   };
 
   const goNext = () => {
     if (step === "language" && normalizeLang(snap.settings_draft.language) !== lang) {
-      // Apply the language early so profiles/UI outside the wizard match;
-      // model/profile steps then operate on the right variants.
       changeLanguage(lang);
     }
     if (step === "profile") {
-      // Entering the voice check: push the draft through the risky-apply
-      // pipeline (STT/VAD swap); the voice effect waits for completion.
       voiceStarted.current = false;
       applyRiskySettings(draft);
     }
@@ -221,34 +252,54 @@ function WizardBody({
   };
 
   const isLast = stepIdx === STEPS.length - 1;
+  const modelReady = snap.stt_model_status === "Ready";
+  const finishDisabled =
+    isLast && (!modelReady || snap.apply_running);
+  const nextDisabled = step === "profile" && snap.apply_running;
+
   const footer = (
-    <>
+    <div className="wizard-footer-actions">
       {stepIdx > 0 && (
-        <button className="btn-physical" onClick={goBack}>
+        <button className="btn-physical" type="button" onClick={goBack}>
           {t.wiz_back}
         </button>
       )}
       {isLast ? (
-        <button className="btn-physical btn-start" onClick={finish}>
+        <button
+          className="btn-physical btn-start"
+          type="button"
+          disabled={finishDisabled}
+          title={!modelReady ? t.wiz_finish_disabled_reason : undefined}
+          onClick={finish}
+        >
           {t.wiz_finish}
         </button>
       ) : (
-        <button className="btn-physical btn-start" onClick={goNext}>
+        <button
+          className="btn-physical btn-start"
+          type="button"
+          disabled={nextDisabled}
+          onClick={goNext}
+        >
           {t.wiz_next}
         </button>
       )}
-      <button className="btn-physical" onClick={skip}>
-        {t.wiz_skip}
+      <button className="btn-physical" type="button" onClick={skip}>
+        {t.wiz_setup_later}
       </button>
-    </>
+      {isLast && !modelReady && (
+        <span className="wizard-footer-hint">{t.wiz_finish_disabled_reason}</span>
+      )}
+    </div>
   );
 
   return (
     <Modal
       title={t.wiz_title}
       subtitle={`${t.wiz_step_of(stepIdx + 1, STEPS.length)}`}
-      onClose={skip}
+      onClose={dismiss}
       footer={footer}
+      panelClassName="wizard-modal"
     >
       {step === "language" && (
         <LanguageStep lang={lang} pickLanguage={pickLanguage} />
@@ -295,6 +346,7 @@ function LanguageStep({
           <button
             key={l.code}
             className={`filter-toggle${lang === l.code ? " active" : ""}`}
+            type="button"
             aria-pressed={lang === l.code}
             onClick={() => pickLanguage(l.code)}
           >
@@ -328,30 +380,19 @@ function MicrophoneStep({ snap }: { snap: UiSnapshot }) {
           </option>
         ))}
       </select>
-      <div className="row" style={{ marginTop: 8 }}>
+      <div className="wiz-mic-meter-row">
         <span>{t.wiz_mic_level}</span>
         <span
+          className="wiz-mic-meter"
           role="meter"
           aria-valuenow={Math.round(level * 100)}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label={t.wiz_mic_level}
-          style={{
-            flex: 1,
-            height: 10,
-            marginLeft: 8,
-            background: "rgba(255,255,255,0.08)",
-            border: "1px solid rgba(255,255,255,0.2)",
-          }}
         >
           <span
-            style={{
-              display: "block",
-              width: `${Math.round(level * 100)}%`,
-              height: "100%",
-              background: level > 0.05 ? "var(--green, #37d67a)" : "transparent",
-              transition: "width 60ms linear",
-            }}
+            className="wiz-mic-meter-fill"
+            style={{ width: `${Math.round(level * 100)}%` }}
           />
         </span>
       </div>
@@ -393,12 +434,12 @@ function DownloadRow({
   }
 
   return (
-    <div className="adv-row">
-      <label>{label}</label>
+    <div className="adv-row adv-row-download">
+      <label className="adv-row-download-label">{label}</label>
       {activePhase ? (
         <>
           <span className="val">{status}</span>
-          <button className="btn-physical" onClick={() => cancelModelDownload()}>
+          <button className="btn-physical" type="button" onClick={() => cancelModelDownload()}>
             {t.wiz_download_cancel}
           </button>
         </>
@@ -407,6 +448,7 @@ function DownloadRow({
           {status && <span className="val">{status}</span>}
           <button
             className="btn-physical"
+            type="button"
             disabled={anotherActive}
             onClick={() => startModelDownload(option.id)}
           >
@@ -435,13 +477,13 @@ function ModelStep({
 }) {
   const { t } = useI18n();
   const models = useModelSuggestions();
-  const stt = draft.stt ?? {};
-  const sherpa = stt.sherpa ?? {};
+  const [manualOpen, setManualOpen] = useState(false);
   const vad = draft.vad ?? {};
+  const sherpa = draft.stt?.sherpa ?? {};
 
   const sttOption = useMemo(
     () =>
-      downloads.find((d) => d.engine === "vosk" && d.language === lang) ?? null,
+      downloads.find((d) => d.engine === "sherpa" && d.language === lang) ?? null,
     [downloads, lang],
   );
   const vadOption = useMemo(
@@ -449,38 +491,24 @@ function ModelStep({
     [downloads],
   );
 
-  // When a download completes, point the draft at the installed path.
   const dl = snap.model_download;
   useEffect(() => {
     if (!dl || dl.phase !== "done" || !dl.installed_path) return;
     const path = dl.installed_path;
     if (sttOption && dl.spec_id === sttOption.id) {
-      setDraft((d) => setIn(d, ["stt", "model_path"], path));
+      setDraft((d) => setIn(d, ["stt", "sherpa", "model_dir"], path));
     } else if (vadOption && dl.spec_id === vadOption.id) {
       setDraft((d) => setIn(d, ["vad", "model_path"], path));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dl?.phase, dl?.spec_id, dl?.installed_path]);
 
-  const showDownloads = downloads.length > 0 && (stt.engine ?? "vosk") === "vosk";
-
   return (
     <div className="adv-section">
       <div className="modal-section-heading">{t.wiz_paths_heading}</div>
       <p className="modal-subtitle">{t.wiz_model_hint}</p>
-      <div className="adv-row">
-        <label>{t.side_engine}</label>
-        <select
-          className="selector"
-          value={stt.engine ?? "vosk"}
-          onChange={(e) => set(["stt", "engine"], e.target.value)}
-        >
-          <option value="vosk">vosk</option>
-          <option value="sherpa">sherpa</option>
-        </select>
-      </div>
 
-      {showDownloads && (
+      {downloads.length > 0 && (
         <>
           {sttOption && (
             <DownloadRow
@@ -502,25 +530,21 @@ function ModelStep({
         </>
       )}
 
-      <div className="modal-section-heading" style={{ marginTop: 12 }}>
-        {t.wiz_manual_paths}
+      <div className="row wiz-model-status-row">
+        <span>{t.wiz_model_status}</span>
+        <span className="val">{modelStatusLabel(snap.stt_model_status, t)}</span>
       </div>
-      {stt.engine === "sherpa" ? (
-        <>
-          <div className="adv-row">
-            <label>{t.side_mode}</label>
-            <select
-              className="selector"
-              value={sherpa.mode ?? SHERPA_MODES[0]}
-              onChange={(e) => set(["stt", "sherpa", "mode"], e.target.value)}
-            >
-              {SHERPA_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
+
+      <button
+        className="btn-physical wiz-manual-toggle"
+        type="button"
+        aria-expanded={manualOpen}
+        onClick={() => setManualOpen((open) => !open)}
+      >
+        {t.wiz_manual_paths}
+      </button>
+      {manualOpen && (
+        <div className="wiz-manual-paths">
           <ModelPathRow
             label={t.side_sherpa_dir}
             listId="first-sherpa"
@@ -528,28 +552,15 @@ function ModelStep({
             suggestions={models.sherpa_folders}
             onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
           />
-        </>
-      ) : (
-        <ModelPathRow
-          label={t.side_vosk_folder}
-          listId="first-vosk"
-          value={stt.model_path ?? ""}
-          suggestions={models.vosk_folders}
-          onChange={(v) => set(["stt", "model_path"], v)}
-        />
+          <ModelPathRow
+            label={t.adv_silero}
+            listId="first-vad"
+            value={vad.model_path ?? ""}
+            suggestions={models.vad_onnx}
+            onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
+          />
+        </div>
       )}
-      <ModelPathRow
-        label={t.adv_silero}
-        listId="first-vad"
-        value={vad.model_path ?? ""}
-        suggestions={models.vad_onnx}
-        onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
-      />
-
-      <div className="row" style={{ marginTop: 8 }}>
-        <span>{t.wiz_model_status}</span>
-        <span className="val">{modelStatusLabel(snap.stt_model_status, t)}</span>
-      </div>
     </div>
   );
 }
@@ -569,16 +580,16 @@ function ProfileStep({
       <div className="modal-section-heading">{t.wiz_profile_heading}</div>
       <p className="modal-subtitle">{t.wiz_profile_hint}</p>
       {profiles.length === 0 && <p className="modal-subtitle">{t.wiz_no_profiles}</p>}
-      <div role="radiogroup" aria-label={t.wiz_profile_heading}>
+      <div className="wiz-profile-list" role="radiogroup" aria-label={t.wiz_profile_heading}>
         {profiles.map((p) => (
-          <label key={p.id} className="row" style={{ cursor: "pointer" }}>
+          <label key={p.id} className="wiz-profile-option">
             <input
               type="radio"
               name="wizard-profile"
               checked={profileId === p.id}
               onChange={() => setProfileId(p.id)}
             />
-            <span style={{ marginLeft: 6 }}>{p.title ?? p.id}</span>
+            <span>{p.title ?? p.id}</span>
           </label>
         ))}
       </div>
@@ -621,7 +632,10 @@ function VoiceStep({
         <>
           <p className="modal-subtitle">{t.wiz_voice_hint(phrase)}</p>
           <p className="modal-subtitle">{t.wiz_voice_explain}</p>
-          <div className="log-body" style={{ maxHeight: 140, overflowY: "auto" }}>
+          {snap.last_error && (
+            <p className="modal-subtitle wiz-voice-error">{snap.last_error}</p>
+          )}
+          <div className="log-body wiz-voice-log">
             {interesting.length === 0 ? (
               <div className="log-event">{t.wiz_voice_waiting}</div>
             ) : (

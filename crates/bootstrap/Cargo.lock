@@ -386,6 +386,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bzip2"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49ecfb22d906f800d4fe833b6282cf4dc1c298f5057ca0b5445e5c209735ca47"
+dependencies = [
+ "bzip2-sys",
+]
+
+[[package]]
 name = "bzip2-sys"
 version = "0.1.13+1.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2214,6 +2223,7 @@ dependencies = [
 name = "mech-comm-infrastructure"
 version = "0.1.0"
 dependencies = [
+ "bzip2 0.5.2",
  "cpal",
  "crossbeam-channel",
  "mech-comm-application",
@@ -2225,6 +2235,7 @@ dependencies = [
  "serde_yaml",
  "sha2",
  "sherpa-onnx",
+ "tar",
  "tracing",
  "ureq 2.12.1",
  "vosk",
@@ -3797,7 +3808,7 @@ version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "21ac2c3342f826069bbf0be3578f9601f3802a1bff50bbced8230a15ec9eed8f"
 dependencies = [
- "bzip2",
+ "bzip2 0.4.4",
  "tar",
  "ureq 2.12.1",
 ]

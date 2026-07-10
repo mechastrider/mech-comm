@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { cancelAdvancedSettings, closeFirstRun } from "./api";
+import { cancelAdvancedSettings, dismissFirstRun } from "./api";
 import { AdvancedSettingsModal } from "./components/AdvancedSettingsModal";
 import { EventLog } from "./components/EventLog";
 import { ErrorBanner } from "./components/ErrorBanner";
@@ -45,7 +45,7 @@ function AppContent({ snap }: { snap: UiSnapshot | null }) {
         return;
       }
       if (e.key !== "Escape") return;
-      if (firstRunOpen) closeFirstRun();
+      if (firstRunOpen) dismissFirstRun();
       else if (advancedOpen) cancelAdvancedSettings();
     };
     window.addEventListener("keydown", onKey, true);

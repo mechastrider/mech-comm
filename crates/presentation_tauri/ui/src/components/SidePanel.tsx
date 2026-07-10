@@ -202,32 +202,19 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           open={sections.stt}
           onToggle={() => toggleSection("stt")}
         >
-          <Row label={t.side_engine} value={stt.engine ?? "vosk"} />
-          {stt.engine === "sherpa" ? (
-            <>
-              <Row label={t.side_mode} value={sherpa.mode ?? ""} />
-              <Row label={t.side_hotwords_mode} value={sherpa.hotwords_mode ?? ""} />
-              <Row label={t.side_language} value={sherpa.language ?? ""} />
-              <Row
-                label={t.side_sherpa_dir}
-                value={sherpa.model_dir || t.side_not_set}
-                warn={!sherpa.model_dir}
-              />
-              <Row
-                label={t.side_hotwords_score}
-                value={Number(sherpa.hotwords_score ?? 0).toFixed(2)}
-              />
-            </>
-          ) : (
-            <>
-              <Row label={t.side_language} value={stt.language ?? ""} />
-              <Row
-                label={t.side_vosk_folder}
-                value={stt.model_path || t.side_not_set}
-                warn={!stt.model_path}
-              />
-            </>
-          )}
+          <Row label={t.side_engine} value="sherpa" />
+          <Row label={t.side_mode} value={sherpa.mode ?? ""} />
+          <Row label={t.side_hotwords_mode} value={sherpa.hotwords_mode ?? ""} />
+          <Row label={t.side_language} value={sherpa.language ?? ""} />
+          <Row
+            label={t.side_sherpa_dir}
+            value={sherpa.model_dir || t.side_not_set}
+            warn={!sherpa.model_dir}
+          />
+          <Row
+            label={t.side_hotwords_score}
+            value={Number(sherpa.hotwords_score ?? 0).toFixed(2)}
+          />
         </Section>
 
         <Section

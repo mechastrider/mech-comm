@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::app_config::SherpaMode;
 use super::language::Language;
 use super::SttEngineKind;
 
@@ -12,6 +13,8 @@ use super::SttEngineKind;
 pub enum ArchiveKind {
     /// Zip archive containing a single top-level model directory.
     Zip,
+    /// Tar.bz2 archive containing a single top-level model directory.
+    TarBz2,
     /// A single file downloaded as-is.
     None,
 }
@@ -29,25 +32,25 @@ pub struct ModelDownloadSpec {
     pub sha256: Option<&'static str>,
 }
 
-const VOSK_SMALL_RU: ModelDownloadSpec = ModelDownloadSpec {
-    id: "vosk-small-ru-0.22",
-    engine: Some(SttEngineKind::Vosk),
-    language: Some(Language::Ru),
-    url: "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
-    archive: ArchiveKind::Zip,
-    target_name: "vosk-model-small-ru-0.22",
-    approx_bytes: 46_000_000,
+const SHERPA_STREAMING_EN: ModelDownloadSpec = ModelDownloadSpec {
+    id: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+    engine: Some(SttEngineKind::Sherpa),
+    language: Some(Language::En),
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
+    archive: ArchiveKind::TarBz2,
+    target_name: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+    approx_bytes: 303_000_000,
     sha256: None,
 };
 
-const VOSK_SMALL_EN_US: ModelDownloadSpec = ModelDownloadSpec {
-    id: "vosk-small-en-us-0.15",
-    engine: Some(SttEngineKind::Vosk),
-    language: Some(Language::En),
-    url: "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
-    archive: ArchiveKind::Zip,
-    target_name: "vosk-model-small-en-us-0.15",
-    approx_bytes: 41_000_000,
+const SHERPA_OFFLINE_RU: ModelDownloadSpec = ModelDownloadSpec {
+    id: "sherpa-onnx-small-zipformer-ru-2024-09-18",
+    engine: Some(SttEngineKind::Sherpa),
+    language: Some(Language::Ru),
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
+    archive: ArchiveKind::TarBz2,
+    target_name: "sherpa-onnx-small-zipformer-ru-2024-09-18",
+    approx_bytes: 107_000_000,
     sha256: None,
 };
 
@@ -62,7 +65,7 @@ const SILERO_VAD: ModelDownloadSpec = ModelDownloadSpec {
     sha256: None,
 };
 
-const BUILTIN_SPECS: &[ModelDownloadSpec] = &[VOSK_SMALL_RU, VOSK_SMALL_EN_US, SILERO_VAD];
+const BUILTIN_SPECS: &[ModelDownloadSpec] = &[SHERPA_STREAMING_EN, SHERPA_OFFLINE_RU, SILERO_VAD];
 
 pub fn builtin_model_specs() -> &'static [ModelDownloadSpec] {
     BUILTIN_SPECS
@@ -75,8 +78,22 @@ pub fn spec_by_id(id: &str) -> Option<&'static ModelDownloadSpec> {
 /// The STT model the wizard suggests for a given app language.
 pub fn suggested_stt_spec(lang: Language) -> &'static ModelDownloadSpec {
     match lang {
-        Language::Ru => &VOSK_SMALL_RU,
-        Language::En => &VOSK_SMALL_EN_US,
+        Language::Ru => &SHERPA_OFFLINE_RU,
+        Language::En => &SHERPA_STREAMING_EN,
+    }
+}
+
+/// Default Sherpa mode and install folder name for a given app language.
+pub fn suggested_sherpa_setup(lang: Language) -> (SherpaMode, &'static str) {
+    match lang {
+        Language::En => (
+            SherpaMode::StreamingTransducer,
+            "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+        ),
+        Language::Ru => (
+            SherpaMode::OfflineTransducer,
+            "sherpa-onnx-small-zipformer-ru-2024-09-18",
+        ),
     }
 }
 
@@ -98,6 +115,7 @@ mod tests {
         for lang in Language::ALL {
             let spec = suggested_stt_spec(lang);
             assert_eq!(spec.language, Some(lang));
+            assert_eq!(spec.engine, Some(SttEngineKind::Sherpa));
             assert!(spec.url.starts_with("https://"));
         }
     }
@@ -111,5 +129,26 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), builtin_model_specs().len());
+    }
+
+    #[test]
+    fn builtin_catalog_has_sherpa_models_and_vad_only() {
+        let specs = builtin_model_specs();
+        assert_eq!(specs.len(), 3);
+        assert!(specs.iter().any(|s| s.id == SHERPA_STREAMING_EN.id));
+        assert!(specs.iter().any(|s| s.id == SHERPA_OFFLINE_RU.id));
+        assert!(specs.iter().any(|s| s.id == SILERO_VAD.id));
+        assert!(!specs.iter().any(|s| s.id.contains("vosk")));
+    }
+
+    #[test]
+    fn suggested_sherpa_setup_maps_language_to_mode_and_dir() {
+        let (en_mode, en_dir) = suggested_sherpa_setup(Language::En);
+        assert_eq!(en_mode, SherpaMode::StreamingTransducer);
+        assert_eq!(en_dir, SHERPA_STREAMING_EN.target_name);
+
+        let (ru_mode, ru_dir) = suggested_sherpa_setup(Language::Ru);
+        assert_eq!(ru_mode, SherpaMode::OfflineTransducer);
+        assert_eq!(ru_dir, SHERPA_OFFLINE_RU.target_name);
     }
 }

@@ -13,9 +13,9 @@ config.bak.yaml
 *.dll
 *.pdb
 
-# User profiles (system profiles *.default.json are tracked)
+# User profiles (system profiles *.default.*.json are tracked)
 /profiles/*.json
-!/profiles/*.default.json
+!/profiles/*.default.*.json
 
 # Node / npm / frontend tooling
 node_modules/

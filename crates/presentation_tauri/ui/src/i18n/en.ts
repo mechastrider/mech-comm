@@ -164,12 +164,12 @@ export const en = {
   adv_delay: "delay ms",
 
   // FirstRunModal
-  wiz_title: "WELCOME TO MECH-COMM",
-  wiz_subtitle: "Quick setup: microphone, STT folder, and Silero VAD ONNX.",
+  wiz_title: "SETUP",
   wiz_finish: "FINISH",
-  wiz_skip: "SKIP",
+  wiz_setup_later: "Set up later",
+  wiz_finish_disabled_reason: "Download or select a speech model first",
   wiz_mic_heading: "MICROPHONE",
-  wiz_paths_heading: "MODEL PATHS",
+  wiz_paths_heading: "SPEECH MODEL",
   wiz_status_heading: "STATUS",
   wiz_model_status: "Model status",
   wiz_model_unknown: "Unknown",
@@ -188,7 +188,7 @@ export const en = {
   wiz_mic_hint: "Pick your microphone and say something — the level meter should react.",
   wiz_mic_level: "Input level",
   wiz_model_hint:
-    "The app can download the recommended speech model and voice detector for you.",
+    "Download the recommended Sherpa speech model and Silero voice detector for your language.",
   wiz_download: "DOWNLOAD",
   wiz_download_stt: (name: string, mb: number) => `Speech model: ${name} (~${mb} MB)`,
   wiz_download_vad: (name: string) => `Voice detector: ${name}`,

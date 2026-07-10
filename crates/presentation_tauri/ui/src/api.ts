@@ -29,7 +29,10 @@ export const applyRiskySettings = (draft: AppConfig) =>
 export const beginFirstRunIfNeeded = () => invoke<void>("begin_first_run_if_needed");
 export const completeFirstRun = (draft: AppConfig) =>
   invoke<void>("complete_first_run", { draft });
-export const closeFirstRun = () => invoke<void>("close_first_run");
+export const dismissFirstRun = () => invoke<void>("dismiss_first_run");
+export const skipFirstRun = () => invoke<void>("skip_first_run");
+export const updateFirstRunDraft = (draft: AppConfig) =>
+  invoke<void>("update_first_run_draft", { draft });
 
 export const changeLanguage = (language: "en" | "ru") =>
   invoke<void>("change_language", { language });

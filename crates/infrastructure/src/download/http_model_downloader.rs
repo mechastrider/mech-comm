@@ -164,6 +164,54 @@ impl HttpModelDownloader {
         Ok(())
     }
 
+    fn is_safe_archive_path(path: &Path) -> bool {
+        !path.is_absolute()
+            && !path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+    }
+
+    fn extract_tar_bz2(
+        archive_path: &Path,
+        staging_dir: &Path,
+        on_progress: &ProgressCallback,
+        cancel: &AtomicBool,
+    ) -> AppResult<()> {
+        on_progress(ModelDownloadProgress {
+            phase: ModelDownloadPhase::Extracting,
+            received: 0,
+            total: None,
+        });
+        let file = fs::File::open(archive_path)
+            .map_err(|e| Self::err(format!("failed to open archive: {e}")))?;
+        let decoder = bzip2::read::BzDecoder::new(file);
+        let mut archive = tar::Archive::new(decoder);
+        for entry in archive
+            .entries()
+            .map_err(|e| Self::err(format!("failed to read tar archive: {e}")))?
+        {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Self::cancelled());
+            }
+            let mut entry =
+                entry.map_err(|e| Self::err(format!("failed to read tar entry: {e}")))?;
+            let rel_path = entry
+                .path()
+                .map_err(|e| Self::err(format!("failed to read tar entry path: {e}")))?
+                .into_owned();
+            if !Self::is_safe_archive_path(&rel_path) {
+                return Err(Self::err(format!(
+                    "tar entry has unsafe path: {}",
+                    rel_path.display()
+                )));
+            }
+            entry
+                .unpack_in(staging_dir)
+                .map_err(|e| Self::err(format!("failed to extract {}: {e}", rel_path.display())))?;
+        }
+        Ok(())
+    }
+
     /// The zip may either contain the model dir as its single top-level
     /// entry (vosk layout) or the files directly; normalize to a directory
     /// whose contents are the model.
@@ -222,6 +270,14 @@ impl ModelDownloader for HttpModelDownloader {
                     fs::create_dir_all(&staging_dir)
                         .map_err(|e| Self::err(format!("failed to create staging dir: {e}")))?;
                     Self::extract_zip(&part_path, &staging_dir, &on_progress, &cancel)?;
+                    let root = Self::extracted_model_root(&staging_dir)?;
+                    fs::rename(&root, &target)
+                        .map_err(|e| Self::err(format!("failed to install model dir: {e}")))?;
+                }
+                ArchiveKind::TarBz2 => {
+                    fs::create_dir_all(&staging_dir)
+                        .map_err(|e| Self::err(format!("failed to create staging dir: {e}")))?;
+                    Self::extract_tar_bz2(&part_path, &staging_dir, &on_progress, &cancel)?;
                     let root = Self::extracted_model_root(&staging_dir)?;
                     fs::rename(&root, &target)
                         .map_err(|e| Self::err(format!("failed to install model dir: {e}")))?;
@@ -306,6 +362,81 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("unsafe path"), "{err}");
+    }
+
+    #[test]
+    fn extract_tar_bz2_installs_single_root_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("m.tar.bz2");
+        {
+            let file = fs::File::create(&archive_path).unwrap();
+            let encoder = bzip2::write::BzEncoder::new(file, bzip2::Compression::fast());
+            let mut builder = tar::Builder::new(encoder);
+            let data = b"model-data";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "model-root/am.bin", &data[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let staging = dir.path().join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        HttpModelDownloader::extract_tar_bz2(
+            &archive_path,
+            &staging,
+            &noop_progress(),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let root = HttpModelDownloader::extracted_model_root(&staging).unwrap();
+        assert!(root.ends_with("model-root"));
+        assert!(root.join("am.bin").exists());
+    }
+
+    #[test]
+    fn tar_archive_path_safety_rejects_traversal() {
+        assert!(!HttpModelDownloader::is_safe_archive_path(Path::new(
+            "../evil.txt"
+        )));
+        assert!(!HttpModelDownloader::is_safe_archive_path(Path::new(
+            "foo/../../etc/passwd"
+        )));
+        assert!(HttpModelDownloader::is_safe_archive_path(Path::new(
+            "model-root/am.bin"
+        )));
+    }
+
+    #[test]
+    fn cancel_flag_aborts_tar_bz2_extract() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("m.tar.bz2");
+        {
+            let file = fs::File::create(&archive_path).unwrap();
+            let encoder = bzip2::write::BzEncoder::new(file, bzip2::Compression::fast());
+            let mut builder = tar::Builder::new(encoder);
+            let data = b"data";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "a.txt", &data[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let staging = dir.path().join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let err = HttpModelDownloader::extract_tar_bz2(
+            &archive_path,
+            &staging,
+            &noop_progress(),
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("cancelled"), "{err}");
     }
 
     #[test]

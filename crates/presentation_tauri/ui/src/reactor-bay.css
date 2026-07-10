@@ -580,8 +580,6 @@ body {
 .system-nominal { color: var(--rb-safe); }
 .system-fault { color: var(--rb-danger); }
 
-.modal-overlay::backdrop { background: rgb(3 5 6 / 0.82); backdrop-filter: blur(2px); }
-
 .modal-panel {
   border: 2px solid var(--rb-heat-dim);
   border-radius: 0;
@@ -598,6 +596,11 @@ body {
 
 .modal-panel:has(.command-reference) {
   width: min(62rem, calc(100vw - 3rem));
+}
+
+.modal-panel:has(.wizard-footer-actions),
+.modal-panel.wizard-modal {
+  width: min(44rem, calc(100vw - 2rem));
 }
 
 .command-reference {
@@ -839,6 +842,7 @@ body {
 
 @media (max-width: 620px) {
   .modal-panel:has(.command-reference) { width: calc(100vw - 1rem); }
+  .modal-panel:has(.wizard-footer-actions) { width: calc(100vw - 1rem); }
   .command-entry-head { grid-template-columns: 1fr; }
   .command-entry-head p { grid-column: 1; }
   .command-action-badge { justify-self: start; }

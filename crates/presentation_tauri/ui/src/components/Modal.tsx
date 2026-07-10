@@ -1,15 +1,16 @@
 import {
   useEffect,
   useId,
-  useRef,
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { useI18n } from "../i18n";
 
 /// Modal shell: dimmed overlay, bordered panel, header with a CLOSE button.
-/// Mirrors egui's `Modal` + `modal_header`.
+/// Portals to document.body so position:fixed centers against the viewport
+/// (WebView2 treats fixed inside .bezel + overflow/isolation as clipped).
 export function Modal({
   title,
   subtitle,
@@ -17,6 +18,7 @@ export function Modal({
   children,
   footer,
   initialFocusRef,
+  panelClassName,
 }: {
   title: string;
   subtitle?: string;
@@ -24,38 +26,45 @@ export function Modal({
   children: ReactNode;
   footer: ReactNode;
   initialFocusRef?: RefObject<HTMLElement>;
+  panelClassName?: string;
 }) {
   const { t } = useI18n();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-      initialFocusRef?.current?.focus();
-    }
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [initialFocusRef]);
-
-  return (
-    <dialog
-      aria-labelledby={titleId}
-      className="modal-overlay"
-      ref={dialogRef}
-      onCancel={(event) => {
+    initialFocusRef?.current?.focus();
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
         event.preventDefault();
         onClose();
-      }}
-      onClick={(event) => {
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      previouslyFocused?.focus?.();
+    };
+  }, [initialFocusRef, onClose]);
+
+  return createPortal(
+    <div
+      className="modal-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel">
+      <div
+        className={["modal-panel", panelClassName].filter(Boolean).join(" ")}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <div className="modal-head">
-          <h2 className="modal-title" id={titleId}>{title}</h2>
+          <h2 className="modal-title" id={titleId}>
+            {title}
+          </h2>
           <button className="btn-physical" type="button" onClick={onClose}>
             {t.modal_close}
           </button>
@@ -65,7 +74,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         <div className="modal-footer">{footer}</div>
       </div>
-    </dialog>
+    </div>,
+    document.body,
   );
 }
 

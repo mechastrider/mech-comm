@@ -19,9 +19,15 @@ pub enum AppUiCommand {
         draft: AppConfig,
         now_secs: f64,
     },
-    /// Skip/close first-run wizard without applying draft; marks first-run completed.
-    CloseFirstRun {
+    /// Close the wizard for this session only; does not mark first-run completed.
+    DismissFirstRun,
+    /// Skip setup: close wizard and mark first-run completed without applying the draft.
+    SkipFirstRun {
         now_secs: f64,
+    },
+    /// Sync the in-wizard draft into view state (e.g. after model path changes).
+    UpdateFirstRunDraft {
+        draft: AppConfig,
     },
     ApplyRiskySettings {
         draft: AppConfig,
@@ -113,6 +119,18 @@ pub fn apply_finish_first_run(state: &mut AppViewState, draft: AppConfig) {
     state.first_run_wizard_open = false;
     state.first_run_draft = None;
     state.settings_draft = draft;
+}
+
+pub fn apply_dismiss_first_run(state: &mut AppViewState) {
+    state.first_run_wizard_open = false;
+    state.first_run_draft = None;
+}
+
+pub fn apply_update_first_run_draft(state: &mut AppViewState, draft: AppConfig) {
+    state.settings_draft = draft.clone();
+    if state.first_run_wizard_open {
+        state.first_run_draft = Some(draft);
+    }
 }
 
 pub fn sync_discard_draft_to_view(state: &mut AppViewState, draft: AppConfig) {
@@ -363,6 +381,36 @@ mod tests {
                 .ui
                 .first_run_completed
         );
+    }
+
+    #[test]
+    fn apply_dismiss_first_run_closes_without_clearing_completed_flag() {
+        let mut state = AppViewState::default();
+        let mut draft = AppConfig::default();
+        draft.ui.first_run_completed = false;
+        apply_begin_first_run(&mut state, draft);
+
+        apply_dismiss_first_run(&mut state);
+
+        assert!(!state.first_run_wizard_open);
+        assert!(state.first_run_draft.is_none());
+        assert!(!state.settings_draft.ui.first_run_completed);
+    }
+
+    #[test]
+    fn apply_update_first_run_draft_syncs_open_wizard_buffer() {
+        let mut state = AppViewState::default();
+        apply_begin_first_run(&mut state, AppConfig::default());
+        let mut draft = AppConfig::default();
+        draft.stt.sherpa.model_dir = "wizard-path".into();
+
+        apply_update_first_run_draft(&mut state, draft.clone());
+
+        assert_eq!(
+            state.first_run_draft.as_ref().unwrap().stt.sherpa.model_dir,
+            "wizard-path"
+        );
+        assert_eq!(state.settings_draft.stt.sherpa.model_dir, "wizard-path");
     }
 
     #[test]

@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use mech_comm_application::dto::{
-    settings_policy, AppConfig, DiagnosticEvent, Language, PipelineEvent, SttConfig, SttEngineKind,
-    SttModelStatus,
+    model_catalog, settings_policy, AppConfig, DiagnosticEvent, Language, PipelineEvent, SttConfig,
+    SttEngineKind, SttModelStatus,
 };
 use mech_comm_application::ports::{
     AudioCapture, EventSink, ModelDownloadPhase, ModelDownloader, NoopRuntimeDiagnostics,
@@ -18,9 +18,10 @@ use mech_comm_application::use_cases::{
 
 use crate::app_ui_command::{
     apply_apply_job_failure, apply_apply_job_success, apply_begin_first_run,
-    apply_close_advanced_settings, apply_dismiss_last_error, apply_event_log_filter,
-    apply_event_to_stages, apply_finish_first_run, apply_open_advanced_settings, apply_start_error,
-    apply_start_running, apply_stop, clear_last_error, report_recoverable_error,
+    apply_close_advanced_settings, apply_dismiss_first_run, apply_dismiss_last_error,
+    apply_event_log_filter, apply_event_to_stages, apply_finish_first_run,
+    apply_open_advanced_settings, apply_start_error, apply_start_running, apply_stop,
+    apply_update_first_run_draft, clear_last_error, report_recoverable_error,
     sync_discard_draft_to_view, AppUiCommand,
 };
 use crate::app_view_state::{AppViewState, ApplyJob, EventFilter, PipelineStatus, SharedViewState};
@@ -281,10 +282,12 @@ impl UiController {
             AppUiCommand::CloseAdvancedSettings => self.close_advanced_settings_modal(),
             AppUiCommand::BeginFirstRunIfNeeded => self.begin_first_run_if_needed(),
             AppUiCommand::CompleteFirstRun { draft, now_secs } => {
-                self.apply_risky_settings(draft);
-                self.close_first_run(now_secs);
+                self.apply_risky_settings(draft.clone());
+                self.mark_first_run_complete(now_secs, draft);
             }
-            AppUiCommand::CloseFirstRun { now_secs } => self.close_first_run(now_secs),
+            AppUiCommand::DismissFirstRun => self.dismiss_first_run(),
+            AppUiCommand::SkipFirstRun { now_secs } => self.skip_first_run(now_secs),
+            AppUiCommand::UpdateFirstRunDraft { draft } => self.update_first_run_draft(draft),
             AppUiCommand::ApplyRiskySettings { draft } => self.apply_risky_settings(draft),
             AppUiCommand::ChangeLanguage { language } => self.change_language(language),
             AppUiCommand::CancelAdvancedSettings => {
@@ -378,6 +381,16 @@ impl UiController {
         draft.language = language;
         draft.stt.language = language.code().to_string();
         draft.stt.sherpa.language = language.code().to_string();
+        let spec = model_catalog::suggested_stt_spec(language);
+        let (mode, _) = model_catalog::suggested_sherpa_setup(language);
+        draft.stt.engine = SttEngineKind::Sherpa;
+        draft.stt.sherpa.mode = mode;
+        let suggested_path = model_catalog::default_install_path(spec);
+        let current = draft.stt.sherpa.model_dir.trim();
+        // Only replace empty paths or stock suggested folders — keep custom dirs.
+        if current.is_empty() || is_known_suggested_sherpa_dir(current) {
+            draft.stt.sherpa.model_dir = suggested_path;
+        }
         {
             let mut s = self.write_view();
             s.pending_language_reload = true;
@@ -554,7 +567,12 @@ impl UiController {
         }
     }
 
-    fn close_first_run(&self, now_secs: f64) {
+    fn dismiss_first_run(&self) {
+        let mut s = self.write_view();
+        apply_dismiss_first_run(&mut s);
+    }
+
+    fn skip_first_run(&self, now_secs: f64) {
         let mut ui = self
             .deps
             .settings
@@ -564,13 +582,26 @@ impl UiController {
         ui.first_run_completed = true;
         let _ = self.deps.settings.set_ui_preferences(ui, now_secs);
         let mut s = self.write_view();
-        if let Ok(d) = self.deps.settings.draft_snapshot() {
-            apply_finish_first_run(&mut s, d);
-        } else {
-            let mut draft = s.settings_draft.clone();
-            draft.ui.first_run_completed = true;
-            apply_finish_first_run(&mut s, draft);
+        apply_dismiss_first_run(&mut s);
+        s.settings_draft.ui.first_run_completed = true;
+    }
+
+    fn mark_first_run_complete(&self, now_secs: f64, draft: AppConfig) {
+        let mut ui = draft.ui.clone();
+        ui.first_run_completed = true;
+        let _ = self.deps.settings.set_ui_preferences(ui, now_secs);
+        let mut s = self.write_view();
+        let mut finished = draft;
+        finished.ui.first_run_completed = true;
+        apply_finish_first_run(&mut s, finished);
+    }
+
+    fn update_first_run_draft(&self, draft: AppConfig) {
+        {
+            let mut s = self.write_view();
+            apply_update_first_run_draft(&mut s, draft.clone());
         }
+        self.refresh_stt_model_status_for(&draft.stt);
     }
 
     fn persist_event_log_filter(&self, filter: EventFilter, now_secs: f64) {
@@ -1010,6 +1041,19 @@ fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModel
     }
 }
 
+/// True when `path` is empty of meaning or still points at a stock suggested
+/// Sherpa install folder (so language switches may safely retarget it).
+fn is_known_suggested_sherpa_dir(path: &str) -> bool {
+    let normalized = path.replace('\\', "/").trim_end_matches('/').to_string();
+    Language::ALL.iter().any(|&lang| {
+        let suggested =
+            model_catalog::default_install_path(model_catalog::suggested_stt_spec(lang));
+        let suggested_norm = suggested.replace('\\', "/");
+        let (_, folder) = model_catalog::suggested_sherpa_setup(lang);
+        normalized == suggested_norm || normalized.ends_with(&format!("/{folder}"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, RwLock};
@@ -1317,5 +1361,84 @@ mod tests {
             controller.settings().apply_state_snapshot().unwrap(),
             mech_comm_application::dto::SettingsApplyState::Idle
         );
+    }
+
+    #[test]
+    fn dismiss_first_run_closes_wizard_without_marking_completed() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let mut cfg = AppConfig::default();
+        cfg.ui.first_run_completed = false;
+        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+
+        controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
+        assert!(view_state.read().unwrap().first_run_wizard_open);
+
+        controller.handle(AppUiCommand::DismissFirstRun);
+
+        let s = view_state.read().unwrap();
+        assert!(!s.first_run_wizard_open);
+        assert!(s.first_run_draft.is_none());
+        assert!(
+            !controller
+                .settings()
+                .active_snapshot()
+                .unwrap()
+                .ui
+                .first_run_completed
+        );
+    }
+
+    #[test]
+    fn skip_first_run_marks_completed_without_wizard_draft() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let mut cfg = AppConfig::default();
+        cfg.ui.first_run_completed = false;
+        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+
+        controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
+        {
+            let mut s = view_state.write().unwrap();
+            if let Some(d) = s.first_run_draft.as_mut() {
+                d.stt.sherpa.model_dir = "wizard-only-path".into();
+            }
+        }
+
+        controller.handle(AppUiCommand::SkipFirstRun { now_secs: 1.0 });
+
+        let s = view_state.read().unwrap();
+        assert!(!s.first_run_wizard_open);
+        assert!(
+            controller
+                .settings()
+                .active_snapshot()
+                .unwrap()
+                .ui
+                .first_run_completed
+        );
+        assert_ne!(
+            controller
+                .settings()
+                .active_snapshot()
+                .unwrap()
+                .stt
+                .sherpa
+                .model_dir,
+            "wizard-only-path"
+        );
+    }
+
+    #[test]
+    fn begin_first_run_if_needed_opens_when_not_completed() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let mut cfg = AppConfig::default();
+        cfg.ui.first_run_completed = false;
+        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+
+        controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
+
+        assert!(view_state.read().unwrap().first_run_wizard_open);
     }
 }

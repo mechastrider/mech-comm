@@ -9,18 +9,20 @@ audio:
   frame_ms: 30
 
 stt:
-  # Движок распознавания: vosk (Cargo feature `vosk`) или sherpa (Cargo feature `sherpa`).
-  engine: vosk
-  model_path: ./models/vosk-model-small-ru-0.22
+  # Движок распознавания: sherpa (рекомендуется, Cargo feature `sherpa`) или vosk (Cargo feature `vosk`).
+  # Рекомендуемые модели: EN — sherpa-onnx-streaming-zipformer-en-2023-06-26 (streaming_transducer),
+  # RU — sherpa-onnx-small-zipformer-ru-2024-09-18 (offline_transducer). См. docs/SHERPA_ONNX.md.
+  engine: sherpa
+  model_path: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
   language: ru
   sherpa:
-    mode: streaming_transducer
-    model_dir: ./models/sherpa-onnx-streaming-model
+    mode: offline_transducer
+    model_dir: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
     language: ru
     num_threads: 2
     decoding_method: greedy_search
     # Вес буста хотвордов при декодировании (выше — сильнее тянет к фразам из списка).
-    hotwords_score: 2.5
+    hotwords_score: 1.5
     # Гранулярность хотвордов: words / chars. Подробнее — docs/dev/STT_COMPOUND_ISSUES_AND_OPTIONS.md
     hotwords_mode: words
 

@@ -165,12 +165,12 @@ export const ru: Dict = {
   adv_delay: "задержка, мс",
 
   // FirstRunModal
-  wiz_title: "ДОБРО ПОЖАЛОВАТЬ В MECH-COMM",
-  wiz_subtitle: "Быстрая настройка: микрофон, папка STT и Silero VAD ONNX.",
+  wiz_title: "НАСТРОЙКА",
   wiz_finish: "ГОТОВО",
-  wiz_skip: "ПРОПУСТИТЬ",
+  wiz_setup_later: "Настроить позже",
+  wiz_finish_disabled_reason: "Сначала скачайте или укажите модель распознавания",
   wiz_mic_heading: "МИКРОФОН",
-  wiz_paths_heading: "ПУТИ МОДЕЛЕЙ",
+  wiz_paths_heading: "МОДЕЛЬ РАСПОЗНАВАНИЯ",
   wiz_status_heading: "СТАТУС",
   wiz_model_status: "Статус модели",
   wiz_model_unknown: "Неизвестно",
@@ -189,7 +189,7 @@ export const ru: Dict = {
   wiz_mic_hint: "Выберите микрофон и скажите что-нибудь — индикатор уровня должен отреагировать.",
   wiz_mic_level: "Уровень сигнала",
   wiz_model_hint:
-    "Приложение может само скачать рекомендуемую модель распознавания и детектор речи.",
+    "Скачайте рекомендуемую модель Sherpa и детектор речи Silero для выбранного языка.",
   wiz_download: "СКАЧАТЬ",
   wiz_download_stt: (name: string, mb: number) => `Модель распознавания: ${name} (~${mb} МБ)`,
   wiz_download_vad: (name: string) => `Детектор речи: ${name}`,

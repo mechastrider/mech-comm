@@ -2,17 +2,22 @@ import { useState } from "react";
 
 import { applyRiskySettings, cancelAdvancedSettings } from "../api";
 import { setIn, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
-import { useI18n } from "../i18n";
+import { normalizeLang, useI18n, type LangCode } from "../i18n";
 import { useModelSuggestions } from "../store";
 import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
 import { Modal, ModelPathRow, Slider } from "./Modal";
 
 const KB_MODES = ["vk", "scan_code", "scan_code_with_extended"];
-const SHERPA_MODES = [
-  "streaming_transducer",
-  "offline_transducer",
-  "offline_sense_voice",
-];
+
+const SHERPA_MODE_BY_LANG: Record<LangCode, string> = {
+  en: "streaming_transducer",
+  ru: "offline_transducer",
+};
+
+function alignSherpaModeForLanguage(draft: AppConfig, language: string): AppConfig {
+  const lang = normalizeLang(language);
+  return setIn(draft, ["stt", "sherpa", "mode"], SHERPA_MODE_BY_LANG[lang]);
+}
 
 /// Advanced Settings modal: edits a local AppConfig draft and applies the risky
 /// parameters via apply_risky_settings. Mirrors egui `advanced_settings_window`.
@@ -28,13 +33,11 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
   const vad = draft.vad ?? {};
   const audio = draft.audio ?? {};
   const kb = draft.keyboard ?? {};
-  // Compare against the baseline the modal opened with, not the live active
-  // config, so the warning reflects the operator's own edits.
   const dirty = riskyDiffers(draft, seed);
 
-  // Clamp risky numeric fields to their valid ranges before applying.
   const sanitize = (d: AppConfig): AppConfig => {
     const out = structuredClone(d);
+    out.stt.engine = "sherpa";
     if (out.stt?.sherpa) {
       out.stt.sherpa.num_threads = clampInt(out.stt.sherpa.num_threads, 1, 16, 1);
       out.stt.sherpa.hotwords_score = clampNum(
@@ -47,16 +50,28 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
     return out;
   };
 
+  const setSherpaLanguage = (language: string) => {
+    const code = normalizeLang(language);
+    setDraft((d) => {
+      let next = setIn(d, ["language"], code);
+      next = setIn(next, ["stt", "language"], code);
+      next = setIn(next, ["stt", "sherpa", "language"], code);
+      return alignSherpaModeForLanguage(next, code);
+    });
+  };
+
   const footer = (
     <>
       <button
         className="btn-physical btn-start"
+        type="button"
         onClick={() => applyRiskySettings(sanitize(draft))}
       >
         {t.adv_apply}
       </button>
       <button
         className="btn-physical btn-stop"
+        type="button"
         onClick={() => cancelAdvancedSettings()}
       >
         {t.adv_cancel}
@@ -78,123 +93,83 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
       <div className="adv-section">
         <div className="modal-section-heading">{t.adv_stt_heading}</div>
         <div className="adv-row">
-          <label>{t.side_engine}</label>
+          <label>{t.side_language}</label>
           <select
             className="selector"
-            value={stt.engine ?? "vosk"}
-            onChange={(e) => set(["stt", "engine"], e.target.value)}
+            value={normalizeLang(sherpa.language ?? draft.language ?? "en")}
+            onChange={(e) => setSherpaLanguage(e.target.value)}
           >
-            <option value="vosk">vosk</option>
-            <option value="sherpa">sherpa</option>
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
           </select>
         </div>
-        {stt.engine === "sherpa" ? (
-          <>
-            <div className="adv-row">
-              <label>{t.side_mode}</label>
-              <select
-                className="selector"
-                value={sherpa.mode ?? SHERPA_MODES[0]}
-                onChange={(e) => set(["stt", "sherpa", "mode"], e.target.value)}
-              >
-                {SHERPA_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <ModelPathRow
-              label={t.side_sherpa_dir}
-              listId="adv-sherpa"
-              value={sherpa.model_dir ?? ""}
-              suggestions={models.sherpa_folders}
-              onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
-            />
-            <div className="adv-row">
-              <label>{t.side_language}</label>
-              <input
-                className="adv-text"
-                value={sherpa.language ?? ""}
-                onChange={(e) => set(["stt", "sherpa", "language"], e.target.value)}
-              />
-            </div>
-            <div className="adv-row">
-              <label>{t.adv_threads}</label>
-              <input
-                className="adv-text"
-                type="number"
-                min={1}
-                max={16}
-                value={sherpa.num_threads ?? 1}
-                onChange={(e) =>
-                  set(
-                    ["stt", "sherpa", "num_threads"],
-                    numOr(e.target.value, sherpa.num_threads ?? 1),
-                  )
-                }
-              />
-            </div>
-            <div className="adv-row">
-              <label>{t.adv_decoding}</label>
-              <input
-                className="adv-text"
-                value={sherpa.decoding_method ?? ""}
-                onChange={(e) =>
-                  set(["stt", "sherpa", "decoding_method"], e.target.value)
-                }
-              />
-            </div>
-            <div className="adv-row">
-              <label>{t.side_hotwords_mode}</label>
-              <select
-                className="selector"
-                value={sherpa.hotwords_mode ?? "words"}
-                onChange={(e) =>
-                  set(["stt", "sherpa", "hotwords_mode"], e.target.value)
-                }
-              >
-                <option value="phrases">phrases</option>
-                <option value="words">words</option>
-              </select>
-            </div>
-            <div className="adv-row">
-              <label>{t.side_hotwords_score}</label>
-              <input
-                className="adv-text"
-                type="number"
-                step={0.05}
-                min={0}
-                max={20}
-                value={sherpa.hotwords_score ?? 0}
-                onChange={(e) =>
-                  set(
-                    ["stt", "sherpa", "hotwords_score"],
-                    numOr(e.target.value, sherpa.hotwords_score ?? 0),
-                  )
-                }
-              />
-            </div>
-          </>
-        ) : (
-          <>
-            <ModelPathRow
-              label={t.side_vosk_folder}
-              listId="adv-vosk"
-              value={stt.model_path ?? ""}
-              suggestions={models.vosk_folders}
-              onChange={(v) => set(["stt", "model_path"], v)}
-            />
-            <div className="adv-row">
-              <label>{t.side_language}</label>
-              <input
-                className="adv-text"
-                value={stt.language ?? ""}
-                onChange={(e) => set(["stt", "language"], e.target.value)}
-              />
-            </div>
-          </>
-        )}
+        <div className="adv-row">
+          <label>{t.side_mode}</label>
+          <span className="val">{sherpa.mode ?? SHERPA_MODE_BY_LANG.en}</span>
+        </div>
+        <ModelPathRow
+          label={t.side_sherpa_dir}
+          listId="adv-sherpa"
+          value={sherpa.model_dir ?? ""}
+          suggestions={models.sherpa_folders}
+          onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
+        />
+        <div className="adv-row">
+          <label>{t.adv_threads}</label>
+          <input
+            className="adv-text"
+            type="number"
+            min={1}
+            max={16}
+            value={sherpa.num_threads ?? 1}
+            onChange={(e) =>
+              set(
+                ["stt", "sherpa", "num_threads"],
+                numOr(e.target.value, sherpa.num_threads ?? 1),
+              )
+            }
+          />
+        </div>
+        <div className="adv-row">
+          <label>{t.adv_decoding}</label>
+          <input
+            className="adv-text"
+            value={sherpa.decoding_method ?? ""}
+            onChange={(e) =>
+              set(["stt", "sherpa", "decoding_method"], e.target.value)
+            }
+          />
+        </div>
+        <div className="adv-row">
+          <label>{t.side_hotwords_mode}</label>
+          <select
+            className="selector"
+            value={sherpa.hotwords_mode ?? "words"}
+            onChange={(e) =>
+              set(["stt", "sherpa", "hotwords_mode"], e.target.value)
+            }
+          >
+            <option value="phrases">phrases</option>
+            <option value="words">words</option>
+          </select>
+        </div>
+        <div className="adv-row">
+          <label>{t.side_hotwords_score}</label>
+          <input
+            className="adv-text"
+            type="number"
+            step={0.05}
+            min={0}
+            max={20}
+            value={sherpa.hotwords_score ?? 0}
+            onChange={(e) =>
+              set(
+                ["stt", "sherpa", "hotwords_score"],
+                numOr(e.target.value, sherpa.hotwords_score ?? 0),
+              )
+            }
+          />
+        </div>
       </div>
 
       <div className="adv-section">

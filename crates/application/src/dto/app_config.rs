@@ -120,7 +120,7 @@ fn default_language() -> String {
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            engine: SttEngineKind::Vosk,
+            engine: SttEngineKind::Sherpa,
             model_path: String::new(),
             language: default_language(),
             sherpa: SherpaConfig::default(),
@@ -131,8 +131,8 @@ impl Default for SttConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum SttEngineKind {
-    #[default]
     Vosk,
+    #[default]
     Sherpa,
 }
 
@@ -378,7 +378,7 @@ impl Default for AppConfig {
             audio: AudioConfig::default(),
             vad: VadConfig::default(),
             stt: SttConfig {
-                engine: SttEngineKind::Vosk,
+                engine: SttEngineKind::Sherpa,
                 model_path: String::new(),
                 language: "ru".into(),
                 sherpa: SherpaConfig::default(),
@@ -530,6 +530,7 @@ mod tests {
         assert_eq!(config.stt.sherpa.decoding_method, "greedy_search");
         assert_eq!(config.stt.sherpa.hotwords_score, 2.5);
         assert_eq!(config.stt.sherpa.hotwords_mode, SherpaHotwordsMode::Words);
+        assert_eq!(config.stt.engine, SttEngineKind::Sherpa);
     }
 
     #[test]
