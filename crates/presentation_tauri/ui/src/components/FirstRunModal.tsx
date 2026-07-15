@@ -4,13 +4,11 @@ import {
   applyRiskySettings,
   cancelModelDownload,
   changeDevice,
-  changeLanguage,
   changeProfile,
   completeFirstRun,
   dismissFirstRun,
   listModelDownloads,
   listProfileSummaries,
-  skipFirstRun,
   startListening,
   startModelDownload,
   stopListening,
@@ -22,7 +20,7 @@ import {
 import { setIn } from "../draft";
 import { I18nProvider, normalizeLang, useI18n, type Dict, type LangCode, LANGUAGES } from "../i18n";
 import { useModelSuggestions } from "../store";
-import type { AppConfig, SttModelStatus, UiSnapshot } from "../types";
+import type { AppConfig, ModelReadinessStatus, UiSnapshot } from "../types";
 import { PIPELINE_EVENT_TYPE, statusIsRunning } from "../types";
 import { Modal, ModelPathRow } from "./Modal";
 
@@ -68,7 +66,7 @@ function applySherpaLanguageSetup(draft: AppConfig, code: LangCode): AppConfig {
   return next;
 }
 
-function modelStatusLabel(status: SttModelStatus, t: Dict): string {
+function modelStatusLabel(status: ModelReadinessStatus, t: Dict): string {
   switch (status) {
     case "Checking":
       return t.wiz_model_checking;
@@ -83,7 +81,7 @@ function modelStatusLabel(status: SttModelStatus, t: Dict): string {
   }
 }
 
-const STEPS = ["language", "microphone", "model", "profile", "voice"] as const;
+const STEPS = ["language", "model", "profile", "microphone", "voice"] as const;
 type Step = (typeof STEPS)[number];
 
 const TEST_PHRASE: Record<LangCode, string> = {
@@ -91,9 +89,9 @@ const TEST_PHRASE: Record<LangCode, string> = {
   ru: "весь отряд атакуй",
 };
 
-/// First-run wizard: language → microphone → STT model (with in-app
-/// download) → game profile → live voice check. FINISH applies the draft
-/// and marks setup complete; dismiss closes for this session only.
+/// First-run wizard: language → models → game profile/apply → microphone →
+/// live voice check. Rust owns apply completion and final validation; dismiss
+/// closes the wizard for this session only.
 export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
   const seed = snap.first_run_draft ?? snap.settings_draft;
   const [draft, setDraft] = useState<AppConfig>(() =>
@@ -158,6 +156,7 @@ function WizardBody({
   const watermark = useRef<number | null>(null);
   const mutedByWizard = useRef(false);
   const voiceStarted = useRef(false);
+  const [pendingApplyGeneration, setPendingApplyGeneration] = useState<number | null>(null);
 
   useEffect(() => {
     listProfileSummaries()
@@ -175,6 +174,39 @@ function WizardBody({
   }, [draft]);
 
   useEffect(() => {
+    if (step !== "profile" || pendingApplyGeneration === null) return;
+    const apply = snap.settings_apply_status;
+    if (apply.generation !== pendingApplyGeneration) return;
+    if (apply.state === "Applied") {
+      if (!profileId) return;
+      let active = true;
+      changeProfile(profileId)
+        .then(() => {
+          if (!active) return;
+          setPendingApplyGeneration(null);
+          setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
+        })
+        .catch((e) => {
+          if (!active) return;
+          setPendingApplyGeneration(null);
+          console.error("change_profile after apply failed", e);
+        });
+      return () => {
+        active = false;
+      };
+    } else if (typeof apply.state === "object" && "Failed" in apply.state) {
+      setPendingApplyGeneration(null);
+    }
+  }, [
+    pendingApplyGeneration,
+    profileId,
+    setStepIdx,
+    snap.settings_apply_status.generation,
+    snap.settings_apply_status.state,
+    step,
+  ]);
+
+  useEffect(() => {
     if (step === "microphone") {
       startListening();
       return () => {
@@ -186,9 +218,16 @@ function WizardBody({
 
   useEffect(() => {
     if (step !== "voice") return undefined;
-    if (snap.apply_running || voiceStarted.current) return undefined;
+    if (
+      snap.apply_running ||
+      snap.settings_apply_status.state !== "Applied" ||
+      snap.stt_model_status !== "Ready" ||
+      snap.vad_model_status !== "Ready" ||
+      voiceStarted.current
+    ) {
+      return undefined;
+    }
     voiceStarted.current = true;
-    if (profileId) changeProfile(profileId);
     if (snap.voice_input_enabled) {
       mutedByWizard.current = true;
       toggleVoiceInput();
@@ -197,7 +236,13 @@ function WizardBody({
     startListening();
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, snap.apply_running]);
+  }, [
+    step,
+    snap.apply_running,
+    snap.settings_apply_status.state,
+    snap.stt_model_status,
+    snap.vad_model_status,
+  ]);
 
   useEffect(() => {
     if (step === "voice" && watermark.current === null && statusIsRunning(snap.status)) {
@@ -219,10 +264,7 @@ function WizardBody({
   useEffect(() => teardownVoice, []);
 
   const finish = () => {
-    teardownVoice();
-    let final = draft;
-    if (profileId) final = setIn(final, ["active_profile_id"], profileId);
-    completeFirstRun(final);
+    completeFirstRun().catch((e) => console.error("complete_first_run failed", e));
   };
 
   const dismiss = () => {
@@ -230,18 +272,19 @@ function WizardBody({
     dismissFirstRun();
   };
 
-  const skip = () => {
-    teardownVoice();
-    skipFirstRun();
-  };
-
-  const goNext = () => {
-    if (step === "language" && normalizeLang(snap.settings_draft.language) !== lang) {
-      changeLanguage(lang);
-    }
+  const goNext = async () => {
     if (step === "profile") {
+      if (!profileId) return;
       voiceStarted.current = false;
-      applyRiskySettings(draft);
+      const applyingDraft = setIn(draft, ["active_profile_id"], profileId);
+      setDraft(applyingDraft);
+      try {
+        const generation = await applyRiskySettings(applyingDraft);
+        setPendingApplyGeneration(generation);
+      } catch (e) {
+        console.error("apply_risky_settings failed", e);
+      }
+      return;
     }
     setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
   };
@@ -252,10 +295,15 @@ function WizardBody({
   };
 
   const isLast = stepIdx === STEPS.length - 1;
-  const modelReady = snap.stt_model_status === "Ready";
+  const modelsReady =
+    snap.stt_model_status === "Ready" && snap.vad_model_status === "Ready";
+  const applyReady = snap.settings_apply_status.state === "Applied";
+  const profileReady = profileId !== null && snap.selected_profile === profileId;
   const finishDisabled =
-    isLast && (!modelReady || snap.apply_running);
-  const nextDisabled = step === "profile" && snap.apply_running;
+    isLast && (!modelsReady || !applyReady || !profileReady || snap.apply_running);
+  const nextDisabled =
+    step === "profile" &&
+    (!modelsReady || !profileId || pendingApplyGeneration !== null || snap.apply_running);
 
   const footer = (
     <div className="wizard-footer-actions">
@@ -269,7 +317,7 @@ function WizardBody({
           className="btn-physical btn-start"
           type="button"
           disabled={finishDisabled}
-          title={!modelReady ? t.wiz_finish_disabled_reason : undefined}
+          title={!modelsReady || !applyReady ? t.wiz_finish_disabled_reason : undefined}
           onClick={finish}
         >
           {t.wiz_finish}
@@ -284,10 +332,11 @@ function WizardBody({
           {t.wiz_next}
         </button>
       )}
-      <button className="btn-physical" type="button" onClick={skip}>
+      <button className="btn-physical" type="button" onClick={dismiss}>
         {t.wiz_setup_later}
       </button>
-      {isLast && !modelReady && (
+      {((isLast && (!modelsReady || !applyReady)) ||
+        (step === "profile" && !modelsReady)) && (
         <span className="wizard-footer-hint">{t.wiz_finish_disabled_reason}</span>
       )}
     </div>
@@ -533,6 +582,10 @@ function ModelStep({
       <div className="row wiz-model-status-row">
         <span>{t.wiz_model_status}</span>
         <span className="val">{modelStatusLabel(snap.stt_model_status, t)}</span>
+      </div>
+      <div className="row wiz-model-status-row">
+        <span>{t.wiz_vad_status}</span>
+        <span className="val">{modelStatusLabel(snap.vad_model_status, t)}</span>
       </div>
 
       <button

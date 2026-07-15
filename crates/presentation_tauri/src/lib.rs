@@ -73,7 +73,6 @@ pub fn run(controller: Arc<UiController>) {
             commands::begin_first_run_if_needed,
             commands::complete_first_run,
             commands::dismiss_first_run,
-            commands::skip_first_run,
             commands::update_first_run_draft,
             commands::change_profile,
             commands::reload_selected_profile,

@@ -14,23 +14,11 @@ pub enum AppUiCommand {
     OpenAdvancedSettings,
     CloseAdvancedSettings,
     BeginFirstRunIfNeeded,
-    /// Apply risky draft from first-run wizard, then mark first-run completed.
-    CompleteFirstRun {
-        draft: AppConfig,
-        now_secs: f64,
-    },
     /// Close the wizard for this session only; does not mark first-run completed.
     DismissFirstRun,
-    /// Skip setup: close wizard and mark first-run completed without applying the draft.
-    SkipFirstRun {
-        now_secs: f64,
-    },
     /// Sync the in-wizard draft into view state (e.g. after model path changes).
     UpdateFirstRunDraft {
-        draft: AppConfig,
-    },
-    ApplyRiskySettings {
-        draft: AppConfig,
+        draft: Box<AppConfig>,
     },
     /// Switch the app language: applies via the risky pipeline (STT swap),
     /// then reloads the active profile variant and reformats the log.

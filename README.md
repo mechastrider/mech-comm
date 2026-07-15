@@ -12,7 +12,14 @@
 
 ## Установка (пользователям)
 
-Скачайте NSIS-инсталлятор (`mech-comm-<версия>-win-x64-setup.exe`) или портативный ZIP со страницы релизов. При первом запуске мастер настроит язык, микрофон, STT-модель (кнопка «Скачать» загружает модель прямо в приложение) и игровой профиль.
+Первый public preview поставляется как портативный ZIP для **Windows 11 x64**.
+Распакуйте архив целиком и запустите `mech-comm.exe`; мастер скачает Sherpa STT
+и Silero VAD, предложит профиль и проверит микрофон. Сборка пока не подписана,
+поэтому Windows SmartScreen может запросить дополнительное подтверждение.
+
+Поддерживаемый preview-путь — только Sherpa. Vosk и Whisper остаются
+экспериментальными dev-features. Installer, updater, code signing и Windows 10
+не входят в обещанную матрицу `0.1.0-alpha.1`.
 
 ## Быстрый старт
 
@@ -88,7 +95,10 @@ ZIP-дистрибутив: [scripts/build_release.ps1](scripts/build_release.ps
 
 **VAD:** Silero ONNX — [silero-vad](https://github.com/snakers4/silero-vad).
 
-**Профили** JSON — каталог [profiles/](profiles/) (MW5 и др.); читается из `./profiles/` относительно рабочей директории процесса.
+**Профили** JSON — каталог [profiles/](profiles/) (MW5 и др.). В portable Windows
+сборке рабочей директорией становится каталог рядом с `mech-comm.exe`, если там
+есть `profiles/`; при разработке сохраняется директория запуска. Относительный
+`--config` всегда разрешается относительно исходной директории запуска.
 
 ### Dev diagnostics
 
@@ -106,6 +116,10 @@ dev:
 ```
 
 При `enabled: true` сессия лениво создаётся в `var/diag/session-<timestamp>-<pid>/` при первом событии. Помимо `session_meta.json`, `events.jsonl` и опциональных WAV записываются неблокирующие performance-метрики в `performance.jsonl` и итоговый `summary.json`. Старые сессии ротируются по `max_sessions`. Формат и порядок анализа описаны в [docs/dev/PERFORMANCE_DIAGNOSTICS.md](docs/dev/PERFORMANCE_DIAGNOSTICS.md).
+
+Приложение не отправляет telemetry. Diagnostics хранятся локально и включаются
+пользователем. Перед публикацией отчёта проверьте WAV и распознанный текст: они
+могут содержать голос и другую личную информацию.
 
 ## Тесты
 

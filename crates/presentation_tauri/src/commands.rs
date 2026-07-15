@@ -52,10 +52,8 @@ pub fn cancel_advanced_settings(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn apply_risky_settings(state: State<'_, AppState>, draft: AppConfig) {
-    state
-        .controller
-        .handle(AppUiCommand::ApplyRiskySettings { draft });
+pub fn apply_risky_settings(state: State<'_, AppState>, draft: AppConfig) -> Result<u64, String> {
+    state.controller.apply_risky_settings(draft)
 }
 
 #[tauri::command]
@@ -91,11 +89,8 @@ pub fn begin_first_run_if_needed(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn complete_first_run(state: State<'_, AppState>, draft: AppConfig) {
-    state.controller.handle(AppUiCommand::CompleteFirstRun {
-        draft,
-        now_secs: now_secs(),
-    });
+pub fn complete_first_run(state: State<'_, AppState>) -> Result<(), String> {
+    state.controller.complete_first_run(now_secs())
 }
 
 #[tauri::command]
@@ -104,17 +99,10 @@ pub fn dismiss_first_run(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn skip_first_run(state: State<'_, AppState>) {
-    state.controller.handle(AppUiCommand::SkipFirstRun {
-        now_secs: now_secs(),
-    });
-}
-
-#[tauri::command]
 pub fn update_first_run_draft(state: State<'_, AppState>, draft: AppConfig) {
-    state
-        .controller
-        .handle(AppUiCommand::UpdateFirstRunDraft { draft });
+    state.controller.handle(AppUiCommand::UpdateFirstRunDraft {
+        draft: Box::new(draft),
+    });
 }
 
 #[tauri::command]
