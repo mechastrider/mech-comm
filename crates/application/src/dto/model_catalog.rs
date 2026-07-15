@@ -39,8 +39,8 @@ const SHERPA_STREAMING_EN: ModelDownloadSpec = ModelDownloadSpec {
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2",
     archive: ArchiveKind::TarBz2,
     target_name: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-    approx_bytes: 303_000_000,
-    sha256: None,
+    approx_bytes: 310_414_022,
+    sha256: Some("639e25b578e9e997131402199419c13a941f8e4e198e2da1ce57dbf5cf401282"),
 };
 
 const SHERPA_OFFLINE_RU: ModelDownloadSpec = ModelDownloadSpec {
@@ -50,19 +50,19 @@ const SHERPA_OFFLINE_RU: ModelDownloadSpec = ModelDownloadSpec {
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
     archive: ArchiveKind::TarBz2,
     target_name: "sherpa-onnx-small-zipformer-ru-2024-09-18",
-    approx_bytes: 107_000_000,
-    sha256: None,
+    approx_bytes: 109_906_654,
+    sha256: Some("f766cea7df7e7204a5eac9edfba2d05e7546523a88e803f4a110b1865358d51a"),
 };
 
 const SILERO_VAD: ModelDownloadSpec = ModelDownloadSpec {
     id: "silero-vad",
     engine: None,
     language: None,
-    url: "https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad.onnx",
+    url: "https://raw.githubusercontent.com/snakers4/silero-vad/b163605b3f44c3aadf28f97b125a2f7c461e9a7f/src/silero_vad/data/silero_vad.onnx",
     archive: ArchiveKind::None,
     target_name: "silero_vad.onnx",
-    approx_bytes: 2_400_000,
-    sha256: None,
+    approx_bytes: 2_327_524,
+    sha256: Some("1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"),
 };
 
 const BUILTIN_SPECS: &[ModelDownloadSpec] = &[SHERPA_STREAMING_EN, SHERPA_OFFLINE_RU, SILERO_VAD];
@@ -139,6 +139,19 @@ mod tests {
         assert!(specs.iter().any(|s| s.id == SHERPA_OFFLINE_RU.id));
         assert!(specs.iter().any(|s| s.id == SILERO_VAD.id));
         assert!(!specs.iter().any(|s| s.id.contains("vosk")));
+    }
+
+    #[test]
+    fn every_builtin_download_has_a_valid_sha256() {
+        for spec in builtin_model_specs() {
+            let sha256 = spec.sha256.expect("builtin downloads must be pinned");
+            assert_eq!(sha256.len(), 64, "invalid sha256 length for {}", spec.id);
+            assert!(
+                sha256.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "invalid sha256 characters for {}",
+                spec.id
+            );
+        }
     }
 
     #[test]

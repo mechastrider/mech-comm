@@ -24,13 +24,11 @@ export const toggleVoiceInput = () => invoke<void>("toggle_voice_input");
 export const openAdvancedSettings = () => invoke<void>("open_advanced_settings");
 export const cancelAdvancedSettings = () => invoke<void>("cancel_advanced_settings");
 export const applyRiskySettings = (draft: AppConfig) =>
-  invoke<void>("apply_risky_settings", { draft });
+  invoke<number>("apply_risky_settings", { draft });
 
 export const beginFirstRunIfNeeded = () => invoke<void>("begin_first_run_if_needed");
-export const completeFirstRun = (draft: AppConfig) =>
-  invoke<void>("complete_first_run", { draft });
+export const completeFirstRun = () => invoke<void>("complete_first_run");
 export const dismissFirstRun = () => invoke<void>("dismiss_first_run");
-export const skipFirstRun = () => invoke<void>("skip_first_run");
 export const updateFirstRunDraft = (draft: AppConfig) =>
   invoke<void>("update_first_run_draft", { draft });
 

@@ -29,6 +29,7 @@
 
 ## Прочее
 
+- [PUBLIC_PREVIEW_RELEASE_CHECKLIST.md](PUBLIC_PREVIEW_RELEASE_CHECKLIST.md) — автоматические и ручные ворота public preview
 - [dev/OBS.md](dev/OBS.md) — OBS Custom Browser Dock (operator panel)
 - [dev/PERFORMANCE_DIAGNOSTICS.md](dev/PERFORMANCE_DIAGNOSTICS.md) — сбор и анализ задержек pipeline
 - [rust-workspace-readme.md](rust-workspace-readme.md) — краткая справка по Rust workspace (дублирует часть корневого README)

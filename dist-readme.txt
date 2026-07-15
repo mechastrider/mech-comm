@@ -1,79 +1,83 @@
-Mech-Comm — Voice-Controlled Game Input
-========================================
+Mech-Comm 0.1.0-alpha.1 — Public Preview
+==========================================
+
+SUPPORTED PREVIEW CONFIGURATION
+-------------------------------
+
+- Windows 11 x64
+- Portable ZIP (no installer or updater)
+- Sherpa STT with Silero VAD
+- English and Russian UI/command profiles
+
+This build is not code-signed. Windows SmartScreen may show a warning. Verify
+the ZIP against SHA256SUMS on the release page before running it.
 
 QUICK START
 -----------
 
-1. Run:  mech-comm.exe
-2. The first-run wizard walks you through language (English/Russian),
-   microphone, STT model (with an in-app Download button), game profile,
-   and a voice check. No manual model downloads are needed for the
-   default Vosk models or Silero VAD.
-3. (Optional) UI without audio/STT/keyboard:  mech-comm.exe --fake
+1. Extract the entire ZIP to a writable folder. Paths with spaces and Unicode
+   characters are supported.
+2. Run mech-comm.exe.
+3. Complete the setup wizard: language, Sherpa and VAD downloads, game profile,
+   microphone, and voice check.
+4. Keep the profiles/ and models/ folders next to mech-comm.exe.
 
-Manual setup (optional):
-  Copy config.example.yaml to config.yaml and edit model paths, or use
-  the in-app Advanced Settings. Models live under ./models/.
-
-STT engines (stt.engine in config.yaml):
-  vosk   — default; https://alphacephei.com/vosk/models
-  sherpa — streaming ONNX (manual download); see docs/SHERPA_ONNX.md in the repository
-
-LANGUAGES
----------
-The app language switch (EN | RU in the side panel) controls the UI
-texts, the spoken command language (profiles/*.en.json / *.ru.json),
-and the suggested STT model. Voice commands: say "mute comms" /
-"заглушить связь" to stop executing game commands.
+The app uses its executable folder for portable data when profiles/ is present.
+config.yaml is created there on first save. In-app model downloads are verified
+against pinned SHA-256 checksums before installation.
 
 COMMAND-LINE OPTIONS
 --------------------
-  --config <PATH>    Path to config file (default: config.yaml)
-  --log-level <LVL>  Log level: trace, debug, info, warn, error
-  --fake             Use fake adapters (no audio/VAD/STT/keyboard)
 
-PROFILES
--------
-Profiles ship under profiles/ in both languages (*.en.json / *.ru.json);
-the app picks the variant matching the app language. At runtime the app
-reads ./profiles/ relative to the process working directory — run
-mech-comm from the folder that contains profiles/, or copy profiles/
-next to the executable.
+  --config <PATH>    Config file. A relative explicit path is resolved from the
+                     directory where the app was launched.
+  --log-level <LVL>  trace, debug, info, warn, or error
+  --fake             UI with fake audio/VAD/STT/keyboard adapters
+  --help             Show complete CLI help
+  --version          Show the application version
 
-MODELS
-------
-Downloaded in-app to ./models/ (wizard or Advanced Settings), or manually:
-- Vosk STT:   https://alphacephei.com/vosk/models
-- Silero VAD: https://github.com/snakers4/silero-vad
+KNOWN LIMITATIONS
+-----------------
 
-DEV DIAGNOSTICS
+- Windows 10 is not part of the tested preview matrix.
+- Vosk and Whisper are experimental developer features, not supported preview
+  backends.
+- There is no automatic updater, installer, or code signing yet.
+- Real keyboard output is Windows-only and should first be tested in a safe
+  target window.
+
+PROFILES AND LANGUAGE
+---------------------
+
+Profiles ship under profiles/ in English and Russian. The EN | RU switch controls
+the UI language, command profile variant, and suggested Sherpa model.
+
+Voice commands "mute comms" / "заглушить связь" stop execution of game commands.
+
+LOGS, DIAGNOSTICS, AND PRIVACY
+------------------------------
+
+Runtime logs are written under var/log/. The app sends no telemetry.
+
+Developer diagnostics are local and opt-in through config.yaml. They can include
+recognized text and, when enabled, WAV voice segments. Review and redact these
+files before attaching them to a public GitHub issue.
+
+REPORTING A BUG
 ---------------
-Enable in config.yaml (see config.example.yaml):
 
-  dev:
-    enabled: true
-    diagnostics:
-      dir: ./var/diag
-      max_sessions: 20
-      log_jsonl: true
-      write_audio_segments: true
-      include_prebuffer_in_audio: true
+Use the Preview bug report template in the public source repository. Include:
 
-Creates session-*/ under var/diag/ with session_meta.json, events.jsonl, and optional
-utt-*.wav audio segments. Old sessions are rotated by max_sessions.
+- output of mech-comm.exe --version;
+- Windows build, CPU, and microphone;
+- ZIP SHA-256 and reproduction steps;
+- redacted logs or diagnostics when useful.
 
-DEVELOPMENT / TESTS
--------------------
-From the repository root (contributors):
+SOURCE AND LICENSE
+------------------
 
-  cargo test --workspace
-  cargo test --test mw5_integration_v3
+SOURCE.txt identifies the immutable public source tag and commit corresponding
+to this binary.
 
-Heavy STT tests need models and Cargo features, e.g.:
-  cargo test --test vosk_stt_integration --features vosk -- --ignored
-
-Full documentation: docs/README.md in the repository.
-
-LICENSE
--------
-MIT License. See LICENSE file.
+Mech-Comm is free software licensed under GNU GPL-3.0-or-later. See LICENSE for
+the complete license text. The program is provided WITHOUT ANY WARRANTY.

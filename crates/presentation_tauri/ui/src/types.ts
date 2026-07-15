@@ -7,12 +7,25 @@ export type PipelineStatus = "Idle" | "Running" | { Error: string };
 export type StageStatus = "Idle" | "Ok" | { Error: string };
 export type EventCategory = "Audio" | "Speech" | "Stt" | "Command" | "Error";
 export type ConfigSaveState = "Idle" | "Saving" | "Saved" | { Failed: string };
-export type SttModelStatus =
+export type ModelReadinessStatus =
   | "Unknown"
   | "Checking"
   | "Ready"
   | "NotInstalled"
   | "Broken";
+export type SettingsApplyState =
+  | "Idle"
+  | "Queued"
+  | "Preflighting"
+  | "WarmingUp"
+  | "Switching"
+  | "Applied"
+  | { Failed: string };
+
+export interface SettingsApplyStatus {
+  generation: number;
+  state: SettingsApplyState;
+}
 
 // Externally-tagged PipelineEvent (serde `#[serde(tag = "type")]`).
 // Variant names use snake_case — see crates/application/src/dto/events.rs.
@@ -154,7 +167,9 @@ export interface UiSnapshot {
   advanced_settings_draft: AppConfig | null;
   first_run_draft: AppConfig | null;
   config_save_state: ConfigSaveState;
-  stt_model_status: SttModelStatus;
+  stt_model_status: ModelReadinessStatus;
+  vad_model_status: ModelReadinessStatus;
+  settings_apply_status: SettingsApplyStatus;
   last_error: string | null;
   dev_enabled: boolean;
   voice_input_enabled: boolean;

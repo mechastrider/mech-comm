@@ -1,0 +1,47 @@
+name: Preview bug report
+description: Сообщить об ошибке в публичной alpha Mech-Comm
+title: "[preview] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт. Не публикуйте WAV и diagnostics, пока не проверите их: файлы могут содержать голос и распознанный текст.
+  - type: input
+    id: version
+    attributes:
+      label: Версия Mech-Comm
+      description: Вывод `mech-comm.exe --version` и SHA-256 ZIP.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Версия Windows
+      placeholder: Windows 11 24H2, build ...
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: CPU и микрофон
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: Что вы сделали и на каком шаге возникла ошибка?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Логи и diagnostics
+      description: Удалите личные данные. Для больших или чувствительных файлов дайте приватную ссылку вместо публичного вложения.

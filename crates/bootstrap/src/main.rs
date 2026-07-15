@@ -1,5 +1,6 @@
 mod dev_diagnostics;
 mod risky_executor;
+mod runtime_paths;
 
 use std::panic;
 use std::path::PathBuf;
@@ -37,8 +38,8 @@ use mech_comm_presentation_core::desktop_system_command_effects::DesktopSystemCo
 #[derive(Parser)]
 #[command(name = "mech-comm", version, about = "Voice-controlled game input")]
 struct Cli {
-    #[arg(long, default_value = "config.yaml")]
-    config: String,
+    #[arg(long)]
+    config: Option<PathBuf>,
 
     #[arg(long)]
     log_level: Option<String>,
@@ -49,14 +50,20 @@ struct Cli {
 
 fn main() {
     let cli = Cli::parse();
-    init_telemetry(&cli.log_level);
+    let runtime_paths = runtime_paths::prepare(cli.config.as_deref()).unwrap_or_else(|e| {
+        eprintln!("mech-comm startup failed: {e}");
+        std::process::exit(2);
+    });
+    let _log_guard = init_telemetry(&cli.log_level);
 
     let repo: Arc<dyn ConfigRepository> = if cli.fake {
         let mut fake_config = AppConfig::default();
         fake_config.ui.first_run_completed = true;
         Arc::new(MemoryConfigRepository::new(fake_config))
     } else {
-        Arc::new(YamlConfigRepository::new(Some(PathBuf::from(&cli.config))))
+        Arc::new(YamlConfigRepository::new(Some(
+            runtime_paths.config_path.clone(),
+        )))
     };
 
     let mut initial = repo.load().unwrap_or_else(|e| {
@@ -66,12 +73,16 @@ fn main() {
 
     if !initial.ui.first_run_completed {
         initial.language = mech_comm_infrastructure::locale::detect_system_language();
-        tracing::info!(language = initial.language.code(), "fresh install: language detected from OS locale");
+        tracing::info!(
+            language = initial.language.code(),
+            "fresh install: language detected from OS locale"
+        );
     }
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
-        config_path = %cli.config,
+        config_path = %runtime_paths.config_path.display(),
+        working_dir = %runtime_paths.working_dir.display(),
         fake = cli.fake,
         stt_engine = ?initial.stt.engine,
         stt_model = %initial.stt.model_path,
@@ -368,7 +379,7 @@ fn create_sherpa_stt_engine(
     })
 }
 
-fn init_telemetry(log_level: &Option<String>) {
+fn init_telemetry(log_level: &Option<String>) -> tracing_appender::non_blocking::WorkerGuard {
     let env_filter = match log_level.as_deref() {
         Some(lvl) => EnvFilter::try_new(lvl).unwrap_or_else(|e| {
             eprintln!("invalid --log-level: {e}; falling back to info");
@@ -379,7 +390,7 @@ fn init_telemetry(log_level: &Option<String>) {
     };
 
     let file_appender = tracing_appender::rolling::daily("var/log", "mech-comm.log");
-    let (file_writer, _guard) = tracing_appender::non_blocking(file_appender);
+    let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
 
     let fmt_layer = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
     let file_layer = tracing_subscriber::fmt::layer().with_writer(file_writer);
@@ -398,6 +409,7 @@ fn init_telemetry(log_level: &Option<String>) {
             "thread panicked"
         );
     }));
+    guard
 }
 
 #[derive(Default)]

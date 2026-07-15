@@ -7,7 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use mech_comm_application::dto::{AppConfig, ConfigSaveState, PipelineEvent, SttModelStatus};
+use mech_comm_application::dto::{
+    AppConfig, ConfigSaveState, ModelReadinessStatus, PipelineEvent, SettingsApplyStatus,
+};
 
 use crate::app_view_state::{
     AppViewState, EventCategory, EventFilter, PipelineMetrics, PipelineStatus, StageStates,
@@ -91,7 +93,9 @@ pub struct UiSnapshotDto {
     pub advanced_settings_draft: Option<AppConfig>,
     pub first_run_draft: Option<AppConfig>,
     pub config_save_state: ConfigSaveState,
-    pub stt_model_status: SttModelStatus,
+    pub stt_model_status: ModelReadinessStatus,
+    pub vad_model_status: ModelReadinessStatus,
+    pub settings_apply_status: SettingsApplyStatus,
     pub last_error: Option<String>,
     /// `settings_draft.dev.enabled`, surfaced so the frontend can gate dev-only UI.
     pub dev_enabled: bool,
@@ -139,6 +143,8 @@ impl UiSnapshotDto {
             first_run_draft: view.first_run_draft.clone(),
             config_save_state: view.config_save_state.clone(),
             stt_model_status: view.stt_model_status,
+            vad_model_status: view.vad_model_status,
+            settings_apply_status: SettingsApplyStatus::default(),
             last_error: view.last_error.clone(),
             // Filled in by `UiController::snapshot_dto`, which holds the atomic
             // and the apply job.

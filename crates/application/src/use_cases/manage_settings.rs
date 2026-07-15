@@ -2,7 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use mech_comm_domain::{AppError, AppResult};
 
-use crate::dto::{settings_policy, AppConfig, ConfigSaveState, SettingsApplyState, UiPreferences};
+use crate::dto::{
+    settings_policy, AppConfig, ConfigSaveState, SettingsApplyState, SettingsApplyStatus,
+    UiPreferences,
+};
 use crate::ports::{ConfigRepository, RiskySettingsExecutor};
 
 const SAVE_DEBOUNCE_SECS: f64 = 0.45;
@@ -19,6 +22,7 @@ struct Inner {
     config_dirty: bool,
     last_change_at_secs: f64,
     save_state: ConfigSaveState,
+    apply_generation: u64,
     apply_state: SettingsApplyState,
 }
 
@@ -37,6 +41,7 @@ impl SettingsUseCase {
                 config_dirty: false,
                 last_change_at_secs: 0.0,
                 save_state: ConfigSaveState::Idle,
+                apply_generation: 0,
                 apply_state: SettingsApplyState::Idle,
             }),
         }
@@ -74,6 +79,24 @@ impl SettingsUseCase {
         })?;
         g.draft = draft;
         Ok(())
+    }
+
+    /// Store a risky draft and assign an id to the apply operation before its
+    /// background worker starts. The id lets polling clients distinguish this
+    /// operation from an earlier terminal state.
+    pub fn queue_risky_draft(&self, draft: AppConfig) -> AppResult<u64> {
+        let mut g = self.inner.lock().map_err(|e| AppError::Other {
+            message: format!("settings lock poisoned: {e}"),
+        })?;
+        g.apply_generation = g
+            .apply_generation
+            .checked_add(1)
+            .ok_or_else(|| AppError::Other {
+                message: "settings apply generation exhausted".into(),
+            })?;
+        g.draft = draft;
+        g.apply_state = SettingsApplyState::Queued;
+        Ok(g.apply_generation)
     }
 
     pub fn sync_draft_from_active(&self) -> AppResult<()> {
@@ -129,6 +152,16 @@ impl SettingsUseCase {
             message: format!("settings lock poisoned: {e}"),
         })?;
         Ok(g.apply_state.clone())
+    }
+
+    pub fn apply_status_snapshot(&self) -> AppResult<SettingsApplyStatus> {
+        let g = self.inner.lock().map_err(|e| AppError::Other {
+            message: format!("settings lock poisoned: {e}"),
+        })?;
+        Ok(SettingsApplyStatus {
+            generation: g.apply_generation,
+            state: g.apply_state.clone(),
+        })
     }
 
     pub fn draft_risky_differs_from_active(&self) -> AppResult<bool> {
@@ -260,11 +293,11 @@ impl SettingsUseCase {
         }
     }
 
-    pub fn reset_apply_state_idle(&self) -> AppResult<()> {
+    pub fn fail_current_apply(&self, message: String) -> AppResult<()> {
         let mut g = self.inner.lock().map_err(|e| AppError::Other {
             message: format!("settings lock poisoned: {e}"),
         })?;
-        g.apply_state = SettingsApplyState::Idle;
+        g.apply_state = SettingsApplyState::Failed(message);
         Ok(())
     }
 }
@@ -347,5 +380,36 @@ mod tests {
         uc.apply_risky_draft_sync(0.0).unwrap();
         let a = uc.active_snapshot().unwrap();
         assert_eq!(a.stt.model_path, "x");
+    }
+
+    #[test]
+    fn queued_applies_get_distinct_generations_and_keep_terminal_state() {
+        let repo = Arc::new(MemRepo::new());
+        let uc = SettingsUseCase::new(
+            repo,
+            Arc::new(NoopRiskySettingsExecutor),
+            AppConfig::default(),
+        );
+
+        let first = uc.queue_risky_draft(AppConfig::default()).unwrap();
+        assert_eq!(
+            uc.apply_state_snapshot().unwrap(),
+            SettingsApplyState::Queued
+        );
+        uc.apply_risky_draft_sync(0.0).unwrap();
+        assert_eq!(
+            uc.apply_state_snapshot().unwrap(),
+            SettingsApplyState::Applied
+        );
+
+        let second = uc.queue_risky_draft(AppConfig::default()).unwrap();
+        assert_eq!(second, first + 1);
+        assert_eq!(
+            uc.apply_status_snapshot().unwrap(),
+            SettingsApplyStatus {
+                generation: second,
+                state: SettingsApplyState::Queued,
+            }
+        );
     }
 }

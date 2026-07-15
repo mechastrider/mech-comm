@@ -1,5 +1,6 @@
 param(
-    [string]$Version
+    [string]$Version,
+    [string]$SourceRef
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,13 +10,15 @@ $RsDir = $RepoRoot
 $DistDir = Join-Path $RepoRoot "dist"
 
 if (-not $Version) {
-    $CargoToml = Get-Content (Join-Path $RsDir "Cargo.toml") -Raw
+    $CargoToml = Get-Content (Join-Path $RsDir "crates/bootstrap/Cargo.toml") -Raw
     if ($CargoToml -match 'version\s*=\s*"([^"]+)"') {
         $Version = $Matches[1]
     } else {
         $Version = "0.1.0"
     }
 }
+$Version = $Version -replace '^v',''
+& (Join-Path $PSScriptRoot "check-release-version.ps1") -Version $Version
 
 $DistName = "mech-comm-$Version-win-x64"
 $DistPath = Join-Path $DistDir $DistName
@@ -60,6 +63,11 @@ try {
 
     Copy-Item $ExePath (Join-Path $DistPath "mech-comm.exe")
 
+    $ReleaseDir = Split-Path $ExePath -Parent
+    Get-ChildItem $ReleaseDir -Filter "*.dll" -File | ForEach-Object {
+        Copy-Item $_.FullName $DistPath
+    }
+
     Copy-Item (Join-Path $RsDir "config.example.yaml") $DistPath
 
     $ProfilesDest = Join-Path $DistPath "profiles"
@@ -73,13 +81,30 @@ try {
     Copy-Item (Join-Path $RsDir "dist-readme.txt") (Join-Path $DistPath "README.txt")
     Copy-Item (Join-Path $RepoRoot "LICENSE") $DistPath
 
+    if (-not $SourceRef) {
+        $SourceRef = (git -C $RepoRoot rev-parse HEAD)
+    }
+    $Remote = (git -C $RepoRoot remote get-url origin) -replace '\.git$',''
+    if ($Remote -match '^git@github.com:(.+)$') {
+        $Remote = "https://github.com/$($Matches[1])"
+    }
+    @(
+        "Mech-Comm corresponding source for this build:",
+        "$Remote/tree/$SourceRef",
+        "Commit: $(git -C $RepoRoot rev-parse HEAD)"
+    ) | Set-Content (Join-Path $DistPath "SOURCE.txt") -Encoding UTF8
+
     Write-Host "`n[4/5] Creating ZIP archive..." -ForegroundColor Yellow
     if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
     Compress-Archive -Path $DistPath -DestinationPath $ZipPath
 
+    $Hash = (Get-FileHash $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$Hash  $([IO.Path]::GetFileName($ZipPath))" | Set-Content (Join-Path $DistDir "SHA256SUMS") -Encoding ASCII
+
     Write-Host "`n[5/5] Done!" -ForegroundColor Green
     Write-Host "Archive: $ZipPath"
     Write-Host ("Size:    {0:N1} MB" -f ((Get-Item $ZipPath).Length / 1MB))
+    Write-Host "SHA-256: $Hash"
 } finally {
     Pop-Location
 }

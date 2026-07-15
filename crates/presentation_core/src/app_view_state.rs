@@ -4,7 +4,7 @@ use std::sync::RwLock;
 use serde::{Deserialize, Serialize};
 
 use mech_comm_application::dto::{
-    AppConfig, ConfigSaveState, DevConfig, EventLogFilter, PipelineEvent, SttModelStatus,
+    AppConfig, ConfigSaveState, DevConfig, EventLogFilter, ModelReadinessStatus, PipelineEvent,
 };
 use mech_comm_domain::AudioDevice;
 
@@ -205,7 +205,8 @@ pub struct AppViewState {
     pub first_run_draft: Option<AppConfig>,
     pub settings_draft: AppConfig,
     pub config_save_state: ConfigSaveState,
-    pub stt_model_status: SttModelStatus,
+    pub stt_model_status: ModelReadinessStatus,
+    pub vad_model_status: ModelReadinessStatus,
     /// Last recoverable user-facing error (dismissible banner).
     pub last_error: Option<String>,
     /// Monotonic counter for OBS dock WebSocket push deduplication.
@@ -236,7 +237,8 @@ impl Default for AppViewState {
             first_run_draft: None,
             settings_draft: AppConfig::default(),
             config_save_state: ConfigSaveState::Idle,
-            stt_model_status: SttModelStatus::Unknown,
+            stt_model_status: ModelReadinessStatus::Unknown,
+            vad_model_status: ModelReadinessStatus::Unknown,
             last_error: None,
             dock_revision: 0,
             pending_language_reload: false,

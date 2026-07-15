@@ -86,9 +86,10 @@ pub enum ConfigSaveState {
     Failed(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SettingsApplyState {
     Idle,
+    Queued,
     Preflighting,
     WarmingUp,
     Switching,
@@ -96,8 +97,23 @@ pub enum SettingsApplyState {
     Failed(String),
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SettingsApplyStatus {
+    pub generation: u64,
+    pub state: SettingsApplyState,
+}
+
+impl Default for SettingsApplyStatus {
+    fn default() -> Self {
+        Self {
+            generation: 0,
+            state: SettingsApplyState::Idle,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub enum SttModelStatus {
+pub enum ModelReadinessStatus {
     #[default]
     Unknown,
     Checking,

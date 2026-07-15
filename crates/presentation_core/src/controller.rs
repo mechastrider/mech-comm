@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use mech_comm_application::dto::{
-    model_catalog, settings_policy, AppConfig, DiagnosticEvent, Language, PipelineEvent, SttConfig,
-    SttEngineKind, SttModelStatus,
+    model_catalog, settings_policy, AppConfig, DiagnosticEvent, Language, ModelReadinessStatus,
+    PipelineEvent, SettingsApplyState, SttConfig, SttEngineKind,
 };
 use mech_comm_application::ports::{
     AudioCapture, EventSink, ModelDownloadPhase, ModelDownloader, NoopRuntimeDiagnostics,
@@ -165,6 +165,7 @@ pub struct UiDependencies {
 pub struct UiController {
     deps: UiDependencies,
     download_cancel: Arc<AtomicBool>,
+    apply_submission: Mutex<()>,
 }
 
 impl UiController {
@@ -172,6 +173,7 @@ impl UiController {
         Self {
             deps,
             download_cancel: Arc::new(AtomicBool::new(false)),
+            apply_submission: Mutex::new(()),
         }
     }
 
@@ -218,6 +220,11 @@ impl UiController {
             .voice_input_enabled
             .load(std::sync::atomic::Ordering::SeqCst);
         dto.apply_running = self.deps.apply_job.is_running();
+        dto.settings_apply_status = self
+            .deps
+            .settings
+            .apply_status_snapshot()
+            .unwrap_or_default();
         dto
     }
 
@@ -281,14 +288,8 @@ impl UiController {
             AppUiCommand::OpenAdvancedSettings => self.open_advanced_settings_modal(),
             AppUiCommand::CloseAdvancedSettings => self.close_advanced_settings_modal(),
             AppUiCommand::BeginFirstRunIfNeeded => self.begin_first_run_if_needed(),
-            AppUiCommand::CompleteFirstRun { draft, now_secs } => {
-                self.apply_risky_settings(draft.clone());
-                self.mark_first_run_complete(now_secs, draft);
-            }
             AppUiCommand::DismissFirstRun => self.dismiss_first_run(),
-            AppUiCommand::SkipFirstRun { now_secs } => self.skip_first_run(now_secs),
-            AppUiCommand::UpdateFirstRunDraft { draft } => self.update_first_run_draft(draft),
-            AppUiCommand::ApplyRiskySettings { draft } => self.apply_risky_settings(draft),
+            AppUiCommand::UpdateFirstRunDraft { draft } => self.update_first_run_draft(*draft),
             AppUiCommand::ChangeLanguage { language } => self.change_language(language),
             AppUiCommand::CancelAdvancedSettings => {
                 self.discard_risky_settings();
@@ -348,13 +349,10 @@ impl UiController {
                     s.reformat_events();
                     drop(s);
                     self.finish_language_switch();
-                    let _ = self.deps.settings.reset_apply_state_idle();
-                    return;
                 }
             }
             Some(msg) => apply_apply_job_failure(&mut s, msg),
         }
-        let _ = self.deps.settings.reset_apply_state_idle();
     }
 
     /// Post-apply half of a language switch: the neutral profile id now
@@ -395,7 +393,7 @@ impl UiController {
             let mut s = self.write_view();
             s.pending_language_reload = true;
         }
-        self.apply_risky_settings(draft);
+        drop(self.apply_risky_settings(draft));
     }
 
     pub fn draft_risky_differs_from_active(&self, draft: &AppConfig) -> bool {
@@ -408,25 +406,37 @@ impl UiController {
     }
 
     pub fn refresh_stt_model_status(&self) {
-        let stt = self.stt_draft_snapshot();
-        self.refresh_stt_model_status_for(&stt);
+        let draft = config_for_status_snapshot(&self.read_view());
+        self.refresh_model_statuses_for(&draft);
     }
 
-    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) -> SttModelStatus {
+    pub fn refresh_stt_model_status_for(&self, stt: &SttConfig) -> ModelReadinessStatus {
         let engine = stt.engine;
         let path = match stt.engine {
             SttEngineKind::Vosk => stt.model_path.clone(),
             SttEngineKind::Sherpa => stt.sherpa.model_dir.clone(),
         };
-        let status = stt_model_status_for_path(&path);
+        let status = model_status_for_path(&path);
         tracing::debug!(?engine, path = %path, ?status, "STT model status refreshed");
         let mut s = self.write_view();
         s.stt_model_status = status;
         status
     }
 
-    fn stt_draft_snapshot(&self) -> SttConfig {
-        stt_config_for_status_snapshot(&self.read_view())
+    pub fn refresh_model_statuses_for(&self, draft: &AppConfig) {
+        let stt_status = stt_model_status(&draft.stt);
+        let vad_path = draft.vad.model_path.as_deref().unwrap_or_default();
+        let vad_status = model_status_for_path(vad_path);
+        tracing::debug!(
+            stt_path = %stt_model_path(&draft.stt),
+            vad_path,
+            ?stt_status,
+            ?vad_status,
+            "model statuses refreshed"
+        );
+        let mut s = self.write_view();
+        s.stt_model_status = stt_status;
+        s.vad_model_status = vad_status;
     }
 
     pub fn refresh_devices(&self) {
@@ -572,28 +582,78 @@ impl UiController {
         apply_dismiss_first_run(&mut s);
     }
 
-    fn skip_first_run(&self, now_secs: f64) {
-        let mut ui = self
+    pub fn complete_first_run(&self, now_secs: f64) -> Result<(), String> {
+        let apply_status = self
+            .deps
+            .settings
+            .apply_status_snapshot()
+            .map_err(|e| e.to_string())?;
+        if !matches!(apply_status.state, SettingsApplyState::Applied) {
+            let message = match apply_status.state {
+                SettingsApplyState::Failed(message) => message,
+                _ => "settings have not been applied successfully".to_string(),
+            };
+            self.report_error(RecoverableError::ApplySettings(message.clone()));
+            return Err(message);
+        }
+
+        let active = self
             .deps
             .settings
             .active_snapshot()
-            .map(|c| c.ui)
-            .unwrap_or_default();
-        ui.first_run_completed = true;
-        let _ = self.deps.settings.set_ui_preferences(ui, now_secs);
-        let mut s = self.write_view();
-        apply_dismiss_first_run(&mut s);
-        s.settings_draft.ui.first_run_completed = true;
-    }
+            .map_err(|e| e.to_string())?;
+        let draft = self
+            .read_view()
+            .first_run_draft
+            .clone()
+            .ok_or_else(|| "first-run setup is not open".to_string())?;
+        if settings_policy::risky_parts_differ(&active, &draft) {
+            let message = "first-run settings changed after the last successful apply".to_string();
+            self.report_error(RecoverableError::ApplySettings(message.clone()));
+            return Err(message);
+        }
+        if stt_model_status(&active.stt) != ModelReadinessStatus::Ready {
+            let message = "speech model is not ready".to_string();
+            self.report_error(RecoverableError::ApplySettings(message.clone()));
+            return Err(message);
+        }
+        let vad_path = active.vad.model_path.as_deref().unwrap_or_default();
+        if model_status_for_path(vad_path) != ModelReadinessStatus::Ready {
+            let message = "voice activity detector model is not ready".to_string();
+            self.report_error(RecoverableError::ApplySettings(message.clone()));
+            return Err(message);
+        }
+        if active
+            .active_profile_id
+            .as_deref()
+            .is_none_or(str::is_empty)
+        {
+            let message = "game profile is not selected".to_string();
+            self.report_error(RecoverableError::ApplySettings(message.clone()));
+            return Err(message);
+        }
 
-    fn mark_first_run_complete(&self, now_secs: f64, draft: AppConfig) {
-        let mut ui = draft.ui.clone();
+        let mut ui = active.ui.clone();
         ui.first_run_completed = true;
-        let _ = self.deps.settings.set_ui_preferences(ui, now_secs);
+        self.deps
+            .settings
+            .set_ui_preferences(ui, now_secs)
+            .and_then(|()| self.deps.settings.persist_now())
+            .map_err(|e| {
+                let message = e.to_string();
+                self.report_error(RecoverableError::PersistSettings(message.clone()));
+                message
+            })?;
+
+        let finished = self
+            .deps
+            .settings
+            .active_snapshot()
+            .map_err(|e| e.to_string())?;
         let mut s = self.write_view();
-        let mut finished = draft;
-        finished.ui.first_run_completed = true;
         apply_finish_first_run(&mut s, finished);
+        clear_last_error(&mut s);
+        Ok(())
     }
 
     fn update_first_run_draft(&self, draft: AppConfig) {
@@ -601,7 +661,7 @@ impl UiController {
             let mut s = self.write_view();
             apply_update_first_run_draft(&mut s, draft.clone());
         }
-        self.refresh_stt_model_status_for(&draft.stt);
+        self.refresh_model_statuses_for(&draft);
     }
 
     fn persist_event_log_filter(&self, filter: EventFilter, now_secs: f64) {
@@ -763,7 +823,17 @@ impl UiController {
         }
     }
 
-    fn apply_risky_settings(&self, draft: AppConfig) {
+    pub fn apply_risky_settings(&self, draft: AppConfig) -> Result<u64, String> {
+        let _submission = self
+            .apply_submission
+            .lock()
+            .map_err(|_| "settings apply submission lock poisoned".to_string())?;
+
+        if self.deps.apply_job.is_running() {
+            self.report_error(RecoverableError::ApplyBusy);
+            return Err("settings apply is already running".to_string());
+        }
+
         {
             let s = self.read_view();
             if s.status == PipelineStatus::Running {
@@ -772,11 +842,11 @@ impl UiController {
             }
         }
 
-        if let Err(e) = self.deps.settings.set_draft(draft) {
-            tracing::error!(error = %e, "failed to set draft before apply");
+        let generation = self.deps.settings.queue_risky_draft(draft).map_err(|e| {
+            tracing::error!(error = %e, "failed to queue draft before apply");
             self.report_error(RecoverableError::ApplySettings(e.to_string()));
-            return;
-        }
+            e.to_string()
+        })?;
 
         if !self.deps.apply_job.try_spawn({
             let settings = self.deps.settings.clone();
@@ -791,8 +861,12 @@ impl UiController {
                     .map(|e| e.to_string())
             }
         }) {
+            let message = "settings apply worker is busy".to_string();
+            let _ = self.deps.settings.fail_current_apply(message.clone());
             self.report_error(RecoverableError::ApplyBusy);
+            return Err(message);
         }
+        Ok(generation)
     }
 
     fn discard_risky_settings(&self) {
@@ -1017,27 +1091,38 @@ pub fn spawn_event_processor_with_diagnostics(
         .expect("failed to spawn event processor thread");
 }
 
-fn stt_config_for_status_snapshot(s: &AppViewState) -> SttConfig {
+fn config_for_status_snapshot(s: &AppViewState) -> AppConfig {
     if s.advanced_settings_open {
         if let Some(d) = &s.advanced_settings_draft {
-            return d.stt.clone();
+            return d.clone();
         }
     }
     if s.first_run_wizard_open {
         if let Some(d) = &s.first_run_draft {
-            return d.stt.clone();
+            return d.clone();
         }
     }
-    s.settings_draft.stt.clone()
+    s.settings_draft.clone()
 }
 
-fn stt_model_status_for_path(path: &str) -> mech_comm_application::dto::SttModelStatus {
+fn stt_model_path(stt: &SttConfig) -> &str {
+    match stt.engine {
+        SttEngineKind::Vosk => &stt.model_path,
+        SttEngineKind::Sherpa => &stt.sherpa.model_dir,
+    }
+}
+
+fn stt_model_status(stt: &SttConfig) -> ModelReadinessStatus {
+    model_status_for_path(stt_model_path(stt))
+}
+
+fn model_status_for_path(path: &str) -> ModelReadinessStatus {
     if path.trim().is_empty() {
-        mech_comm_application::dto::SttModelStatus::NotInstalled
+        ModelReadinessStatus::NotInstalled
     } else if std::path::Path::new(path).exists() {
-        mech_comm_application::dto::SttModelStatus::Ready
+        ModelReadinessStatus::Ready
     } else {
-        mech_comm_application::dto::SttModelStatus::Broken
+        ModelReadinessStatus::Broken
     }
 }
 
@@ -1247,7 +1332,7 @@ mod tests {
         s.advanced_settings_draft = Some(modal_draft);
         s.advanced_settings_open = false;
 
-        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "active-path");
+        assert_eq!(config_for_status_snapshot(&s).stt.model_path, "active-path");
     }
 
     #[test]
@@ -1259,7 +1344,7 @@ mod tests {
         s.advanced_settings_draft = Some(modal_draft);
         s.advanced_settings_open = true;
 
-        assert_eq!(stt_config_for_status_snapshot(&s).model_path, "modal-path");
+        assert_eq!(config_for_status_snapshot(&s).stt.model_path, "modal-path");
     }
 
     #[test]
@@ -1340,13 +1425,17 @@ mod tests {
     }
 
     #[test]
-    fn poll_apply_job_success_updates_view_and_resets_apply_state() {
+    fn poll_apply_job_success_updates_view_and_keeps_terminal_apply_state() {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         let apply_job = ApplyJob::default();
         let controller = test_controller_with_apply_job(view_state.clone(), apply_job.clone());
         let mut draft = AppConfig::default();
         draft.keyboard.default_delay_ms = 55;
-        controller.settings().set_draft(draft.clone()).unwrap();
+        controller
+            .settings()
+            .queue_risky_draft(draft.clone())
+            .unwrap();
+        controller.settings().apply_risky_draft_sync(0.0).unwrap();
         apply_job.inject_done_for_test(None);
 
         controller.poll_apply_job();
@@ -1359,7 +1448,7 @@ mod tests {
         assert_eq!(s.settings_draft.keyboard.default_delay_ms, 55);
         assert_eq!(
             controller.settings().apply_state_snapshot().unwrap(),
-            mech_comm_application::dto::SettingsApplyState::Idle
+            mech_comm_application::dto::SettingsApplyState::Applied
         );
     }
 
@@ -1390,25 +1479,30 @@ mod tests {
     }
 
     #[test]
-    fn skip_first_run_marks_completed_without_wizard_draft() {
+    fn complete_first_run_requires_ready_applied_models_and_profile() {
         let view_state = Arc::new(RwLock::new(AppViewState::default()));
         let controller = test_controller(view_state.clone());
-        let mut cfg = AppConfig::default();
-        cfg.ui.first_run_completed = false;
-        controller.settings().apply_safe_from(&cfg, 0.0).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let stt_dir = temp.path().join("sherpa");
+        let vad_path = temp.path().join("silero_vad.onnx");
+        std::fs::create_dir(&stt_dir).unwrap();
+        std::fs::write(&vad_path, b"vad").unwrap();
 
         controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
-        {
-            let mut s = view_state.write().unwrap();
-            if let Some(d) = s.first_run_draft.as_mut() {
-                d.stt.sherpa.model_dir = "wizard-only-path".into();
-            }
-        }
+        let mut draft = view_state.read().unwrap().first_run_draft.clone().unwrap();
+        draft.stt.sherpa.model_dir = stt_dir.to_string_lossy().into_owned();
+        draft.vad.model_path = Some(vad_path.to_string_lossy().into_owned());
+        draft.active_profile_id = Some("mw5mercs.default".into());
+        controller.settings().apply_safe_from(&draft, 0.0).unwrap();
+        controller.handle(AppUiCommand::UpdateFirstRunDraft {
+            draft: Box::new(draft.clone()),
+        });
+        controller.settings().queue_risky_draft(draft).unwrap();
+        controller.settings().apply_risky_draft_sync(0.0).unwrap();
 
-        controller.handle(AppUiCommand::SkipFirstRun { now_secs: 1.0 });
+        controller.complete_first_run(1.0).unwrap();
 
-        let s = view_state.read().unwrap();
-        assert!(!s.first_run_wizard_open);
+        assert!(!view_state.read().unwrap().first_run_wizard_open);
         assert!(
             controller
                 .settings()
@@ -1417,15 +1511,39 @@ mod tests {
                 .ui
                 .first_run_completed
         );
-        assert_ne!(
-            controller
+    }
+
+    #[test]
+    fn complete_first_run_rejects_missing_vad_even_after_apply() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        let temp = tempfile::tempdir().unwrap();
+        let stt_dir = temp.path().join("sherpa");
+        std::fs::create_dir(&stt_dir).unwrap();
+
+        controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
+        let mut draft = view_state.read().unwrap().first_run_draft.clone().unwrap();
+        draft.stt.sherpa.model_dir = stt_dir.to_string_lossy().into_owned();
+        draft.vad.model_path = None;
+        draft.active_profile_id = Some("mw5mercs.default".into());
+        controller.settings().apply_safe_from(&draft, 0.0).unwrap();
+        controller.handle(AppUiCommand::UpdateFirstRunDraft {
+            draft: Box::new(draft.clone()),
+        });
+        controller.settings().queue_risky_draft(draft).unwrap();
+        controller.settings().apply_risky_draft_sync(0.0).unwrap();
+
+        let error = controller.complete_first_run(1.0).unwrap_err();
+
+        assert!(error.contains("voice activity detector"));
+        assert!(view_state.read().unwrap().first_run_wizard_open);
+        assert!(
+            !controller
                 .settings()
                 .active_snapshot()
                 .unwrap()
-                .stt
-                .sherpa
-                .model_dir,
-            "wizard-only-path"
+                .ui
+                .first_run_completed
         );
     }
 
