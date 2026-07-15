@@ -3,6 +3,18 @@
 Целевая сборка: `v0.1.0-alpha.1`, Windows 11 x64, Sherpa, portable ZIP.
 Сборка unsigned и публикуется как GitHub prerelease из публичного immutable tag.
 
+## Ручной запуск сборки
+
+1. Открыть **Actions → Release → Run workflow**.
+2. Выбрать ветку или commit, из которого нужно собрать приложение.
+3. Указать версию в формате `v0.1.0-alpha.1` и запустить workflow.
+4. После успешной сборки скачать artifact
+   `mech-comm-v0.1.0-alpha.1-win-x64` или ZIP из созданного draft prerelease.
+
+Версия должна совпадать с версиями в Cargo, Tauri и UI manifests. Ручной запуск
+создаёт draft prerelease и tag на выбранном commit; публиковать prerelease следует
+только после ручного smoke test.
+
 ## Автоматические ворота
 
 - Root workspace: `cargo fmt --all --check`, `cargo test --workspace` и
