@@ -49,6 +49,20 @@ code yourself.
 5. **Iterate** — resume for tight follow-ups; fresh packet when the topic changed.
 6. **Commit** — green slice only; orchestrator owns commits unless the packet says otherwise.
 
+## Managed skills
+
+When a slice touches paths under `.agents/skills/` that appear in
+`skills.lock.yaml` `selected_paths`, treat them as **hub-managed**:
+
+1. Edit locally for iteration.
+2. Run `agentmem skills verify` — offline check against `upstream_hash`.
+3. On verify failure after intentional edits: **`agentmem skills push`** (opens hub PR).
+4. After hub merge: **`agentmem skills pull`** in consumer repos.
+5. **Never** hand-edit `upstream_hash` or `hub.commit` in the lock file.
+
+`skills push` compares local content to hub HEAD, not lock hashes — stale
+`upstream_hash` after a local edit is expected until pull.
+
 ## Slicing (highest-leverage decision)
 
 - **Cut vertically by meaning**, not horizontally by layer.
