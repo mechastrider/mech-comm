@@ -14,6 +14,51 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  desktop_changes:
+    name: Detect desktop changes
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            base_sha="$PR_BASE_SHA"
+          elif [[ "$EVENT_NAME" == "push" && "$PUSH_BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            base_sha="$PUSH_BASE_SHA"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git diff --quiet "$base_sha" "$GITHUB_SHA" -- \
+            .cargo \
+            .github/workflows/ci.yml \
+            Cargo.toml \
+            Cargo.lock \
+            rust-toolchain.toml \
+            crates/domain \
+            crates/application \
+            crates/infrastructure \
+            crates/presentation_core \
+            crates/presentation_tauri \
+            crates/bootstrap \
+            web/obs-dock; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   fmt:
     name: Rustfmt
     runs-on: ubuntu-latest
@@ -57,7 +102,11 @@ jobs:
 
   desktop:
     name: Windows desktop / Sherpa
+    needs: desktop_changes
+    if: needs.desktop_changes.outputs.run == 'true'
     runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/desktop
     steps:
       - uses: actions/checkout@v4
 
@@ -77,10 +126,10 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            . -> target
-            crates/presentation_tauri -> target
-            crates/bootstrap -> target
+          # bootstrap's dependency graph contains the other excluded desktop
+          # crate and all workspace crates, so one shared target can be cleaned
+          # and cached without the workspaces deleting each other's artifacts.
+          workspaces: crates/bootstrap -> ../../target/desktop
 
       - name: Build frontend
         run: |
@@ -94,13 +143,18 @@ jobs:
 
       - name: Test desktop crates
         run: |
-          cargo test --manifest-path crates/presentation_tauri/Cargo.toml
-          cargo test --manifest-path crates/bootstrap/Cargo.toml --no-default-features
+          cargo test --manifest-path crates/presentation_tauri/Cargo.toml --target x86_64-pc-windows-msvc
+          cargo test --manifest-path crates/bootstrap/Cargo.toml --no-default-features --target x86_64-pc-windows-msvc
 
       - name: Lint desktop crates
         run: |
-          cargo clippy --manifest-path crates/presentation_tauri/Cargo.toml --all-targets -- -D warnings
-          cargo clippy --manifest-path crates/bootstrap/Cargo.toml --all-targets --no-default-features -- -D warnings
+          cargo clippy --manifest-path crates/presentation_tauri/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+          cargo clippy --manifest-path crates/bootstrap/Cargo.toml --all-targets --no-default-features --target x86_64-pc-windows-msvc -- -D warnings
+
+      - name: Check Sherpa production graph
+        if: github.event_name == 'pull_request'
+        run: cargo check --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
 
       - name: Build production Sherpa binary
+        if: github.event_name == 'push'
         run: cargo build --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
