@@ -99,6 +99,15 @@ pub fn dismiss_first_run(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+pub fn complete_onboarding_tour(state: State<'_, AppState>) {
+    state
+        .controller
+        .handle(AppUiCommand::CompleteOnboardingTour {
+            now_secs: now_secs(),
+        });
+}
+
+#[tauri::command]
 pub fn update_first_run_draft(state: State<'_, AppState>, draft: AppConfig) {
     state.controller.handle(AppUiCommand::UpdateFirstRunDraft {
         draft: Box::new(draft),

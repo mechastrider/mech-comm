@@ -29,6 +29,7 @@ export const applyRiskySettings = (draft: AppConfig) =>
 export const beginFirstRunIfNeeded = () => invoke<void>("begin_first_run_if_needed");
 export const completeFirstRun = () => invoke<void>("complete_first_run");
 export const dismissFirstRun = () => invoke<void>("dismiss_first_run");
+export const completeOnboardingTour = () => invoke<void>("complete_onboarding_tour");
 export const updateFirstRunDraft = (draft: AppConfig) =>
   invoke<void>("update_first_run_draft", { draft });
 

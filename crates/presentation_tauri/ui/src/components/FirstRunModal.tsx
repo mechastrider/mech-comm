@@ -76,8 +76,30 @@ function modelStatusLabel(status: ModelReadinessStatus, t: Dict): string {
       return t.wiz_model_not_installed;
     case "Broken":
       return t.wiz_model_broken;
-    default:
+    case "Unknown":
       return t.wiz_model_unknown;
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+function modelStatusBadgeClass(status: ModelReadinessStatus): string {
+  switch (status) {
+    case "Ready":
+      return "status-badge status-badge--ready";
+    case "NotInstalled":
+    case "Checking":
+      return "status-badge status-badge--pending";
+    case "Broken":
+      return "status-badge status-badge--fault";
+    case "Unknown":
+      return "status-badge status-badge--unknown";
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
   }
 }
 
@@ -85,8 +107,8 @@ const STEPS = ["language", "model", "profile", "microphone", "voice"] as const;
 type Step = (typeof STEPS)[number];
 
 const TEST_PHRASE: Record<LangCode, string> = {
-  en: "everyone attack my target",
-  ru: "весь отряд атакуй",
+  en: "squad attack target",
+  ru: "отряд атакуй цель",
 };
 
 /// First-run wizard: language → models → game profile/apply → microphone →
@@ -349,6 +371,9 @@ function WizardBody({
       onClose={dismiss}
       footer={footer}
       panelClassName="wizard-modal"
+      closeOnOverlayClick={false}
+      closeOnEscape={false}
+      showCloseButton={false}
     >
       {step === "language" && (
         <LanguageStep lang={lang} pickLanguage={pickLanguage} />
@@ -579,13 +604,17 @@ function ModelStep({
         </>
       )}
 
-      <div className="row wiz-model-status-row">
-        <span>{t.wiz_model_status}</span>
-        <span className="val">{modelStatusLabel(snap.stt_model_status, t)}</span>
+      <div className="wiz-model-status-row">
+        <span className="wiz-model-status-label">{t.wiz_model_status}</span>
+        <span className={modelStatusBadgeClass(snap.stt_model_status)}>
+          {modelStatusLabel(snap.stt_model_status, t)}
+        </span>
       </div>
-      <div className="row wiz-model-status-row">
-        <span>{t.wiz_vad_status}</span>
-        <span className="val">{modelStatusLabel(snap.vad_model_status, t)}</span>
+      <div className="wiz-model-status-row">
+        <span className="wiz-model-status-label">{t.wiz_vad_status}</span>
+        <span className={modelStatusBadgeClass(snap.vad_model_status)}>
+          {modelStatusLabel(snap.vad_model_status, t)}
+        </span>
       </div>
 
       <button

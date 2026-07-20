@@ -16,6 +16,10 @@ pub enum AppUiCommand {
     BeginFirstRunIfNeeded,
     /// Close the wizard for this session only; does not mark first-run completed.
     DismissFirstRun,
+    /// Mark the post-setup coachmark tour as completed and persist.
+    CompleteOnboardingTour {
+        now_secs: f64,
+    },
     /// Sync the in-wizard draft into view state (e.g. after model path changes).
     UpdateFirstRunDraft {
         draft: Box<AppConfig>,

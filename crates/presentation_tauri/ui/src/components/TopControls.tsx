@@ -62,6 +62,7 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           aria-busy={commsPending}
           aria-pressed={!idle}
           className={`btn-physical compound-control comms-control ${idle ? "btn-start" : "btn-stop"}`}
+          data-tour="start-comms"
           disabled={commsPending}
           type="button"
           title={commsPending ? t.top_pending_hover : status.hover}

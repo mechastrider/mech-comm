@@ -105,6 +105,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         <div className="sidebar-actions">
           <button
             className="btn-physical sidebar-action advanced-btn"
+            data-tour="advanced-settings"
             type="button"
             onClick={() => openAdvancedSettings()}
           >
@@ -150,6 +151,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           title={t.side_profile}
           open={sections.profiles}
           onToggle={() => toggleSection("profiles")}
+          dataTour="command-profile"
         >
           <div className="row-label">{t.side_active_profile}</div>
           <select

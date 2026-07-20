@@ -289,6 +289,9 @@ impl UiController {
             AppUiCommand::CloseAdvancedSettings => self.close_advanced_settings_modal(),
             AppUiCommand::BeginFirstRunIfNeeded => self.begin_first_run_if_needed(),
             AppUiCommand::DismissFirstRun => self.dismiss_first_run(),
+            AppUiCommand::CompleteOnboardingTour { now_secs } => {
+                self.complete_onboarding_tour(now_secs)
+            }
             AppUiCommand::UpdateFirstRunDraft { draft } => self.update_first_run_draft(*draft),
             AppUiCommand::ChangeLanguage { language } => self.change_language(language),
             AppUiCommand::CancelAdvancedSettings => {
@@ -580,6 +583,22 @@ impl UiController {
     fn dismiss_first_run(&self) {
         let mut s = self.write_view();
         apply_dismiss_first_run(&mut s);
+    }
+
+    fn complete_onboarding_tour(&self, now_secs: f64) {
+        let Ok(mut cfg) = self.deps.settings.active_snapshot() else {
+            return;
+        };
+        cfg.ui.onboarding_tour_completed = true;
+        if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
+            tracing::error!(error = %e, "failed to persist onboarding tour completion");
+            self.report_error(RecoverableError::PersistSettings(e.to_string()));
+            return;
+        }
+        if let Ok(d) = self.deps.settings.draft_snapshot() {
+            let mut s = self.write_view();
+            s.settings_draft = d;
+        }
     }
 
     pub fn complete_first_run(&self, now_secs: f64) -> Result<(), String> {
@@ -1117,12 +1136,34 @@ fn stt_model_status(stt: &SttConfig) -> ModelReadinessStatus {
 }
 
 fn model_status_for_path(path: &str) -> ModelReadinessStatus {
-    if path.trim().is_empty() {
-        ModelReadinessStatus::NotInstalled
-    } else if std::path::Path::new(path).exists() {
-        ModelReadinessStatus::Ready
-    } else {
-        ModelReadinessStatus::Broken
+    let path = path.trim();
+    if path.is_empty() {
+        return ModelReadinessStatus::NotInstalled;
+    }
+    let p = std::path::Path::new(path);
+    if !p.exists() {
+        // Suggested install path before download — not corruption.
+        return ModelReadinessStatus::NotInstalled;
+    }
+    match std::fs::metadata(p) {
+        Ok(meta) if meta.is_file() => {
+            if meta.len() == 0 {
+                ModelReadinessStatus::Broken
+            } else {
+                ModelReadinessStatus::Ready
+            }
+        }
+        Ok(meta) if meta.is_dir() => match std::fs::read_dir(p) {
+            Ok(mut entries) => {
+                if entries.next().is_some() {
+                    ModelReadinessStatus::Ready
+                } else {
+                    ModelReadinessStatus::Broken
+                }
+            }
+            Err(_) => ModelReadinessStatus::Broken,
+        },
+        _ => ModelReadinessStatus::Broken,
     }
 }
 
@@ -1486,6 +1527,7 @@ mod tests {
         let stt_dir = temp.path().join("sherpa");
         let vad_path = temp.path().join("silero_vad.onnx");
         std::fs::create_dir(&stt_dir).unwrap();
+        std::fs::write(stt_dir.join("tokens.txt"), b"ok").unwrap();
         std::fs::write(&vad_path, b"vad").unwrap();
 
         controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
@@ -1520,6 +1562,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let stt_dir = temp.path().join("sherpa");
         std::fs::create_dir(&stt_dir).unwrap();
+        std::fs::write(stt_dir.join("tokens.txt"), b"ok").unwrap();
 
         controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
         let mut draft = view_state.read().unwrap().first_run_draft.clone().unwrap();
@@ -1558,5 +1601,79 @@ mod tests {
         controller.handle(AppUiCommand::BeginFirstRunIfNeeded);
 
         assert!(view_state.read().unwrap().first_run_wizard_open);
+    }
+
+    #[test]
+    fn model_status_missing_path_is_not_installed_not_broken() {
+        assert_eq!(
+            model_status_for_path(""),
+            ModelReadinessStatus::NotInstalled
+        );
+        assert_eq!(
+            model_status_for_path("./models/sherpa-onnx-small-zipformer-ru-2024-09-18"),
+            ModelReadinessStatus::NotInstalled
+        );
+    }
+
+    #[test]
+    fn model_status_existing_nonempty_file_is_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("silero_vad.onnx");
+        std::fs::write(&file, b"onnx").unwrap();
+        assert_eq!(
+            model_status_for_path(file.to_str().unwrap()),
+            ModelReadinessStatus::Ready
+        );
+    }
+
+    #[test]
+    fn model_status_empty_file_or_dir_is_broken() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty_file = dir.path().join("empty.onnx");
+        std::fs::write(&empty_file, b"").unwrap();
+        assert_eq!(
+            model_status_for_path(empty_file.to_str().unwrap()),
+            ModelReadinessStatus::Broken
+        );
+
+        let empty_dir = dir.path().join("empty_model");
+        std::fs::create_dir(&empty_dir).unwrap();
+        assert_eq!(
+            model_status_for_path(empty_dir.to_str().unwrap()),
+            ModelReadinessStatus::Broken
+        );
+    }
+
+    #[test]
+    fn complete_onboarding_tour_persists_flag() {
+        let view_state = Arc::new(RwLock::new(AppViewState::default()));
+        let controller = test_controller(view_state.clone());
+        assert!(
+            !controller
+                .settings()
+                .active_snapshot()
+                .unwrap()
+                .ui
+                .onboarding_tour_completed
+        );
+
+        controller.handle(AppUiCommand::CompleteOnboardingTour { now_secs: 1.0 });
+
+        assert!(
+            controller
+                .settings()
+                .active_snapshot()
+                .unwrap()
+                .ui
+                .onboarding_tour_completed
+        );
+        assert!(
+            view_state
+                .read()
+                .unwrap()
+                .settings_draft
+                .ui
+                .onboarding_tour_completed
+        );
     }
 }

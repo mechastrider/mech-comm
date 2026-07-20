@@ -319,6 +319,145 @@ body {
   font-size: 0.61rem;
 }
 
+.copy-button.icon-btn {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.wiz-model-status-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.wiz-model-status-label {
+  color: var(--rb-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.35rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--rb-steel);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-badge--ready {
+  border-color: var(--rb-safe);
+  background: rgb(36 110 66 / 0.18);
+  color: var(--rb-safe);
+}
+
+.status-badge--pending {
+  border-color: var(--rb-amber, #c98a2e);
+  background: rgb(201 138 46 / 0.16);
+  color: var(--rb-amber, #e0a84a);
+}
+
+.status-badge--fault {
+  border-color: var(--rb-alert, #c44);
+  background: rgb(180 60 60 / 0.16);
+  color: var(--rb-alert, #e66);
+}
+
+.status-badge--unknown {
+  color: var(--rb-muted);
+}
+
+.icon-btn {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.icon-btn svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+}
+
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+}
+
+.tour-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.tour-spotlight {
+  position: absolute;
+  border: 2px solid var(--rb-amber, #c98a2e);
+  box-shadow:
+    0 0 0 9999px rgb(0 0 0 / 0.55),
+    0 0 16px rgb(201 138 46 / 0.4);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tour-overlay:has(.tour-spotlight) .tour-backdrop {
+  display: none;
+}
+
+.tour-tip {
+  position: absolute;
+  z-index: 2;
+  width: min(20rem, calc(100vw - 1.5rem));
+  padding: 12px 14px;
+  border: 1px solid var(--rb-steel);
+  background: var(--rb-iron-2, #16181b);
+  color: var(--rb-text, #eee);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.5);
+}
+
+.tour-tip-meta {
+  margin-bottom: 6px;
+  color: var(--rb-muted);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+}
+
+.tour-tip-title {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+}
+
+.tour-tip-body {
+  margin: 0 0 12px;
+  color: var(--rb-muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.tour-tip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .voice-monitor {
   position: relative;
   height: 38px;

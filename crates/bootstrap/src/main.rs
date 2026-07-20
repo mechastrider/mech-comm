@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod dev_diagnostics;
 mod risky_executor;
 mod runtime_paths;
@@ -389,10 +391,19 @@ fn init_telemetry(log_level: &Option<String>) -> tracing_appender::non_blocking:
             .unwrap_or_else(|_| EnvFilter::try_new("info").unwrap()),
     };
 
-    let file_appender = tracing_appender::rolling::daily("var/log", "mech-comm.log");
+    // `mech-comm.YYYY-MM-DD.log` — `.log` suffix so Windows Notepad associates correctly.
+    let file_appender = tracing_appender::rolling::RollingFileAppender::builder()
+        .rotation(tracing_appender::rolling::Rotation::DAILY)
+        .filename_prefix("mech-comm")
+        .filename_suffix("log")
+        .build("var/log")
+        .expect("failed to initialize rolling file appender");
     let (file_writer, guard) = tracing_appender::non_blocking(file_appender);
 
     let fmt_layer = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
+    #[cfg(windows)]
+    let file_layer = tracing_subscriber::fmt::layer().with_writer(CrlfMakeWriter(file_writer));
+    #[cfg(not(windows))]
     let file_layer = tracing_subscriber::fmt::layer().with_writer(file_writer);
 
     tracing_subscriber::registry()
@@ -410,6 +421,39 @@ fn init_telemetry(log_level: &Option<String>) -> tracing_appender::non_blocking:
         );
     }));
     guard
+}
+
+/// Converts LF → CRLF for Windows Notepad while preserving byte-count semantics of `Write`.
+#[cfg(windows)]
+#[derive(Clone)]
+struct CrlfMakeWriter(tracing_appender::non_blocking::NonBlocking);
+
+#[cfg(windows)]
+impl std::io::Write for CrlfMakeWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut out = Vec::with_capacity(buf.len().saturating_mul(2));
+        for (i, &b) in buf.iter().enumerate() {
+            if b == b'\n' && (i == 0 || buf[i - 1] != b'\r') {
+                out.push(b'\r');
+            }
+            out.push(b);
+        }
+        self.0.write_all(&out)?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[cfg(windows)]
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CrlfMakeWriter {
+    type Writer = Self;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
 }
 
 #[derive(Default)]

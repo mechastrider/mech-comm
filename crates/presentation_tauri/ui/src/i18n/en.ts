@@ -296,4 +296,26 @@ export const en = {
   obs_copy_failed: "Copy failed.",
   obs_saved: "Settings saved.",
   obs_save_failed: "Save failed.",
+
+  // Onboarding tour
+  tour_aria: "Interface tour",
+  tour_step_of: (n: number, total: number) => `${n} / ${total}`,
+  tour_next: "NEXT",
+  tour_skip: "SKIP",
+  tour_done: "GOT IT",
+  tour_start_title: "Start communications",
+  tour_start_body:
+    "Press this to start the voice pipeline. When it shows Waiting / Running, the mic is live.",
+  tour_voice_title: "Voice input meter",
+  tour_voice_body:
+    "Watch the level and VAD indicator while you speak — they confirm the mic and speech detector are working.",
+  tour_profile_title: "Command profile",
+  tour_profile_body:
+    "Pick the game profile that defines which voice phrases map to keyboard actions.",
+  tour_log_title: "Event journal",
+  tour_log_body:
+    "Recognized speech, commands, and blocks appear here. Use the filters and copy button as needed.",
+  tour_advanced_title: "Advanced settings",
+  tour_advanced_body:
+    "Open this for fine-tuning audio, STT, and keyboard timing after the basic setup.",
 };

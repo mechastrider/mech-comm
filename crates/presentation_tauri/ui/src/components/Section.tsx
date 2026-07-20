@@ -9,16 +9,18 @@ export function Section({
   open,
   onToggle,
   children,
+  dataTour,
 }: {
   id?: string;
   title: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
+  dataTour?: string;
 }) {
   const bodyId = `section-${id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <section className="section">
+    <section className="section" data-tour={dataTour}>
       <button
         aria-controls={bodyId}
         aria-expanded={open}

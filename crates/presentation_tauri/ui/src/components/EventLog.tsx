@@ -18,6 +18,7 @@ import {
   type UiSnapshot,
 } from "../types";
 import { AudioScope } from "./AudioScope";
+import { CopyIcon, IconButton } from "./IconButton";
 
 const FILTERS: {
   key: keyof EventFilter;
@@ -162,7 +163,11 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
   };
 
   return (
-    <section className="console-panel" aria-labelledby="event-log-heading">
+    <section
+      className="console-panel"
+      aria-labelledby="event-log-heading"
+      data-tour="event-log"
+    >
       <div className="console-header">
         <div className="console-title-block">
           <span className="eyebrow">{t.log_eyebrow}</span>
@@ -181,17 +186,18 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
             </button>
           ))}
         </div>
-        <button
-          className="btn-physical copy-button"
-          type="button"
+        <IconButton
+          className="copy-button"
+          label={t.log_copy}
           onClick={doCopy}
         >
-          {t.log_copy}
-        </button>
+          <CopyIcon />
+        </IconButton>
       </div>
       <section
         aria-label={t.log_monitor_aria}
         className="voice-monitor"
+        data-tour="voice-monitor"
         id="voice-input-monitor"
         style={{ height: waveformHeight }}
       >

@@ -7,8 +7,9 @@ import {
 import { createPortal } from "react-dom";
 
 import { useI18n } from "../i18n";
+import { CloseIcon, IconButton } from "./IconButton";
 
-/// Modal shell: dimmed overlay, bordered panel, header with a CLOSE button.
+/// Modal shell: dimmed overlay, bordered panel, header with a close control.
 /// Portals to document.body so position:fixed centers against the viewport
 /// (WebView2 treats fixed inside .bezel + overflow/isolation as clipped).
 export function Modal({
@@ -19,6 +20,9 @@ export function Modal({
   footer,
   initialFocusRef,
   panelClassName,
+  closeOnOverlayClick = true,
+  closeOnEscape = true,
+  showCloseButton = true,
 }: {
   title: string;
   subtitle?: string;
@@ -27,6 +31,9 @@ export function Modal({
   footer: ReactNode;
   initialFocusRef?: RefObject<HTMLElement>;
   panelClassName?: string;
+  closeOnOverlayClick?: boolean;
+  closeOnEscape?: boolean;
+  showCloseButton?: boolean;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -35,7 +42,7 @@ export function Modal({
     initialFocusRef?.current?.focus();
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && closeOnEscape) {
         event.preventDefault();
         onClose();
       }
@@ -45,14 +52,19 @@ export function Modal({
       window.removeEventListener("keydown", onKey, true);
       previouslyFocused?.focus?.();
     };
-  }, [initialFocusRef, onClose]);
+  }, [initialFocusRef, onClose, closeOnEscape]);
 
   return createPortal(
     <div
       className="modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (
+          closeOnOverlayClick &&
+          event.target === event.currentTarget
+        ) {
+          onClose();
+        }
       }}
     >
       <div
@@ -65,9 +77,11 @@ export function Modal({
           <h2 className="modal-title" id={titleId}>
             {title}
           </h2>
-          <button className="btn-physical" type="button" onClick={onClose}>
-            {t.modal_close}
-          </button>
+          {showCloseButton && (
+            <IconButton label={t.modal_close} onClick={onClose}>
+              <CloseIcon />
+            </IconButton>
+          )}
         </div>
         {subtitle && <div className="modal-subtitle">{subtitle}</div>}
         <div className="top-bar-accent" />

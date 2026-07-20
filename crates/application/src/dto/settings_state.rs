@@ -73,6 +73,8 @@ pub struct UiPreferences {
     #[serde(default)]
     pub first_run_completed: bool,
     #[serde(default)]
+    pub onboarding_tour_completed: bool,
+    #[serde(default)]
     pub event_log_filter: EventLogFilter,
     #[serde(default)]
     pub side_panel: SidePanelState,
