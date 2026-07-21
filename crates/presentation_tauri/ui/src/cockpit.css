@@ -2065,6 +2065,31 @@ input:focus-visible,
   justify-content: flex-end;
 }
 
+.wiz-stt-downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-space-2);
+  margin-top: var(--mc-space-3);
+}
+
+.model-path-row-controls {
+  display: flex;
+  flex: 1;
+  gap: var(--mc-space-2);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.model-path-row-controls .adv-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-path-pick-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .wiz-manual-toggle {
   margin-top: var(--mc-space-4);
 }

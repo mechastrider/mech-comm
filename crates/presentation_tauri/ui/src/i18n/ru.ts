@@ -132,6 +132,8 @@ export const ru: Dict = {
   side_hotwords_mode: "Режим горячих слов",
   side_language: "Язык",
   side_sherpa_dir: "Папка Sherpa",
+  model_path_custom: "Свой путь…",
+  model_path_from_list: "ИЗ СПИСКА",
   side_hotwords_score: "Вес горячих слов",
   side_vosk_folder: "Папка Vosk",
   side_not_set: "(не задано)",

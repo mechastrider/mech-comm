@@ -60,6 +60,8 @@ Sherpa backend ожидает аудио `16 kHz`, `mono`, `i16`; это сов�
 - Внутри выставляются `feature_dim=64` (mel GigaAM) и `nemo_ctc` config.
 - Пример: `sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16`.
 - Для голосовых команд предпочтительнее вариант без пунктуации (`v3_ctc`, не `punct`/`e2e`).
+- **Hotwords не поддерживаются** (Sherpa: contextual biasing только для transducer). Адаптер не передаёт хотворды в CTC — иначе процесс падает.
+- **Декодирование:** только `greedy_search`. `modified_beam_search` и другие методы приводят к аварийному завершению процесса Sherpa.
 
 `offline_nemo_transducer`
 

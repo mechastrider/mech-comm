@@ -131,6 +131,8 @@ export const en = {
   side_hotwords_mode: "Hotwords mode",
   side_language: "Language",
   side_sherpa_dir: "Sherpa dir",
+  model_path_custom: "Custom path…",
+  model_path_from_list: "FROM LIST",
   side_hotwords_score: "Hotwords score",
   side_vosk_folder: "Vosk folder",
   side_not_set: "(not set)",

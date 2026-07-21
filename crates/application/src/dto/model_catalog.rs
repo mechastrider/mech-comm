@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::app_config::SherpaMode;
+use super::app_config::{SherpaConfig, SherpaMode};
 use super::language::Language;
 use super::SttEngineKind;
 
@@ -173,6 +173,68 @@ pub fn default_install_path(spec: &ModelDownloadSpec) -> String {
     format!("./models/{}", spec.target_name)
 }
 
+/// Infer Sherpa runtime mode from a model directory path (catalog names + heuristics).
+pub fn infer_sherpa_mode_from_model_dir(path: &str, preferred: SherpaMode) -> SherpaMode {
+    let normalized = path
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+
+    for spec in BUILTIN_SPECS {
+        if spec.engine != Some(SttEngineKind::Sherpa) {
+            continue;
+        }
+        let Some(mode) = spec.sherpa_mode else {
+            continue;
+        };
+        let target = spec.target_name.to_ascii_lowercase();
+        if normalized == format!("./models/{target}") || normalized.ends_with(&format!("/{target}"))
+        {
+            return mode;
+        }
+    }
+
+    if normalized.contains("nemo-ctc") || normalized.contains("ctc-giga-am") {
+        return SherpaMode::OfflineNemoCtc;
+    }
+    if normalized.contains("nemo-transducer") || normalized.contains("transducer-giga-am") {
+        return SherpaMode::OfflineNemoTransducer;
+    }
+    if normalized.contains("streaming") && normalized.contains("zipformer") {
+        return SherpaMode::StreamingTransducer;
+    }
+    if normalized.contains("zipformer") {
+        return SherpaMode::OfflineTransducer;
+    }
+
+    preferred
+}
+
+/// Align `sherpa.mode` with the selected model folder when the path is recognizable.
+pub fn align_sherpa_mode_from_model_dir(sherpa: &mut SherpaConfig) {
+    if sherpa.model_dir.trim().is_empty() {
+        return;
+    }
+    sherpa.mode = infer_sherpa_mode_from_model_dir(&sherpa.model_dir, sherpa.mode);
+}
+
+/// CTC / SenseVoice Sherpa exports only support greedy search; other methods abort the process.
+pub fn normalize_sherpa_decoding_for_mode(sherpa: &mut SherpaConfig) {
+    if matches!(
+        sherpa.mode,
+        SherpaMode::OfflineNemoCtc | SherpaMode::OfflineSenseVoice
+    ) && sherpa.decoding_method != "greedy_search"
+    {
+        sherpa.decoding_method = "greedy_search".into();
+    }
+}
+
+/// Path/mode alignment plus decoding constraints safe for the selected Sherpa backend.
+pub fn align_sherpa_config(sherpa: &mut SherpaConfig) {
+    align_sherpa_mode_from_model_dir(sherpa);
+    normalize_sherpa_decoding_for_mode(sherpa);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,5 +325,26 @@ mod tests {
         assert!(names.contains(&SHERPA_OFFLINE_RU.target_name));
         assert!(names.contains(&SHERPA_GIGAAM_V3_CTC_RU.target_name));
         assert!(names.contains(&SHERPA_GIGAAM_V3_RNNT_RU.target_name));
+    }
+
+    #[test]
+    fn infer_sherpa_mode_from_gigaam_ctc_path() {
+        let path = "./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16";
+        assert_eq!(
+            infer_sherpa_mode_from_model_dir(path, SherpaMode::OfflineTransducer),
+            SherpaMode::OfflineNemoCtc
+        );
+    }
+
+    #[test]
+    fn normalize_decoding_for_nemo_ctc() {
+        let mut sherpa = SherpaConfig {
+            mode: SherpaMode::OfflineNemoCtc,
+            model_dir: "./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16".into(),
+            decoding_method: "modified_beam_search".into(),
+            ..SherpaConfig::default()
+        };
+        normalize_sherpa_decoding_for_mode(&mut sherpa);
+        assert_eq!(sherpa.decoding_method, "greedy_search");
     }
 }

@@ -24,16 +24,34 @@ export function useModelSuggestions(): ModelSuggestions {
   return models;
 }
 
-const FAST_MS = 33; // ~30 fps while active, mirrors egui's 33ms running repaint
-const IDLE_MS = 250; // ~4 fps when idle, mirrors egui's 100ms idle repaint (relaxed)
+const FAST_MS = 33; // ~30 fps while the voice pipeline is active
+const IDLE_MS = 250; // ~4 fps when idle
+
+/// Native pickers and focused text fields break when React re-renders under
+/// WebView2/Windows (dropdown closes, caret jumps, keystrokes lost).
+function shouldPauseSnapshotPaint(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLSelectElement) return true;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (!(target instanceof HTMLInputElement)) return false;
+  if (target.list !== null) return true;
+  switch (target.type) {
+    case "text":
+    case "search":
+    case "number":
+    case "password":
+    case "email":
+    case "url":
+    case "tel":
+      return true;
+    default:
+      return false;
+  }
+}
 
 function cadence(snap: UiSnapshot | null): number {
   if (!snap) return FAST_MS;
-  const busy =
-    statusIsRunning(snap.status) ||
-    snap.advanced_settings_open ||
-    snap.first_run_wizard_open;
-  return busy ? FAST_MS : IDLE_MS;
+  return statusIsRunning(snap.status) ? FAST_MS : IDLE_MS;
 }
 
 /// Drives the per-frame poll loop: `tick()` (housekeeping) then `get_snapshot()`.
@@ -44,9 +62,51 @@ export function useSnapshot(): UiSnapshot | null {
   const snapRef = useRef<UiSnapshot | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const alive = useRef(true);
+  const editingRef = useRef(false);
 
   useEffect(() => {
     alive.current = true;
+
+    const flushSnapshot = () => {
+      const latest = snapRef.current;
+      if (latest) setSnap(latest);
+    };
+
+    const releaseEditing = () => {
+      editingRef.current = shouldPauseSnapshotPaint(document.activeElement);
+      if (!editingRef.current) {
+        flushSnapshot();
+      }
+    };
+
+    const onFocusIn = (event: FocusEvent) => {
+      if (shouldPauseSnapshotPaint(event.target)) {
+        editingRef.current = true;
+      }
+    };
+
+    const onFocusOut = (event: FocusEvent) => {
+      if (!shouldPauseSnapshotPaint(event.target)) return;
+      releaseEditing();
+    };
+
+    // Pause before focus moves — WebView2 closes native <select> menus on re-render.
+    const onPointerDown = (event: Event) => {
+      if (event.target instanceof HTMLSelectElement) {
+        editingRef.current = true;
+      }
+    };
+
+    const onSelectChange = (event: Event) => {
+      if (event.target instanceof HTMLSelectElement) {
+        queueMicrotask(releaseEditing);
+      }
+    };
+
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("focusout", onFocusOut, true);
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("change", onSelectChange, true);
 
     const poll = async () => {
       try {
@@ -54,9 +114,12 @@ export function useSnapshot(): UiSnapshot | null {
         const next = await getSnapshot();
         if (!alive.current) return;
         snapRef.current = next;
-        setSnap(next);
+        const editing =
+          editingRef.current || shouldPauseSnapshotPaint(document.activeElement);
+        if (!editing) {
+          setSnap(next);
+        }
       } catch (e) {
-        // Backend not ready yet (e.g. during startup); retry on next tick.
         console.error("poll failed", e);
       }
       if (!alive.current) return;
@@ -69,6 +132,10 @@ export function useSnapshot(): UiSnapshot | null {
 
     return () => {
       alive.current = false;
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("focusout", onFocusOut, true);
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("change", onSelectChange, true);
       if (timer.current !== undefined) window.clearTimeout(timer.current);
     };
   }, []);

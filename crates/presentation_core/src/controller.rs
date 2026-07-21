@@ -675,7 +675,10 @@ impl UiController {
         Ok(())
     }
 
-    fn update_first_run_draft(&self, draft: AppConfig) {
+    fn update_first_run_draft(&self, mut draft: AppConfig) {
+        if draft.stt.engine == SttEngineKind::Sherpa {
+            model_catalog::align_sherpa_config(&mut draft.stt.sherpa);
+        }
         {
             let mut s = self.write_view();
             apply_update_first_run_draft(&mut s, draft.clone());
@@ -842,7 +845,11 @@ impl UiController {
         }
     }
 
-    pub fn apply_risky_settings(&self, draft: AppConfig) -> Result<u64, String> {
+    pub fn apply_risky_settings(&self, mut draft: AppConfig) -> Result<u64, String> {
+        if draft.stt.engine == SttEngineKind::Sherpa {
+            model_catalog::align_sherpa_config(&mut draft.stt.sherpa);
+        }
+
         let _submission = self
             .apply_submission
             .lock()

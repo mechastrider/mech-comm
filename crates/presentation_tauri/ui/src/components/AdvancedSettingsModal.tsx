@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { applyRiskySettings, cancelAdvancedSettings } from "../api";
-import { setIn, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
+import { setIn, setSherpaModelDir, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
 import { normalizeLang, useI18n, type LangCode } from "../i18n";
 import { useModelSuggestions } from "../store";
 import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
@@ -46,6 +46,13 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
         20,
         0,
       );
+      const mode = out.stt.sherpa.mode;
+      if (
+        (mode === "offline_nemo_ctc" || mode === "offline_sense_voice") &&
+        out.stt.sherpa.decoding_method !== "greedy_search"
+      ) {
+        out.stt.sherpa.decoding_method = "greedy_search";
+      }
     }
     return out;
   };
@@ -112,7 +119,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
           listId="adv-sherpa"
           value={sherpa.model_dir ?? ""}
           suggestions={models.sherpa_folders}
-          onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
+          onChange={(v) => setDraft((d) => setSherpaModelDir(d, v))}
         />
         <div className="adv-row">
           <label>{t.adv_threads}</label>

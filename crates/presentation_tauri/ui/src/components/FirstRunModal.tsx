@@ -17,7 +17,7 @@ import {
   type ModelDownloadOption,
   type ProfileSummary,
 } from "../api";
-import { setIn } from "../draft";
+import { setIn, setSherpaModelDir } from "../draft";
 import { I18nProvider, normalizeLang, useI18n, type Dict, type LangCode, LANGUAGES } from "../i18n";
 import { useModelSuggestions } from "../store";
 import type { AppConfig, ModelReadinessStatus, UiSnapshot } from "../types";
@@ -63,6 +63,12 @@ function applySherpaModelOption(
   next = setIn(next, ["stt", "sherpa", "model_dir"], option.install_path);
   if (option.sherpa_mode) {
     next = setIn(next, ["stt", "sherpa", "mode"], option.sherpa_mode);
+    if (
+      option.sherpa_mode === "offline_nemo_ctc" ||
+      option.sherpa_mode === "offline_sense_voice"
+    ) {
+      next = setIn(next, ["stt", "sherpa", "decoding_method"], "greedy_search");
+    }
   }
   return next;
 }
@@ -551,6 +557,10 @@ function DownloadRow({
   );
 }
 
+function normalizeModelPath(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
 function ModelStep({
   snap,
   draft,
@@ -586,17 +596,25 @@ function ModelStep({
   );
 
   const selectedSttId = useMemo(() => {
-    const current = (sherpa.model_dir ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+    const current = normalizeModelPath(sherpa.model_dir ?? "");
+    if (!current) return null;
     const byPath = sttOptions.find((o) => {
-      const install = o.install_path.replace(/\\/g, "/").replace(/\/+$/, "");
+      const install = normalizeModelPath(o.install_path);
       return (
         current === install ||
         current.endsWith(`/${o.target_name}`)
       );
     });
     if (byPath) return byPath.id;
-    return sttOptions.find((o) => o.recommended)?.id ?? sttOptions[0]?.id ?? null;
-  }, [sherpa.model_dir, sttOptions]);
+    const mode = sherpa.mode;
+    if (mode) {
+      const byMode = sttOptions.find((o) => o.sherpa_mode === mode);
+      if (byMode) return byMode.id;
+    }
+    return null;
+  }, [sherpa.model_dir, sherpa.mode, sttOptions]);
+
+  const sttSelectValue = selectedSttId ?? sttOptions[0]?.id ?? "";
 
   const pickStt = (option: ModelDownloadOption) => {
     setDraft((d) => applySherpaModelOption(d, option));
@@ -626,41 +644,39 @@ function ModelStep({
       <p className="modal-subtitle">{t.wiz_model_hint}</p>
 
       {sttOptions.length > 0 && (
-        <div className="wiz-stt-picker" role="radiogroup" aria-label={t.wiz_stt_pick}>
-          {sttOptions.map((option) => {
-            const selected = option.id === selectedSttId;
-            return (
-              <div
+        <>
+          <div className="adv-row">
+            <label>{t.wiz_stt_pick}</label>
+            <select
+              className="selector"
+              value={sttSelectValue}
+              onChange={(event) => {
+                const option = sttOptions.find((o) => o.id === event.target.value);
+                if (option) pickStt(option);
+              }}
+            >
+              {sttOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.display_name}
+                  {option.recommended ? ` (${t.wiz_recommended})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="wiz-stt-downloads">
+            {sttOptions.map((option) => (
+              <DownloadRow
                 key={option.id}
-                className={`wiz-stt-option${selected ? " wiz-stt-option--selected" : ""}`}
-              >
-                <label className="wiz-stt-option-main">
-                  <input
-                    type="radio"
-                    name="wiz-stt-model"
-                    checked={selected}
-                    onChange={() => pickStt(option)}
-                  />
-                  <span className="wiz-stt-option-text">
-                    <span className="wiz-stt-option-title">
-                      {option.display_name}
-                      {option.recommended ? (
-                        <span className="wiz-stt-badge">{t.wiz_recommended}</span>
-                      ) : null}
-                    </span>
-                    <span className="wiz-stt-option-meta">
-                      {t.wiz_download_stt(
-                        option.target_name,
-                        Math.round(option.approx_bytes / 1_000_000),
-                      )}
-                    </span>
-                  </span>
-                </label>
-                <DownloadRow option={option} snap={snap} />
-              </div>
-            );
-          })}
-        </div>
+                option={option}
+                label={t.wiz_download_stt(
+                  option.target_name,
+                  Math.round(option.approx_bytes / 1_000_000),
+                )}
+                snap={snap}
+              />
+            ))}
+          </div>
+        </>
       )}
 
       {vadOption && (
@@ -699,7 +715,7 @@ function ModelStep({
             listId="first-sherpa"
             value={sherpa.model_dir ?? ""}
             suggestions={models.sherpa_folders}
-            onChange={(v) => set(["stt", "sherpa", "model_dir"], v)}
+            onChange={(v) => setDraft((d) => setSherpaModelDir(d, v))}
           />
           <ModelPathRow
             label={t.adv_silero}

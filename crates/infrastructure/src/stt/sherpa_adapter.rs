@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
 
+use mech_comm_application::dto::model_catalog;
 use mech_comm_application::dto::{
     DiagnosticEvent, SherpaConfig, SherpaHotwordsMode, SherpaMode, SttConfig, SttJobPhase,
 };
@@ -104,9 +105,11 @@ impl SherpaSttEngine {
         config: &SttConfig,
         diagnostics: Arc<dyn RuntimeDiagnostics>,
     ) -> AppResult<Self> {
-        let files = detect_model_files(&config.sherpa)?;
+        let mut sherpa = config.sherpa.clone();
+        align_sherpa_config(&mut sherpa)?;
+        let files = detect_model_files(&sherpa)?;
         Ok(Self {
-            config: config.sherpa.clone(),
+            config: sherpa,
             files,
             backend: None,
             on_result: None,
@@ -119,11 +122,19 @@ impl SherpaSttEngine {
         })
     }
 
+    fn hotwords_for_decode(&self) -> Option<&str> {
+        if mode_supports_hotwords(self.config.mode) {
+            self.hotwords.as_deref()
+        } else {
+            None
+        }
+    }
+
     fn create_backend(&self) -> AppResult<SherpaBackend> {
         match &self.files {
             SherpaModelFiles::StreamingTransducer(files) => {
                 let recognizer = create_online_recognizer(&self.config, files)?;
-                let stream = match &self.hotwords {
+                let stream = match self.hotwords_for_decode() {
                     Some(hotwords) => recognizer.create_stream_with_hotwords(hotwords),
                     None => recognizer.create_stream(),
                 };
@@ -253,11 +264,16 @@ impl SttEngine for SherpaSttEngine {
 
     fn set_command_grammar_phrases(&mut self, phrases: Vec<String>) -> AppResult<()> {
         self.hotwords = build_hotwords(phrases, self.config.hotwords_mode);
-        if self.streaming {
+        if self.streaming && mode_supports_hotwords(self.config.mode) {
             self.backend = Some(self.create_backend()?);
             self.utterance_start_ms = 0;
             self.last_audio_timestamp_ms = 0;
             tracing::info!("Sherpa STT backend reloaded after hotwords update");
+        } else if self.hotwords.is_some() && !mode_supports_hotwords(self.config.mode) {
+            tracing::debug!(
+                mode = ?self.config.mode,
+                "Sherpa hotwords ignored: only transducer modes support contextual biasing"
+            );
         }
         Ok(())
     }
@@ -347,7 +363,7 @@ impl SttEngine for SherpaSttEngine {
                 }
                 let samples = std::mem::take(&mut buffer);
                 let recognizer_for_thread = recognizer.clone();
-                let hotwords = self.hotwords.clone();
+                let hotwords = self.hotwords_for_decode().map(str::to_owned);
                 let started_at_ms = self.utterance_start_ms;
                 let ended_at_ms = self.last_audio_timestamp_ms;
                 let utterance_id = self.utterance_id;
@@ -456,7 +472,114 @@ impl SttEngine for SherpaSttEngine {
 }
 
 pub fn validate_sherpa_model_dir(config: &SherpaConfig) -> AppResult<()> {
-    detect_model_files(config).map(|_| ())
+    let mut sherpa = config.clone();
+    align_sherpa_config(&mut sherpa)?;
+    detect_model_files(&sherpa).map(|_| ())
+}
+
+/// Path + on-disk layout alignment for Sherpa before validate/load.
+pub fn align_sherpa_config(sherpa: &mut SherpaConfig) -> AppResult<()> {
+    model_catalog::align_sherpa_config(sherpa);
+    if sherpa.model_dir.trim().is_empty() {
+        return Ok(());
+    }
+    let dir = Path::new(sherpa.model_dir.trim());
+    if dir.is_dir() {
+        let resolved = resolve_sherpa_mode(dir, sherpa.mode);
+        if resolved != sherpa.mode {
+            tracing::info!(
+                configured = ?sherpa.mode,
+                resolved = ?resolved,
+                dir = %dir.display(),
+                "aligned Sherpa mode to model directory"
+            );
+            sherpa.mode = resolved;
+        }
+    }
+    Ok(())
+}
+
+fn dir_has_prefixed_onnx(dir: &Path, prefix: &str) -> bool {
+    let Ok(rd) = fs::read_dir(dir) else {
+        return false;
+    };
+    rd.flatten().any(|entry| {
+        let path = entry.path();
+        path.is_file()
+            && path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|name| name.starts_with(prefix))
+            && path
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("onnx"))
+    })
+}
+
+fn infer_sherpa_modes_from_dir_layout(dir: &Path) -> Vec<SherpaMode> {
+    let folder = dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let has_transducer = dir_has_prefixed_onnx(dir, "encoder")
+        && dir_has_prefixed_onnx(dir, "decoder")
+        && dir_has_prefixed_onnx(dir, "joiner");
+    let has_single_model = dir_has_prefixed_onnx(dir, "model") && dir.join("tokens.txt").is_file();
+
+    let mut modes = Vec::new();
+    if has_single_model {
+        if folder.contains("nemo-ctc") || folder.contains("ctc-giga") {
+            modes.push(SherpaMode::OfflineNemoCtc);
+        }
+        modes.push(SherpaMode::OfflineSenseVoice);
+        if !modes.contains(&SherpaMode::OfflineNemoCtc) {
+            modes.push(SherpaMode::OfflineNemoCtc);
+        }
+    }
+    if has_transducer {
+        if folder.contains("nemo-transducer") || folder.contains("transducer-giga") {
+            modes.push(SherpaMode::OfflineNemoTransducer);
+        }
+        if folder.contains("streaming") {
+            modes.push(SherpaMode::StreamingTransducer);
+        }
+        modes.push(SherpaMode::OfflineTransducer);
+        if !modes.contains(&SherpaMode::OfflineNemoTransducer) {
+            modes.push(SherpaMode::OfflineNemoTransducer);
+        }
+        if !modes.contains(&SherpaMode::StreamingTransducer) {
+            modes.push(SherpaMode::StreamingTransducer);
+        }
+    }
+    modes
+}
+
+fn resolve_sherpa_mode(dir: &Path, preferred: SherpaMode) -> SherpaMode {
+    if detect_model_files_for_mode(dir, preferred).is_ok() {
+        return preferred;
+    }
+    let path_inferred =
+        model_catalog::infer_sherpa_mode_from_model_dir(&path_to_string(dir), preferred);
+    if path_inferred != preferred && detect_model_files_for_mode(dir, path_inferred).is_ok() {
+        return path_inferred;
+    }
+    for mode in infer_sherpa_modes_from_dir_layout(dir) {
+        if mode != preferred && detect_model_files_for_mode(dir, mode).is_ok() {
+            return mode;
+        }
+    }
+    preferred
+}
+
+fn mode_supports_hotwords(mode: SherpaMode) -> bool {
+    matches!(
+        mode,
+        SherpaMode::StreamingTransducer
+            | SherpaMode::OfflineTransducer
+            | SherpaMode::OfflineNemoTransducer
+    )
 }
 
 fn create_online_recognizer(
@@ -478,6 +601,17 @@ fn create_online_recognizer(
             config.model_dir
         ),
     })
+}
+
+fn offline_decoding_method(config: &SherpaConfig, files: &OfflineModelFiles) -> String {
+    if matches!(
+        files,
+        OfflineModelFiles::NemoCtc(_) | OfflineModelFiles::SenseVoice(_)
+    ) {
+        "greedy_search".into()
+    } else {
+        config.decoding_method.clone()
+    }
 }
 
 fn create_offline_recognizer(
@@ -521,7 +655,8 @@ fn create_offline_recognizer(
         }
     }
     recognizer_config.model_config.num_threads = config.num_threads;
-    recognizer_config.decoding_method = Some(config.decoding_method.clone());
+    let decoding_method = offline_decoding_method(config, files);
+    recognizer_config.decoding_method = Some(decoding_method);
     recognizer_config.hotwords_score = config.hotwords_score;
 
     OfflineRecognizer::create(&recognizer_config).ok_or_else(|| AppError::Stt {
@@ -602,7 +737,12 @@ fn detect_model_files(config: &SherpaConfig) -> AppResult<SherpaModelFiles> {
         });
     }
 
-    match config.mode {
+    let mode = resolve_sherpa_mode(dir, config.mode);
+    detect_model_files_for_mode(dir, mode)
+}
+
+fn detect_model_files_for_mode(dir: &Path, mode: SherpaMode) -> AppResult<SherpaModelFiles> {
+    match mode {
         SherpaMode::StreamingTransducer => Ok(SherpaModelFiles::StreamingTransducer(
             detect_transducer_files(dir)?,
         )),
@@ -758,6 +898,23 @@ mod tests {
     }
 
     #[test]
+    fn resolves_nemo_ctc_when_transducer_mode_configured() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp
+            .path()
+            .join("sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16");
+        fs::create_dir_all(&dir).unwrap();
+        touch(&dir.join("model.int8.onnx"));
+        touch(&dir.join("tokens.txt"));
+
+        let mut cfg = config(&dir, SherpaMode::OfflineTransducer);
+        align_sherpa_config(&mut cfg).unwrap();
+        assert_eq!(cfg.mode, SherpaMode::OfflineNemoCtc);
+        let files = detect_model_files(&cfg).unwrap();
+        assert!(matches!(files, SherpaModelFiles::OfflineNemoCtc(_)));
+    }
+
+    #[test]
     fn detects_offline_transducer_files() {
         let temp = tempfile::tempdir().unwrap();
         touch(&temp.path().join("encoder.int8.onnx"));
@@ -826,6 +983,14 @@ mod tests {
     }
 
     #[test]
+    fn nemo_ctc_mode_does_not_support_hotwords() {
+        assert!(!mode_supports_hotwords(SherpaMode::OfflineNemoCtc));
+        assert!(!mode_supports_hotwords(SherpaMode::OfflineSenseVoice));
+        assert!(mode_supports_hotwords(SherpaMode::OfflineTransducer));
+        assert!(mode_supports_hotwords(SherpaMode::OfflineNemoTransducer));
+    }
+
+    #[test]
     fn words_mode_splits_phrase_tokens_for_hotwords() {
         let temp = tempfile::tempdir().unwrap();
         touch(&temp.path().join("model.onnx"));
@@ -846,6 +1011,32 @@ mod tests {
             engine.hotwords.as_deref(),
             Some("атакуй\nвесь\nотряд\nцель")
         );
+    }
+
+    #[test]
+    #[ignore = "requires local GigaAM CTC model"]
+    fn giga_ctc_rejects_modified_beam_search_in_config_but_engine_normalizes() {
+        let model_dir = std::env::var("SHERPA_ONNX_MODEL_DIR").unwrap_or_else(|_| {
+            "./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16".into()
+        });
+        let mut sherpa = SherpaConfig {
+            mode: SherpaMode::OfflineNemoCtc,
+            model_dir,
+            language: "ru".into(),
+            num_threads: 2,
+            decoding_method: "modified_beam_search".into(),
+            ..SherpaConfig::default()
+        };
+        align_sherpa_config(&mut sherpa).unwrap();
+        assert_eq!(sherpa.decoding_method, "greedy_search");
+        let config = SttConfig {
+            engine: mech_comm_application::dto::SttEngineKind::Sherpa,
+            sherpa,
+            ..SttConfig::default()
+        };
+        let mut engine = SherpaSttEngine::new(&config).expect("Sherpa model load");
+        engine.start_streaming(Box::new(|_| {})).expect("start");
+        engine.stop_streaming().expect("stop");
     }
 
     #[test]

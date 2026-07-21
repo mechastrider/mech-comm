@@ -398,6 +398,31 @@ body {
   justify-content: flex-end;
 }
 
+.wiz-stt-downloads {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.model-path-row-controls {
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.model-path-row-controls .adv-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-path-pick-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .wiz-model-status-label {
   color: var(--rb-muted);
   font-size: 0.7rem;
