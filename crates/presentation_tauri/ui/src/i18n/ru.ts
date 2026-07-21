@@ -167,6 +167,7 @@ export const ru: Dict = {
   adv_audio_heading: "АУДИО (РИСКОВАННО)",
   adv_kb_heading: "КЛАВИАТУРА",
   adv_delay: "задержка, мс",
+  adv_expert_heading: "Экспертные настройки",
 
   // FirstRunModal
   wiz_title: "НАСТРОЙКА",
@@ -206,6 +207,7 @@ export const ru: Dict = {
   wiz_download_done: "Установлено",
   wiz_download_failed: "Ошибка загрузки",
   wiz_download_cancel: "ОТМЕНА",
+  wiz_redownload: "СКАЧАТЬ СНОВА",
   wiz_manual_paths: "Пути к моделям вручную",
   wiz_profile_heading: "ИГРОВОЙ ПРОФИЛЬ",
   wiz_profile_hint: "Выберите игру, которой хотите управлять голосом.",

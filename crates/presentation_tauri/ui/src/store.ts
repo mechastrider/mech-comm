@@ -13,15 +13,22 @@ const EMPTY_SUGGESTIONS: ModelSuggestions = {
   vad_onnx: [],
 };
 
-/// Fetch model-path suggestions once when a modal mounts (scans ./models).
-export function useModelSuggestions(): ModelSuggestions {
+/// Fetch model-path suggestions when a modal mounts (scans ./models).
+/// Call `refresh` after a download finishes so Install badges update.
+export function useModelSuggestions(): {
+  models: ModelSuggestions;
+  refresh: () => void;
+} {
   const [models, setModels] = useState<ModelSuggestions>(EMPTY_SUGGESTIONS);
-  useEffect(() => {
+  const refresh = () => {
     listModelSuggestions()
       .then(setModels)
       .catch((e) => console.error("list_model_suggestions failed", e));
+  };
+  useEffect(() => {
+    refresh();
   }, []);
-  return models;
+  return { models, refresh };
 }
 
 const FAST_MS = 33; // ~30 fps while the voice pipeline is active

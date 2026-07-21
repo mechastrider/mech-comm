@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   applyRiskySettings,
-  cancelModelDownload,
   changeDevice,
   changeProfile,
   completeFirstRun,
@@ -10,121 +9,19 @@ import {
   listModelDownloads,
   listProfileSummaries,
   startListening,
-  startModelDownload,
   stopListening,
   toggleVoiceInput,
   updateFirstRunDraft,
   type ModelDownloadOption,
   type ProfileSummary,
 } from "../api";
-import { setIn, setSherpaModelDir } from "../draft";
-import { I18nProvider, normalizeLang, useI18n, type Dict, type LangCode, LANGUAGES } from "../i18n";
-import { useModelSuggestions } from "../store";
-import type { AppConfig, ModelReadinessStatus, UiSnapshot } from "../types";
+import { setIn } from "../draft";
+import { I18nProvider, normalizeLang, useI18n, type LangCode, LANGUAGES } from "../i18n";
+import { applySherpaLanguageSetup } from "../sherpaSetup";
+import type { AppConfig, UiSnapshot } from "../types";
 import { PIPELINE_EVENT_TYPE, statusIsRunning } from "../types";
-import { Modal, ModelPathRow } from "./Modal";
-
-const SHERPA_SETUP: Record<LangCode, { mode: string; folder: string }> = {
-  en: {
-    mode: "streaming_transducer",
-    folder: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-  },
-  ru: {
-    mode: "offline_transducer",
-    folder: "sherpa-onnx-small-zipformer-ru-2024-09-18",
-  },
-};
-
-/** Catalogued Sherpa install folders — language switches may safely retarget these. */
-const KNOWN_SHERPA_FOLDERS = [
-  "sherpa-onnx-streaming-zipformer-en-2023-06-26",
-  "sherpa-onnx-small-zipformer-ru-2024-09-18",
-  "sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16",
-  "sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16",
-] as const;
-
-function suggestedModelDir(lang: LangCode): string {
-  return `./models/${SHERPA_SETUP[lang].folder}`;
-}
-
-function isKnownSuggestedModelDir(path: string): boolean {
-  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  return KNOWN_SHERPA_FOLDERS.some(
-    (folder) =>
-      normalized === `./models/${folder}` || normalized.endsWith(`/${folder}`),
-  );
-}
-
-function applySherpaModelOption(
-  draft: AppConfig,
-  option: Pick<ModelDownloadOption, "install_path" | "sherpa_mode">,
-): AppConfig {
-  let next = setIn(draft, ["stt", "engine"], "sherpa");
-  next = setIn(next, ["stt", "sherpa", "model_dir"], option.install_path);
-  if (option.sherpa_mode) {
-    next = setIn(next, ["stt", "sherpa", "mode"], option.sherpa_mode);
-    if (
-      option.sherpa_mode === "offline_nemo_ctc" ||
-      option.sherpa_mode === "offline_sense_voice"
-    ) {
-      next = setIn(next, ["stt", "sherpa", "decoding_method"], "greedy_search");
-    }
-  }
-  return next;
-}
-
-function applySherpaLanguageSetup(draft: AppConfig, code: LangCode): AppConfig {
-  const setup = SHERPA_SETUP[code];
-  let next = setIn(draft, ["language"], code);
-  next = setIn(next, ["stt", "language"], code);
-  next = setIn(next, ["stt", "sherpa", "language"], code);
-  next = setIn(next, ["stt", "engine"], "sherpa");
-  next = setIn(next, ["stt", "sherpa", "mode"], setup.mode);
-  const current = (next.stt?.sherpa?.model_dir ?? "").trim();
-  // Only auto-switch when empty or still on a stock suggested folder —
-  // never clobber a custom path just because it lives under ./models/.
-  if (!current || isKnownSuggestedModelDir(current)) {
-    next = setIn(next, ["stt", "sherpa", "model_dir"], suggestedModelDir(code));
-  }
-  return next;
-}
-
-function modelStatusLabel(status: ModelReadinessStatus, t: Dict): string {
-  switch (status) {
-    case "Checking":
-      return t.wiz_model_checking;
-    case "Ready":
-      return t.wiz_model_ready;
-    case "NotInstalled":
-      return t.wiz_model_not_installed;
-    case "Broken":
-      return t.wiz_model_broken;
-    case "Unknown":
-      return t.wiz_model_unknown;
-    default: {
-      const _exhaustive: never = status;
-      return _exhaustive;
-    }
-  }
-}
-
-function modelStatusBadgeClass(status: ModelReadinessStatus): string {
-  switch (status) {
-    case "Ready":
-      return "status-badge status-badge--ready";
-    case "NotInstalled":
-    case "Checking":
-      return "status-badge status-badge--pending";
-    case "Broken":
-      return "status-badge status-badge--fault";
-    case "Unknown":
-      return "status-badge status-badge--unknown";
-    default: {
-      const _exhaustive: never = status;
-      return _exhaustive;
-    }
-  }
-}
+import { Modal } from "./Modal";
+import { ModelCatalogPanel } from "./ModelCatalogPanel";
 
 const STEPS = ["language", "model", "profile", "microphone", "voice"] as const;
 type Step = (typeof STEPS)[number];
@@ -146,9 +43,6 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
   const [stepIdx, setStepIdx] = useState(0);
   const step: Step = STEPS[stepIdx];
 
-  const set = (path: string[], value: unknown) =>
-    setDraft((d) => setIn(d, path, value));
-
   const pickLanguage = (code: LangCode) => {
     setLang(code);
     setDraft((d) => applySherpaLanguageSetup(d, code));
@@ -163,7 +57,6 @@ export function FirstRunModal({ snap }: { snap: UiSnapshot }) {
         stepIdx={stepIdx}
         setStepIdx={setStepIdx}
         step={step}
-        set={set}
         setDraft={setDraft}
         pickLanguage={pickLanguage}
       />
@@ -178,7 +71,6 @@ function WizardBody({
   stepIdx,
   setStepIdx,
   step,
-  set,
   setDraft,
   pickLanguage,
 }: {
@@ -188,7 +80,6 @@ function WizardBody({
   stepIdx: number;
   setStepIdx: (updater: (i: number) => number) => void;
   step: Step;
-  set: (path: string[], value: unknown) => void;
   setDraft: React.Dispatch<React.SetStateAction<AppConfig>>;
   pickLanguage: (code: LangCode) => void;
 }) {
@@ -403,13 +294,13 @@ function WizardBody({
       )}
       {step === "microphone" && <MicrophoneStep snap={snap} />}
       {step === "model" && (
-        <ModelStep
+        <ModelCatalogPanel
           snap={snap}
           draft={draft}
           lang={lang}
           downloads={downloads}
-          set={set}
           setDraft={setDraft}
+          listIdPrefix="first"
         />
       )}
       {step === "profile" && (
@@ -493,239 +384,6 @@ function MicrophoneStep({ snap }: { snap: UiSnapshot }) {
           />
         </span>
       </div>
-    </div>
-  );
-}
-
-function DownloadRow({
-  option,
-  label,
-  snap,
-}: {
-  option: ModelDownloadOption;
-  label?: string;
-  snap: UiSnapshot;
-}) {
-  const { t } = useI18n();
-  const dl = snap.model_download;
-  const mine = dl?.spec_id === option.id ? dl : null;
-  const activePhase =
-    mine && ["connecting", "downloading", "extracting"].includes(mine.phase);
-  const anotherActive =
-    dl != null &&
-    dl.spec_id !== option.id &&
-    ["connecting", "downloading", "extracting"].includes(dl.phase);
-
-  let status: string | null = null;
-  if (mine) {
-    if (mine.phase === "downloading" || mine.phase === "connecting") {
-      const pct =
-        mine.total && mine.total > 0
-          ? `${Math.min(100, Math.round((mine.received / mine.total) * 100))}%`
-          : `${Math.round(mine.received / 1_000_000)} MB`;
-      status = t.wiz_download_progress(pct);
-    } else if (mine.phase === "extracting") status = t.wiz_download_extracting;
-    else if (mine.phase === "done") status = t.wiz_download_done;
-    else if (mine.phase === "failed")
-      status = `${t.wiz_download_failed}${mine.error ? `: ${mine.error}` : ""}`;
-  }
-
-  return (
-    <div className={`adv-row adv-row-download${label ? "" : " adv-row-download--compact"}`}>
-      {label ? <label className="adv-row-download-label">{label}</label> : null}
-      {activePhase ? (
-        <>
-          <span className="val">{status}</span>
-          <button className="btn-physical" type="button" onClick={() => cancelModelDownload()}>
-            {t.wiz_download_cancel}
-          </button>
-        </>
-      ) : (
-        <>
-          {status && <span className="val">{status}</span>}
-          <button
-            className="btn-physical"
-            type="button"
-            disabled={anotherActive}
-            onClick={() => startModelDownload(option.id)}
-          >
-            {t.wiz_download}
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-function normalizeModelPath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "");
-}
-
-function ModelStep({
-  snap,
-  draft,
-  lang,
-  downloads,
-  set,
-  setDraft,
-}: {
-  snap: UiSnapshot;
-  draft: AppConfig;
-  lang: LangCode;
-  downloads: ModelDownloadOption[];
-  set: (path: string[], value: unknown) => void;
-  setDraft: React.Dispatch<React.SetStateAction<AppConfig>>;
-}) {
-  const { t } = useI18n();
-  const models = useModelSuggestions();
-  const [manualOpen, setManualOpen] = useState(false);
-  const vad = draft.vad ?? {};
-  const sherpa = draft.stt?.sherpa ?? {};
-
-  const sttOptions = useMemo(
-    () =>
-      downloads
-        .filter((d) => d.engine === "sherpa" && d.language === lang)
-        .slice()
-        .sort((a, b) => Number(b.recommended) - Number(a.recommended)),
-    [downloads, lang],
-  );
-  const vadOption = useMemo(
-    () => downloads.find((d) => d.engine === null) ?? null,
-    [downloads],
-  );
-
-  const selectedSttId = useMemo(() => {
-    const current = normalizeModelPath(sherpa.model_dir ?? "");
-    if (!current) return null;
-    const byPath = sttOptions.find((o) => {
-      const install = normalizeModelPath(o.install_path);
-      return (
-        current === install ||
-        current.endsWith(`/${o.target_name}`)
-      );
-    });
-    if (byPath) return byPath.id;
-    const mode = sherpa.mode;
-    if (mode) {
-      const byMode = sttOptions.find((o) => o.sherpa_mode === mode);
-      if (byMode) return byMode.id;
-    }
-    return null;
-  }, [sherpa.model_dir, sherpa.mode, sttOptions]);
-
-  const sttSelectValue = selectedSttId ?? sttOptions[0]?.id ?? "";
-
-  const pickStt = (option: ModelDownloadOption) => {
-    setDraft((d) => applySherpaModelOption(d, option));
-  };
-
-  const dl = snap.model_download;
-  useEffect(() => {
-    if (!dl || dl.phase !== "done" || !dl.installed_path) return;
-    const path = dl.installed_path;
-    const sttHit = sttOptions.find((o) => o.id === dl.spec_id);
-    if (sttHit) {
-      setDraft((d) =>
-        applySherpaModelOption(d, {
-          install_path: path,
-          sherpa_mode: sttHit.sherpa_mode,
-        }),
-      );
-    } else if (vadOption && dl.spec_id === vadOption.id) {
-      setDraft((d) => setIn(d, ["vad", "model_path"], path));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dl?.phase, dl?.spec_id, dl?.installed_path]);
-
-  return (
-    <div className="adv-section">
-      <div className="modal-section-heading">{t.wiz_paths_heading}</div>
-      <p className="modal-subtitle">{t.wiz_model_hint}</p>
-
-      {sttOptions.length > 0 && (
-        <>
-          <div className="adv-row">
-            <label>{t.wiz_stt_pick}</label>
-            <select
-              className="selector"
-              value={sttSelectValue}
-              onChange={(event) => {
-                const option = sttOptions.find((o) => o.id === event.target.value);
-                if (option) pickStt(option);
-              }}
-            >
-              {sttOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.display_name}
-                  {option.recommended ? ` (${t.wiz_recommended})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="wiz-stt-downloads">
-            {sttOptions.map((option) => (
-              <DownloadRow
-                key={option.id}
-                option={option}
-                label={t.wiz_download_stt(
-                  option.target_name,
-                  Math.round(option.approx_bytes / 1_000_000),
-                )}
-                snap={snap}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {vadOption && (
-        <DownloadRow
-          option={vadOption}
-          label={t.wiz_download_vad(vadOption.target_name)}
-          snap={snap}
-        />
-      )}
-
-      <div className="wiz-model-status-row">
-        <span className="wiz-model-status-label">{t.wiz_model_status}</span>
-        <span className={modelStatusBadgeClass(snap.stt_model_status)}>
-          {modelStatusLabel(snap.stt_model_status, t)}
-        </span>
-      </div>
-      <div className="wiz-model-status-row">
-        <span className="wiz-model-status-label">{t.wiz_vad_status}</span>
-        <span className={modelStatusBadgeClass(snap.vad_model_status)}>
-          {modelStatusLabel(snap.vad_model_status, t)}
-        </span>
-      </div>
-
-      <button
-        className="btn-physical wiz-manual-toggle"
-        type="button"
-        aria-expanded={manualOpen}
-        onClick={() => setManualOpen((open) => !open)}
-      >
-        {t.wiz_manual_paths}
-      </button>
-      {manualOpen && (
-        <div className="wiz-manual-paths">
-          <ModelPathRow
-            label={t.side_sherpa_dir}
-            listId="first-sherpa"
-            value={sherpa.model_dir ?? ""}
-            suggestions={models.sherpa_folders}
-            onChange={(v) => setDraft((d) => setSherpaModelDir(d, v))}
-          />
-          <ModelPathRow
-            label={t.adv_silero}
-            listId="first-vad"
-            value={vad.model_path ?? ""}
-            suggestions={models.vad_onnx}
-            onChange={(v) => set(["vad", "model_path"], v.trim() === "" ? null : v)}
-          />
-        </div>
-      )}
     </div>
   );
 }

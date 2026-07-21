@@ -921,6 +921,15 @@ body {
   width: min(44rem, calc(100vw - 2rem));
 }
 
+.modal-panel.settings-modal {
+  width: min(48rem, calc(100vw - 2rem));
+}
+
+.modal-panel.settings-modal .modal-body {
+  flex: 1 1 auto;
+  max-height: min(36rem, 70vh);
+}
+
 .command-reference {
   display: grid;
   gap: 18px;

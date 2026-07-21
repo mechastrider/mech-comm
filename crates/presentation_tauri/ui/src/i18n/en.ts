@@ -166,6 +166,7 @@ export const en = {
   adv_audio_heading: "AUDIO (RISKY)",
   adv_kb_heading: "KEYBOARD",
   adv_delay: "delay ms",
+  adv_expert_heading: "Expert settings",
 
   // FirstRunModal
   wiz_title: "SETUP",
@@ -205,6 +206,7 @@ export const en = {
   wiz_download_done: "Installed",
   wiz_download_failed: "Download failed",
   wiz_download_cancel: "CANCEL",
+  wiz_redownload: "RE-DOWNLOAD",
   wiz_manual_paths: "Manual model paths",
   wiz_profile_heading: "GAME PROFILE",
   wiz_profile_hint: "Choose the game you want to control by voice.",

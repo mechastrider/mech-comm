@@ -1867,6 +1867,15 @@ input:focus-visible,
   width: min(40rem, calc(100vw - 2.5rem));
 }
 
+.modal-panel.settings-modal {
+  width: min(48rem, calc(100vw - 2.5rem));
+}
+
+.modal-panel.settings-modal .modal-body {
+  flex: 1 1 auto;
+  max-height: min(36rem, 70vh);
+}
+
 .modal-head {
   display: flex;
   align-items: center;
@@ -2096,6 +2105,45 @@ input:focus-visible,
 
 .wiz-manual-paths {
   margin-top: var(--mc-space-3);
+}
+
+.adv-expert {
+  margin-top: var(--mc-space-5);
+  border: 1px solid var(--mc-border-subtle);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-surface);
+}
+
+.adv-expert-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: var(--mc-space-4) var(--mc-space-5);
+  color: var(--mc-text-strong);
+  font-family: var(--mc-font-display);
+  font-size: var(--mc-text-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.adv-expert-summary::-webkit-details-marker {
+  display: none;
+}
+
+.adv-expert-summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: var(--mc-space-3);
+  color: var(--mc-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.adv-expert[open] > .adv-expert-summary::before {
+  transform: rotate(90deg);
+}
+
+.adv-expert-body {
+  padding: 0 var(--mc-space-5) var(--mc-space-5);
 }
 
 .wiz-model-status-row {
