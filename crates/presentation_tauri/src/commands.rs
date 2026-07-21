@@ -325,3 +325,66 @@ pub fn persist_obs_overlay_config(state: State<'_, AppState>, obs_overlay: ObsOv
         handle.shutdown();
     }
 }
+
+#[tauri::command]
+pub fn get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+/// Open an allowlisted support/source URL in the system browser.
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    if !is_allowed_external_url(&url) {
+        return Err("url is not allowlisted".into());
+    }
+    open_url_in_browser(&url)
+}
+
+fn is_allowed_external_url(url: &str) -> bool {
+    matches!(
+        url,
+        "https://t.me/mechastrider_apps/5" | "https://github.com/mechastrider/mech-comm"
+    )
+}
+
+fn open_url_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_allowed_external_url;
+
+    #[test]
+    fn allowlists_support_and_source_urls() {
+        assert!(is_allowed_external_url("https://t.me/mechastrider_apps/5"));
+        assert!(is_allowed_external_url(
+            "https://github.com/mechastrider/mech-comm"
+        ));
+        assert!(!is_allowed_external_url("https://evil.example/"));
+        assert!(!is_allowed_external_url(
+            "https://github.com/mechastrider/mech-comm/issues"
+        ));
+    }
+}

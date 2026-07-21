@@ -108,6 +108,8 @@ export const en = {
   side_advanced_sub: "ENGINE & INPUT",
   side_obs: "OBS SETUP",
   side_obs_sub: "DOCK & OVERLAY",
+  side_about: "ABOUT",
+  side_about_sub: "VERSION · SUPPORT",
   side_audio: "Audio",
   side_device: "Device",
   side_no_devices: "(no devices)",
@@ -296,6 +298,25 @@ export const en = {
   obs_copy_failed: "Copy failed.",
   obs_saved: "Settings saved.",
   obs_save_failed: "Save failed.",
+
+  // AboutModal
+  about_title: "ABOUT",
+  about_subtitle: "Version, privacy, and how to reach support.",
+  about_version: (version: string) => `Version ${version}`,
+  about_version_unknown: "unknown",
+  about_status: "Preview build · no telemetry · diagnostics stay local.",
+  about_support_heading: "SUPPORT",
+  about_support_body:
+    "Questions, bug reports, and feedback — Telegram chat is the fastest channel. Source and issues live on GitHub.",
+  about_telegram: "TELEGRAM CHAT",
+  about_telegram_sub: "SUPPORT",
+  about_github: "GITHUB",
+  about_github_sub: "SOURCE · ISSUES",
+  about_copy_version: "COPY VERSION",
+  about_copied: "Version copied.",
+  about_copy_failed: "Copy failed.",
+  about_open_failed: "Could not open the link.",
+  about_license: "Free software under GNU GPL-3.0-or-later. Provided without warranty.",
 
   // Onboarding tour
   tour_aria: "Interface tour",

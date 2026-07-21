@@ -99,3 +99,8 @@ export const getObsOverlayStatus = () =>
 
 export const persistObsOverlayConfig = (obsOverlay: ObsOverlayConfig) =>
   invoke<void>("persist_obs_overlay_config", { obsOverlay });
+
+export const getAppVersion = () => invoke<string>("get_app_version");
+
+export const openExternalUrl = (url: string) =>
+  invoke<void>("open_external_url", { url });
