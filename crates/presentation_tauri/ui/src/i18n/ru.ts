@@ -109,6 +109,8 @@ export const ru: Dict = {
   side_advanced_sub: "ДВИЖОК И ВВОД",
   side_obs: "НАСТРОЙКА OBS",
   side_obs_sub: "ДОК И ОВЕРЛЕЙ",
+  side_about: "О ПРОГРАММЕ",
+  side_about_sub: "ВЕРСИЯ · ПОДДЕРЖКА",
   side_audio: "Аудио",
   side_device: "Устройство",
   side_no_devices: "(нет устройств)",
@@ -298,6 +300,26 @@ export const ru: Dict = {
   obs_copy_failed: "Не удалось скопировать.",
   obs_saved: "Настройки сохранены.",
   obs_save_failed: "Не удалось сохранить.",
+
+  // AboutModal
+  about_title: "О ПРОГРАММЕ",
+  about_subtitle: "Версия, приватность и куда писать в поддержку.",
+  about_version: (version: string) => `Версия ${version}`,
+  about_version_unknown: "неизвестно",
+  about_status: "Preview-сборка · без телеметрии · диагностика остаётся локально.",
+  about_support_heading: "ПОДДЕРЖКА",
+  about_support_body:
+    "Вопросы, баги и отзывы — быстрее всего в Telegram-чате. Исходники и issues — на GitHub.",
+  about_telegram: "ЧАТ В TELEGRAM",
+  about_telegram_sub: "ПОДДЕРЖКА",
+  about_github: "GITHUB",
+  about_github_sub: "КОД · ISSUES",
+  about_copy_version: "СКОПИРОВАТЬ ВЕРСИЮ",
+  about_copied: "Версия скопирована.",
+  about_copy_failed: "Не удалось скопировать.",
+  about_open_failed: "Не удалось открыть ссылку.",
+  about_license:
+    "Свободное ПО по лицензии GNU GPL-3.0-or-later. Поставляется без гарантий.",
 
   // Onboarding tour
   tour_aria: "Обзор интерфейса",

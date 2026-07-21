@@ -16,6 +16,7 @@ import {
   type UiSnapshot,
 } from "../types";
 import { Gauge } from "./Gauge";
+import { AboutModal } from "./AboutModal";
 import { CommandReferenceModal } from "./CommandReferenceModal";
 import { ObsDockModal } from "./ObsDockModal";
 import { Row, Section } from "./Section";
@@ -33,8 +34,10 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const { t, lang } = useI18n();
   const [obsOpen, setObsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [commandReferenceOpen, setCommandReferenceOpen] = useState(false);
   const commandReferenceButtonRef = useRef<HTMLButtonElement>(null);
+  const aboutButtonRef = useRef<HTMLButtonElement>(null);
 
   const cfg = snap.settings_draft ?? {};
   const sp: SidePanelState = cfg.ui?.side_panel ?? {
@@ -119,6 +122,15 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           >
             <span>{t.side_obs}</span>
             <small>{t.side_obs_sub}</small>
+          </button>
+          <button
+            className="btn-physical sidebar-action about-btn"
+            ref={aboutButtonRef}
+            type="button"
+            onClick={() => setAboutOpen(true)}
+          >
+            <span>{t.side_about}</span>
+            <small>{t.side_about_sub}</small>
           </button>
         </div>
 
@@ -254,6 +266,14 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         </div>
       </aside>
       {obsOpen && <ObsDockModal snap={snap} onClose={() => setObsOpen(false)} />}
+      {aboutOpen && (
+        <AboutModal
+          onClose={() => {
+            setAboutOpen(false);
+            queueMicrotask(() => aboutButtonRef.current?.focus());
+          }}
+        />
+      )}
       {commandReferenceOpen && (
         <CommandReferenceModal
           onClose={() => {

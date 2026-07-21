@@ -91,6 +91,8 @@ pub fn run(controller: Arc<UiController>) {
             commands::copy_event_log,
             commands::get_obs_overlay_status,
             commands::persist_obs_overlay_config,
+            commands::get_app_version,
+            commands::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mech-Comm Tauri application");
