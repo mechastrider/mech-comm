@@ -9,6 +9,7 @@ import {
   reloadSelectedProfile,
 } from "../api";
 import { LANGUAGES, useI18n } from "../i18n";
+import { modeSupportsHotwords } from "../sherpaSetup";
 import {
   keyboardModeLabel,
   type SidePanelSections,
@@ -218,17 +219,21 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
         >
           <Row label={t.side_engine} value="sherpa" />
           <Row label={t.side_mode} value={sherpa.mode ?? ""} />
-          <Row label={t.side_hotwords_mode} value={sherpa.hotwords_mode ?? ""} />
+          {modeSupportsHotwords(sherpa.mode) && (
+            <Row label={t.side_hotwords_mode} value={sherpa.hotwords_mode ?? ""} />
+          )}
           <Row label={t.side_language} value={sherpa.language ?? ""} />
           <Row
             label={t.side_sherpa_dir}
             value={sherpa.model_dir || t.side_not_set}
             warn={!sherpa.model_dir}
           />
-          <Row
-            label={t.side_hotwords_score}
-            value={Number(sherpa.hotwords_score ?? 0).toFixed(2)}
-          />
+          {modeSupportsHotwords(sherpa.mode) && (
+            <Row
+              label={t.side_hotwords_score}
+              value={Number(sherpa.hotwords_score ?? 0).toFixed(2)}
+            />
+          )}
         </Section>
 
         <Section

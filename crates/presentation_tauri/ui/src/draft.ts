@@ -13,6 +13,61 @@ export function setIn(obj: AppConfig, path: string[], value: unknown): AppConfig
   return next;
 }
 
+const KNOWN_SHERPA_MODES: Record<string, string> = {
+  "sherpa-onnx-streaming-zipformer-en-2023-06-26": "streaming_transducer",
+  "sherpa-onnx-small-zipformer-ru-2024-09-18": "offline_transducer",
+  "sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16": "offline_nemo_ctc",
+  "sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16":
+    "offline_nemo_transducer",
+};
+
+/** Match backend `infer_sherpa_mode_from_model_dir` for wizard/advanced path edits. */
+export function inferSherpaModeFromPath(
+  path: string,
+  preferred: string | undefined,
+): string | undefined {
+  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  for (const [folder, mode] of Object.entries(KNOWN_SHERPA_MODES)) {
+    if (
+      normalized === `./models/${folder}` ||
+      normalized.endsWith(`/${folder}`)
+    ) {
+      return mode;
+    }
+  }
+  if (normalized.includes("nemo-ctc") || normalized.includes("ctc-giga-am")) {
+    return "offline_nemo_ctc";
+  }
+  if (
+    normalized.includes("nemo-transducer") ||
+    normalized.includes("transducer-giga-am")
+  ) {
+    return "offline_nemo_transducer";
+  }
+  if (normalized.includes("streaming") && normalized.includes("zipformer")) {
+    return "streaming_transducer";
+  }
+  if (normalized.includes("zipformer")) {
+    return "offline_transducer";
+  }
+  return preferred;
+}
+
+export function setSherpaModelDir(draft: AppConfig, modelDir: string): AppConfig {
+  let next = setIn(draft, ["stt", "sherpa", "model_dir"], modelDir);
+  const mode = inferSherpaModeFromPath(
+    modelDir,
+    next.stt?.sherpa?.mode,
+  );
+  if (mode) {
+    next = setIn(next, ["stt", "sherpa", "mode"], mode);
+    if (mode === "offline_nemo_ctc" || mode === "offline_sense_voice") {
+      next = setIn(next, ["stt", "sherpa", "decoding_method"], "greedy_search");
+    }
+  }
+  return next;
+}
+
 /// Parse a numeric `<input>` value, falling back to `fallback` for empty or
 /// non-finite entries (e.g. "", "-", "1e" while typing) so a `NaN` never lands
 /// in a config draft. Does not clamp — bounds are enforced on save.

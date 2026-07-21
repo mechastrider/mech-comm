@@ -6,7 +6,7 @@ mod vosk_adapter;
 mod whisper_adapter;
 
 #[cfg(feature = "sherpa")]
-pub use sherpa_adapter::{validate_sherpa_model_dir, SherpaSttEngine};
+pub use sherpa_adapter::{align_sherpa_config, validate_sherpa_model_dir, SherpaSttEngine};
 #[cfg(feature = "vosk")]
 pub use vosk_adapter::VoskSttEngine;
 #[cfg(feature = "whisper")]

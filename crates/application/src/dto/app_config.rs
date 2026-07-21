@@ -161,6 +161,10 @@ pub enum SherpaMode {
     StreamingTransducer,
     OfflineTransducer,
     OfflineSenseVoice,
+    /// NeMo EncDec CTC (e.g. GigaAM-v3 CTC exports for sherpa-onnx).
+    OfflineNemoCtc,
+    /// NeMo transducer / RNN-T (e.g. GigaAM-v3 RNNT; requires model_type=nemo_transducer).
+    OfflineNemoTransducer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

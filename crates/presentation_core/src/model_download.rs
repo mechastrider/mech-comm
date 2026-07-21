@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use mech_comm_application::dto::{default_install_path, ModelDownloadSpec, SttEngineKind};
+use mech_comm_application::dto::{
+    default_install_path, ModelDownloadSpec, SherpaMode, SttEngineKind,
+};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +45,9 @@ pub struct ModelDownloadOptionDto {
     pub target_name: String,
     pub install_path: String,
     pub approx_bytes: u64,
+    pub display_name: String,
+    pub recommended: bool,
+    pub sherpa_mode: Option<String>,
 }
 
 impl From<&ModelDownloadSpec> for ModelDownloadOptionDto {
@@ -54,6 +59,18 @@ impl From<&ModelDownloadSpec> for ModelDownloadOptionDto {
             target_name: spec.target_name.to_string(),
             install_path: default_install_path(spec),
             approx_bytes: spec.approx_bytes,
+            display_name: spec.display_name.to_string(),
+            recommended: spec.recommended,
+            sherpa_mode: spec.sherpa_mode.map(|m| {
+                match m {
+                    SherpaMode::StreamingTransducer => "streaming_transducer",
+                    SherpaMode::OfflineTransducer => "offline_transducer",
+                    SherpaMode::OfflineSenseVoice => "offline_sense_voice",
+                    SherpaMode::OfflineNemoCtc => "offline_nemo_ctc",
+                    SherpaMode::OfflineNemoTransducer => "offline_nemo_transducer",
+                }
+                .to_string()
+            }),
         }
     }
 }

@@ -675,7 +675,10 @@ impl UiController {
         Ok(())
     }
 
-    fn update_first_run_draft(&self, draft: AppConfig) {
+    fn update_first_run_draft(&self, mut draft: AppConfig) {
+        if draft.stt.engine == SttEngineKind::Sherpa {
+            model_catalog::align_sherpa_config(&mut draft.stt.sherpa);
+        }
         {
             let mut s = self.write_view();
             apply_update_first_run_draft(&mut s, draft.clone());
@@ -842,7 +845,11 @@ impl UiController {
         }
     }
 
-    pub fn apply_risky_settings(&self, draft: AppConfig) -> Result<u64, String> {
+    pub fn apply_risky_settings(&self, mut draft: AppConfig) -> Result<u64, String> {
+        if draft.stt.engine == SttEngineKind::Sherpa {
+            model_catalog::align_sherpa_config(&mut draft.stt.sherpa);
+        }
+
         let _submission = self
             .apply_submission
             .lock()
@@ -1171,13 +1178,12 @@ fn model_status_for_path(path: &str) -> ModelReadinessStatus {
 /// Sherpa install folder (so language switches may safely retarget it).
 fn is_known_suggested_sherpa_dir(path: &str) -> bool {
     let normalized = path.replace('\\', "/").trim_end_matches('/').to_string();
-    Language::ALL.iter().any(|&lang| {
-        let suggested =
-            model_catalog::default_install_path(model_catalog::suggested_stt_spec(lang));
-        let suggested_norm = suggested.replace('\\', "/");
-        let (_, folder) = model_catalog::suggested_sherpa_setup(lang);
-        normalized == suggested_norm || normalized.ends_with(&format!("/{folder}"))
-    })
+    model_catalog::known_sherpa_target_names()
+        .iter()
+        .any(|folder| {
+            let suggested = format!("./models/{folder}").replace('\\', "/");
+            normalized == suggested || normalized.ends_with(&format!("/{folder}"))
+        })
 }
 
 #[cfg(test)]
