@@ -1171,13 +1171,12 @@ fn model_status_for_path(path: &str) -> ModelReadinessStatus {
 /// Sherpa install folder (so language switches may safely retarget it).
 fn is_known_suggested_sherpa_dir(path: &str) -> bool {
     let normalized = path.replace('\\', "/").trim_end_matches('/').to_string();
-    Language::ALL.iter().any(|&lang| {
-        let suggested =
-            model_catalog::default_install_path(model_catalog::suggested_stt_spec(lang));
-        let suggested_norm = suggested.replace('\\', "/");
-        let (_, folder) = model_catalog::suggested_sherpa_setup(lang);
-        normalized == suggested_norm || normalized.ends_with(&format!("/{folder}"))
-    })
+    model_catalog::known_sherpa_target_names()
+        .iter()
+        .any(|folder| {
+            let suggested = format!("./models/{folder}").replace('\\', "/");
+            normalized == suggested || normalized.ends_with(&format!("/{folder}"))
+        })
 }
 
 #[cfg(test)]

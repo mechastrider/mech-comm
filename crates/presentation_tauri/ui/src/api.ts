@@ -43,6 +43,9 @@ export interface ModelDownloadOption {
   target_name: string;
   install_path: string;
   approx_bytes: number;
+  display_name: string;
+  recommended: boolean;
+  sherpa_mode: string | null;
 }
 
 export const listModelDownloads = () =>

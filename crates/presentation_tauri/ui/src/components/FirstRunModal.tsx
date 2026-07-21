@@ -35,19 +35,36 @@ const SHERPA_SETUP: Record<LangCode, { mode: string; folder: string }> = {
   },
 };
 
+/** Catalogued Sherpa install folders — language switches may safely retarget these. */
+const KNOWN_SHERPA_FOLDERS = [
+  "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+  "sherpa-onnx-small-zipformer-ru-2024-09-18",
+  "sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16",
+  "sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16",
+] as const;
+
 function suggestedModelDir(lang: LangCode): string {
   return `./models/${SHERPA_SETUP[lang].folder}`;
 }
 
 function isKnownSuggestedModelDir(path: string): boolean {
   const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
-  return (Object.keys(SHERPA_SETUP) as LangCode[]).some((code) => {
-    const suggested = suggestedModelDir(code).replace(/\\/g, "/");
-    return (
-      normalized === suggested ||
-      normalized.endsWith(`/${SHERPA_SETUP[code].folder}`)
-    );
-  });
+  return KNOWN_SHERPA_FOLDERS.some(
+    (folder) =>
+      normalized === `./models/${folder}` || normalized.endsWith(`/${folder}`),
+  );
+}
+
+function applySherpaModelOption(
+  draft: AppConfig,
+  option: Pick<ModelDownloadOption, "install_path" | "sherpa_mode">,
+): AppConfig {
+  let next = setIn(draft, ["stt", "engine"], "sherpa");
+  next = setIn(next, ["stt", "sherpa", "model_dir"], option.install_path);
+  if (option.sherpa_mode) {
+    next = setIn(next, ["stt", "sherpa", "mode"], option.sherpa_mode);
+  }
+  return next;
 }
 
 function applySherpaLanguageSetup(draft: AppConfig, code: LangCode): AppConfig {
@@ -480,7 +497,7 @@ function DownloadRow({
   snap,
 }: {
   option: ModelDownloadOption;
-  label: string;
+  label?: string;
   snap: UiSnapshot;
 }) {
   const { t } = useI18n();
@@ -508,8 +525,8 @@ function DownloadRow({
   }
 
   return (
-    <div className="adv-row adv-row-download">
-      <label className="adv-row-download-label">{label}</label>
+    <div className={`adv-row adv-row-download${label ? "" : " adv-row-download--compact"}`}>
+      {label ? <label className="adv-row-download-label">{label}</label> : null}
       {activePhase ? (
         <>
           <span className="val">{status}</span>
@@ -555,9 +572,12 @@ function ModelStep({
   const vad = draft.vad ?? {};
   const sherpa = draft.stt?.sherpa ?? {};
 
-  const sttOption = useMemo(
+  const sttOptions = useMemo(
     () =>
-      downloads.find((d) => d.engine === "sherpa" && d.language === lang) ?? null,
+      downloads
+        .filter((d) => d.engine === "sherpa" && d.language === lang)
+        .slice()
+        .sort((a, b) => Number(b.recommended) - Number(a.recommended)),
     [downloads, lang],
   );
   const vadOption = useMemo(
@@ -565,12 +585,35 @@ function ModelStep({
     [downloads],
   );
 
+  const selectedSttId = useMemo(() => {
+    const current = (sherpa.model_dir ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+    const byPath = sttOptions.find((o) => {
+      const install = o.install_path.replace(/\\/g, "/").replace(/\/+$/, "");
+      return (
+        current === install ||
+        current.endsWith(`/${o.target_name}`)
+      );
+    });
+    if (byPath) return byPath.id;
+    return sttOptions.find((o) => o.recommended)?.id ?? sttOptions[0]?.id ?? null;
+  }, [sherpa.model_dir, sttOptions]);
+
+  const pickStt = (option: ModelDownloadOption) => {
+    setDraft((d) => applySherpaModelOption(d, option));
+  };
+
   const dl = snap.model_download;
   useEffect(() => {
     if (!dl || dl.phase !== "done" || !dl.installed_path) return;
     const path = dl.installed_path;
-    if (sttOption && dl.spec_id === sttOption.id) {
-      setDraft((d) => setIn(d, ["stt", "sherpa", "model_dir"], path));
+    const sttHit = sttOptions.find((o) => o.id === dl.spec_id);
+    if (sttHit) {
+      setDraft((d) =>
+        applySherpaModelOption(d, {
+          install_path: path,
+          sherpa_mode: sttHit.sherpa_mode,
+        }),
+      );
     } else if (vadOption && dl.spec_id === vadOption.id) {
       setDraft((d) => setIn(d, ["vad", "model_path"], path));
     }
@@ -582,26 +625,50 @@ function ModelStep({
       <div className="modal-section-heading">{t.wiz_paths_heading}</div>
       <p className="modal-subtitle">{t.wiz_model_hint}</p>
 
-      {downloads.length > 0 && (
-        <>
-          {sttOption && (
-            <DownloadRow
-              option={sttOption}
-              label={t.wiz_download_stt(
-                sttOption.target_name,
-                Math.round(sttOption.approx_bytes / 1_000_000),
-              )}
-              snap={snap}
-            />
-          )}
-          {vadOption && (
-            <DownloadRow
-              option={vadOption}
-              label={t.wiz_download_vad(vadOption.target_name)}
-              snap={snap}
-            />
-          )}
-        </>
+      {sttOptions.length > 0 && (
+        <div className="wiz-stt-picker" role="radiogroup" aria-label={t.wiz_stt_pick}>
+          {sttOptions.map((option) => {
+            const selected = option.id === selectedSttId;
+            return (
+              <div
+                key={option.id}
+                className={`wiz-stt-option${selected ? " wiz-stt-option--selected" : ""}`}
+              >
+                <label className="wiz-stt-option-main">
+                  <input
+                    type="radio"
+                    name="wiz-stt-model"
+                    checked={selected}
+                    onChange={() => pickStt(option)}
+                  />
+                  <span className="wiz-stt-option-text">
+                    <span className="wiz-stt-option-title">
+                      {option.display_name}
+                      {option.recommended ? (
+                        <span className="wiz-stt-badge">{t.wiz_recommended}</span>
+                      ) : null}
+                    </span>
+                    <span className="wiz-stt-option-meta">
+                      {t.wiz_download_stt(
+                        option.target_name,
+                        Math.round(option.approx_bytes / 1_000_000),
+                      )}
+                    </span>
+                  </span>
+                </label>
+                <DownloadRow option={option} snap={snap} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {vadOption && (
+        <DownloadRow
+          option={vadOption}
+          label={t.wiz_download_vad(vadOption.target_name)}
+          snap={snap}
+        />
       )}
 
       <div className="wiz-model-status-row">

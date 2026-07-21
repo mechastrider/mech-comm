@@ -335,6 +335,69 @@ body {
   margin-top: 12px;
 }
 
+.wiz-stt-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.wiz-stt-option {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--rb-steel);
+  background: transparent;
+}
+
+.wiz-stt-option--selected {
+  border-color: var(--rb-accent, #7aa2ff);
+}
+
+.wiz-stt-option-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.wiz-stt-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wiz-stt-option-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.wiz-stt-option-meta {
+  color: var(--rb-muted);
+  font-size: 0.7rem;
+  word-break: break-word;
+}
+
+.wiz-stt-badge {
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rb-accent, #7aa2ff);
+}
+
+.adv-row-download--compact {
+  margin: 0;
+  justify-content: flex-end;
+}
+
 .wiz-model-status-label {
   color: var(--rb-muted);
   font-size: 0.7rem;

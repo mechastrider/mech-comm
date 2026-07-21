@@ -182,6 +182,8 @@ VAD: SPEECH_END
 │            finalize → фоновое распознавание сегмента без partial в UI   │
 │     Sherpa offline SenseVoice: буфер сегмента по чанкам речи,          │
 │            finalize → фоновое распознавание сегмента без partial в UI   │
+│     Sherpa offline NeMo CTC / NeMo transducer (GigaAM): как offline,   │
+│            finalize → фоновое распознавание сегмента без partial в UI   │
 │                           │                                            │
 │                           ▼                                            │
 │  6. Результат отправляется через callback в GUI                       │

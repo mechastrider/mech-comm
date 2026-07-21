@@ -193,9 +193,11 @@ export const ru: Dict = {
   wiz_mic_hint: "Выберите микрофон и скажите что-нибудь — индикатор уровня должен отреагировать.",
   wiz_mic_level: "Уровень сигнала",
   wiz_model_hint:
-    "Скачайте рекомендуемую модель Sherpa и детектор речи Silero для выбранного языка.",
+    "Выберите модель Sherpa для языка, скачайте её и установите детектор речи Silero.",
+  wiz_stt_pick: "Модель распознавания",
+  wiz_recommended: "рекомендуется",
   wiz_download: "СКАЧАТЬ",
-  wiz_download_stt: (name: string, mb: number) => `Модель распознавания: ${name} (~${mb} МБ)`,
+  wiz_download_stt: (name: string, mb: number) => `${name} (~${mb} МБ)`,
   wiz_download_vad: (name: string) => `Детектор речи: ${name}`,
   wiz_download_progress: (pct: string) => `Загрузка… ${pct}`,
   wiz_download_extracting: "Распаковка…",

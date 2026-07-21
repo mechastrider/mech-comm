@@ -192,9 +192,11 @@ export const en = {
   wiz_mic_hint: "Pick your microphone and say something — the level meter should react.",
   wiz_mic_level: "Input level",
   wiz_model_hint:
-    "Download the recommended Sherpa speech model and Silero voice detector for your language.",
+    "Choose a Sherpa speech model for your language, download it, and install Silero voice detector.",
+  wiz_stt_pick: "Speech model",
+  wiz_recommended: "recommended",
   wiz_download: "DOWNLOAD",
-  wiz_download_stt: (name: string, mb: number) => `Speech model: ${name} (~${mb} MB)`,
+  wiz_download_stt: (name: string, mb: number) => `${name} (~${mb} MB)`,
   wiz_download_vad: (name: string) => `Voice detector: ${name}`,
   wiz_download_progress: (pct: string) => `Downloading… ${pct}`,
   wiz_download_extracting: "Unpacking…",

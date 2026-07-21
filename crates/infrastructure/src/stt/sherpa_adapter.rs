@@ -12,11 +12,14 @@ use mech_comm_application::dto::{
 use mech_comm_application::ports::{NoopRuntimeDiagnostics, RuntimeDiagnostics, SttEngine};
 use mech_comm_domain::{AppError, AppResult, AudioChunk, RecognitionResult};
 use sherpa_onnx::{
-    OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
-    OfflineTransducerModelConfig, OnlineRecognizer, OnlineRecognizerConfig, OnlineStream,
+    OfflineNemoEncDecCtcModelConfig, OfflineRecognizer, OfflineRecognizerConfig,
+    OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig, OnlineRecognizer,
+    OnlineRecognizerConfig, OnlineStream,
 };
 
 const TARGET_SAMPLE_RATE: u32 = 16000;
+/// GigaAM / NeMo exports expect 64-dim mel features (not the sherpa default 80).
+const NEMO_GIGAAM_FEATURE_DIM: i32 = 64;
 
 type ResultCallback = Arc<Mutex<Box<dyn FnMut(RecognitionResult) + Send>>>;
 
@@ -35,16 +38,26 @@ pub struct OfflineSenseVoiceFiles {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfflineNemoCtcFiles {
+    model: String,
+    tokens: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum SherpaModelFiles {
     StreamingTransducer(StreamingTransducerFiles),
     OfflineTransducer(StreamingTransducerFiles),
     OfflineSenseVoice(OfflineSenseVoiceFiles),
+    OfflineNemoCtc(OfflineNemoCtcFiles),
+    OfflineNemoTransducer(StreamingTransducerFiles),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum OfflineModelFiles {
     Transducer(StreamingTransducerFiles),
     SenseVoice(OfflineSenseVoiceFiles),
+    NemoCtc(OfflineNemoCtcFiles),
+    NemoTransducer(StreamingTransducerFiles),
 }
 
 enum SherpaBackend {
@@ -131,6 +144,20 @@ impl SherpaSttEngine {
                 recognizer: Arc::new(create_offline_recognizer(
                     &self.config,
                     &OfflineModelFiles::SenseVoice(files.clone()),
+                )?),
+                buffer: Vec::new(),
+            }),
+            SherpaModelFiles::OfflineNemoCtc(files) => Ok(SherpaBackend::Offline {
+                recognizer: Arc::new(create_offline_recognizer(
+                    &self.config,
+                    &OfflineModelFiles::NemoCtc(files.clone()),
+                )?),
+                buffer: Vec::new(),
+            }),
+            SherpaModelFiles::OfflineNemoTransducer(files) => Ok(SherpaBackend::Offline {
+                recognizer: Arc::new(create_offline_recognizer(
+                    &self.config,
+                    &OfflineModelFiles::NemoTransducer(files.clone()),
                 )?),
                 buffer: Vec::new(),
             }),
@@ -475,6 +502,23 @@ fn create_offline_recognizer(
             };
             recognizer_config.model_config.tokens = Some(files.tokens.clone());
         }
+        OfflineModelFiles::NemoCtc(files) => {
+            recognizer_config.feat_config.feature_dim = NEMO_GIGAAM_FEATURE_DIM;
+            recognizer_config.model_config.nemo_ctc = OfflineNemoEncDecCtcModelConfig {
+                model: Some(files.model.clone()),
+            };
+            recognizer_config.model_config.tokens = Some(files.tokens.clone());
+        }
+        OfflineModelFiles::NemoTransducer(files) => {
+            recognizer_config.feat_config.feature_dim = NEMO_GIGAAM_FEATURE_DIM;
+            recognizer_config.model_config.transducer = OfflineTransducerModelConfig {
+                encoder: Some(files.encoder.clone()),
+                decoder: Some(files.decoder.clone()),
+                joiner: Some(files.joiner.clone()),
+            };
+            recognizer_config.model_config.tokens = Some(files.tokens.clone());
+            recognizer_config.model_config.model_type = Some("nemo_transducer".into());
+        }
     }
     recognizer_config.model_config.num_threads = config.num_threads;
     recognizer_config.decoding_method = Some(config.decoding_method.clone());
@@ -560,20 +604,10 @@ fn detect_model_files(config: &SherpaConfig) -> AppResult<SherpaModelFiles> {
 
     match config.mode {
         SherpaMode::StreamingTransducer => Ok(SherpaModelFiles::StreamingTransducer(
-            StreamingTransducerFiles {
-                encoder: detect_one(dir, "encoder", "onnx")?,
-                decoder: detect_one(dir, "decoder", "onnx")?,
-                joiner: detect_one(dir, "joiner", "onnx")?,
-                tokens: detect_exact(dir, "tokens.txt")?,
-            },
+            detect_transducer_files(dir)?,
         )),
         SherpaMode::OfflineTransducer => Ok(SherpaModelFiles::OfflineTransducer(
-            StreamingTransducerFiles {
-                encoder: detect_one(dir, "encoder", "onnx")?,
-                decoder: detect_one(dir, "decoder", "onnx")?,
-                joiner: detect_one(dir, "joiner", "onnx")?,
-                tokens: detect_exact(dir, "tokens.txt")?,
-            },
+            detect_transducer_files(dir)?,
         )),
         SherpaMode::OfflineSenseVoice => Ok(SherpaModelFiles::OfflineSenseVoice(
             OfflineSenseVoiceFiles {
@@ -581,7 +615,23 @@ fn detect_model_files(config: &SherpaConfig) -> AppResult<SherpaModelFiles> {
                 tokens: detect_exact(dir, "tokens.txt")?,
             },
         )),
+        SherpaMode::OfflineNemoCtc => Ok(SherpaModelFiles::OfflineNemoCtc(OfflineNemoCtcFiles {
+            model: detect_one(dir, "model", "onnx")?,
+            tokens: detect_exact(dir, "tokens.txt")?,
+        })),
+        SherpaMode::OfflineNemoTransducer => Ok(SherpaModelFiles::OfflineNemoTransducer(
+            detect_transducer_files(dir)?,
+        )),
     }
+}
+
+fn detect_transducer_files(dir: &Path) -> AppResult<StreamingTransducerFiles> {
+    Ok(StreamingTransducerFiles {
+        encoder: detect_one(dir, "encoder", "onnx")?,
+        decoder: detect_one(dir, "decoder", "onnx")?,
+        joiner: detect_one(dir, "joiner", "onnx")?,
+        tokens: detect_exact(dir, "tokens.txt")?,
+    })
 }
 
 fn detect_exact(dir: &Path, file_name: &str) -> AppResult<String> {
@@ -698,6 +748,16 @@ mod tests {
     }
 
     #[test]
+    fn detects_offline_nemo_ctc_files() {
+        let temp = tempfile::tempdir().unwrap();
+        touch(&temp.path().join("model.int8.onnx"));
+        touch(&temp.path().join("tokens.txt"));
+
+        let files = detect_model_files(&config(temp.path(), SherpaMode::OfflineNemoCtc)).unwrap();
+        assert!(matches!(files, SherpaModelFiles::OfflineNemoCtc(_)));
+    }
+
+    #[test]
     fn detects_offline_transducer_files() {
         let temp = tempfile::tempdir().unwrap();
         touch(&temp.path().join("encoder.int8.onnx"));
@@ -796,6 +856,8 @@ mod tests {
         let mode = match std::env::var("SHERPA_ONNX_MODE").as_deref() {
             Ok("offline_transducer") => SherpaMode::OfflineTransducer,
             Ok("offline_sense_voice") => SherpaMode::OfflineSenseVoice,
+            Ok("offline_nemo_ctc") => SherpaMode::OfflineNemoCtc,
+            Ok("offline_nemo_transducer") => SherpaMode::OfflineNemoTransducer,
             _ => SherpaMode::StreamingTransducer,
         };
         let config = SttConfig {

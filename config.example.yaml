@@ -11,7 +11,8 @@ audio:
 stt:
   # Движок распознавания: sherpa (рекомендуется, Cargo feature `sherpa`) или vosk (Cargo feature `vosk`).
   # Рекомендуемые модели: EN — sherpa-onnx-streaming-zipformer-en-2023-06-26 (streaming_transducer),
-  # RU — sherpa-onnx-small-zipformer-ru-2024-09-18 (offline_transducer). См. docs/SHERPA_ONNX.md.
+  # RU — sherpa-onnx-small-zipformer-ru-2024-09-18 (offline_transducer) или
+  # GigaAM-v3 CTC/RNNT (offline_nemo_ctc / offline_nemo_transducer). См. docs/SHERPA_ONNX.md.
   engine: sherpa
   model_path: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
   language: ru
@@ -25,6 +26,16 @@ stt:
     hotwords_score: 1.5
     # Гранулярность хотвордов: words / chars. Подробнее — docs/dev/STT_COMPOUND_ISSUES_AND_OPTIONS.md
     hotwords_mode: words
+
+  # Пример GigaAM-v3 CTC (после скачивания из онбординга или вручную):
+  # sherpa:
+  #   mode: offline_nemo_ctc
+  #   model_dir: ./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16
+  #   language: ru
+  #   num_threads: 4
+  #   decoding_method: greedy_search
+  #   hotwords_score: 1.5
+  #   hotwords_mode: words
 
 vad:
   model_path: ./models/silero_vad.onnx

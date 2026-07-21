@@ -53,6 +53,22 @@ Sherpa backend ожидает аудио `16 kHz`, `mono`, `i16`; это сов�
 - Не дает `[Partial]`; распознает весь VAD-сегмент после `SpeechEnd`.
 - Полезен для поддерживаемых SenseVoice языков, но текущие официальные модели в первую очередь `zh/en/ja/ko/yue`, не русский.
 
+`offline_nemo_ctc`
+
+- Для NeMo EncDec CTC экспортов (GigaAM-v3 CTC и аналоги) с файлами `model*.onnx`, `tokens.txt`.
+- Не дает `[Partial]`; распознает VAD-сегмент после `SpeechEnd`.
+- Внутри выставляются `feature_dim=64` (mel GigaAM) и `nemo_ctc` config.
+- Пример: `sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16`.
+- Для голосовых команд предпочтительнее вариант без пунктуации (`v3_ctc`, не `punct`/`e2e`).
+
+`offline_nemo_transducer`
+
+- Для NeMo RNN-T / transducer экспортов (GigaAM-v3 RNNT) с `encoder*.onnx`, `decoder*.onnx`, `joiner*.onnx`, `tokens.txt`.
+- Не дает `[Partial]`; как у offline transducer по потоку VAD.
+- Обязательны `model_type=nemo_transducer` и `feature_dim=64` (адаптер выставляет сам).
+- Пример: `sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16`.
+- Обычно чуть точнее CTC, но тяжелее на CPU.
+
 ## Примеры конфигурации
 
 Английская streaming-модель:
@@ -97,6 +113,37 @@ stt:
     hotwords_score: 1.5
 ```
 
+GigaAM-v3 CTC (русский):
+
+```yaml
+stt:
+  engine: sherpa
+  sherpa:
+    mode: offline_nemo_ctc
+    model_dir: ./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16
+    language: ru
+    num_threads: 4
+    decoding_method: greedy_search
+    hotwords_score: 1.5
+```
+
+GigaAM-v3 RNNT (русский):
+
+```yaml
+stt:
+  engine: sherpa
+  sherpa:
+    mode: offline_nemo_transducer
+    model_dir: ./models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16
+    language: ru
+    num_threads: 4
+    decoding_method: greedy_search
+    hotwords_score: 1.5
+```
+
+Модели GigaAM доступны в мастере первого запуска (выбор + скачивание) и на
+[asr-models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models).
+
 ## Модели и файлы
 
 Скачать модели можно из официального release `asr-models`:
@@ -117,7 +164,8 @@ https://k2-fsa.github.io/sherpa/onnx/pretrained_models/
 
 Для `streaming_transducer` задержка обычно ниже: partial results приходят во время речи, final появляется после `SpeechEnd`.
 
-Для `offline_transducer` и `offline_sense_voice` задержка складывается из:
+Для `offline_transducer`, `offline_sense_voice`, `offline_nemo_ctc` и
+`offline_nemo_transducer` задержка складывается из:
 
 - ожидания конца речи в VAD (`vad.min_silence_ms`);
 - длины накопленного сегмента;
