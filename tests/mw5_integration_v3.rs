@@ -1171,6 +1171,34 @@ fn analyze_exact_phrases_from_profile() {
             )],
         ),
         (
+            "альфазаймисем",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чага атакуем",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "attack"],
+            )],
+        ),
+        (
+            "альфата конь",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        (
+            "чезанять позицию",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_third_lancemate", "go_there"],
+            )],
+        ),
+        (
             "и так отряд атакуй цель",
             vec![ExpectedCommand::compound(
                 "order",
