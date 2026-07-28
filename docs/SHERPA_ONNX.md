@@ -44,7 +44,7 @@ Sherpa backend ожидает аудио `16 kHz`, `mono`, `i16`; это сов�
 
 - Для offline transducer моделей с теми же файлами `encoder*.onnx`, `decoder*.onnx`, `joiner*.onnx`, `tokens.txt`, но без online metadata.
 - Не дает `[Partial]`; распознает весь VAD-сегмент после `SpeechEnd`.
-- Нужен для русской модели `sherpa-onnx-small-zipformer-ru-2024-09-18`.
+- Нужен для русской модели `sherpa-onnx-small-zipformer-ru-2024-09-18` (легковесная альтернатива).
 - Модель загружается один раз при `start_streaming`; на каждую фразу создается только stream.
 
 `offline_sense_voice`
@@ -87,7 +87,21 @@ stt:
     hotwords_score: 1.5
 ```
 
-Русская offline transducer модель:
+Русская GigaAM-v3 RNNT (рекомендуется по умолчанию):
+
+```yaml
+stt:
+  engine: sherpa
+  sherpa:
+    mode: offline_nemo_transducer
+    model_dir: ./models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16
+    language: ru
+    num_threads: 4
+    decoding_method: greedy_search
+    hotwords_score: 1.5
+```
+
+Русская Zipformer (легковесная, offline transducer):
 
 ```yaml
 stt:
@@ -95,6 +109,20 @@ stt:
   sherpa:
     mode: offline_transducer
     model_dir: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
+    language: ru
+    num_threads: 4
+    decoding_method: greedy_search
+    hotwords_score: 1.5
+```
+
+GigaAM-v3 CTC (русский, без hotwords):
+
+```yaml
+stt:
+  engine: sherpa
+  sherpa:
+    mode: offline_nemo_ctc
+    model_dir: ./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16
     language: ru
     num_threads: 4
     decoding_method: greedy_search
@@ -110,34 +138,6 @@ stt:
     mode: offline_sense_voice
     model_dir: ./models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17-int8
     language: auto
-    num_threads: 4
-    decoding_method: greedy_search
-    hotwords_score: 1.5
-```
-
-GigaAM-v3 CTC (русский):
-
-```yaml
-stt:
-  engine: sherpa
-  sherpa:
-    mode: offline_nemo_ctc
-    model_dir: ./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16
-    language: ru
-    num_threads: 4
-    decoding_method: greedy_search
-    hotwords_score: 1.5
-```
-
-GigaAM-v3 RNNT (русский):
-
-```yaml
-stt:
-  engine: sherpa
-  sherpa:
-    mode: offline_nemo_transducer
-    model_dir: ./models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16
-    language: ru
     num_threads: 4
     decoding_method: greedy_search
     hotwords_score: 1.5

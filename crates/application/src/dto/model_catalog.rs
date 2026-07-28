@@ -57,8 +57,8 @@ const SHERPA_OFFLINE_RU: ModelDownloadSpec = ModelDownloadSpec {
     engine: Some(SttEngineKind::Sherpa),
     language: Some(Language::Ru),
     sherpa_mode: Some(SherpaMode::OfflineTransducer),
-    display_name: "Zipformer RU",
-    recommended: true,
+    display_name: "Zipformer RU (lightweight)",
+    recommended: false,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
     archive: ArchiveKind::TarBz2,
     target_name: "sherpa-onnx-small-zipformer-ru-2024-09-18",
@@ -86,7 +86,7 @@ const SHERPA_GIGAAM_V3_RNNT_RU: ModelDownloadSpec = ModelDownloadSpec {
     language: Some(Language::Ru),
     sherpa_mode: Some(SherpaMode::OfflineNemoTransducer),
     display_name: "GigaAM-v3 RNNT",
-    recommended: false,
+    recommended: true,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16.tar.bz2",
     archive: ArchiveKind::TarBz2,
     target_name: "sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16",
@@ -141,7 +141,7 @@ pub fn suggested_stt_spec(lang: Language) -> &'static ModelDownloadSpec {
         .find(|s| s.recommended)
         .or_else(|| stt_specs_for_language(lang).into_iter().next())
         .unwrap_or(match lang {
-            Language::Ru => &SHERPA_OFFLINE_RU,
+            Language::Ru => &SHERPA_GIGAAM_V3_RNNT_RU,
             Language::En => &SHERPA_STREAMING_EN,
         })
 }
@@ -278,7 +278,9 @@ mod tests {
     fn russian_stt_picker_offers_zipformer_and_gigaam() {
         let ru = stt_specs_for_language(Language::Ru);
         assert!(ru.len() >= 3);
-        assert_eq!(ru[0].id, SHERPA_OFFLINE_RU.id);
+        assert_eq!(ru[0].id, SHERPA_GIGAAM_V3_RNNT_RU.id);
+        assert!(ru[0].recommended);
+        assert!(ru.iter().any(|s| s.id == SHERPA_OFFLINE_RU.id));
         assert!(ru.iter().any(|s| s.id == SHERPA_GIGAAM_V3_CTC_RU.id));
         assert!(ru.iter().any(|s| s.id == SHERPA_GIGAAM_V3_RNNT_RU.id));
         assert_eq!(
@@ -315,8 +317,8 @@ mod tests {
         assert_eq!(en_dir, SHERPA_STREAMING_EN.target_name);
 
         let (ru_mode, ru_dir) = suggested_sherpa_setup(Language::Ru);
-        assert_eq!(ru_mode, SherpaMode::OfflineTransducer);
-        assert_eq!(ru_dir, SHERPA_OFFLINE_RU.target_name);
+        assert_eq!(ru_mode, SherpaMode::OfflineNemoTransducer);
+        assert_eq!(ru_dir, SHERPA_GIGAAM_V3_RNNT_RU.target_name);
     }
 
     #[test]

@@ -9,8 +9,8 @@ const SHERPA_SETUP: Record<LangCode, { mode: string; folder: string }> = {
     folder: "sherpa-onnx-streaming-zipformer-en-2023-06-26",
   },
   ru: {
-    mode: "offline_transducer",
-    folder: "sherpa-onnx-small-zipformer-ru-2024-09-18",
+    mode: "offline_nemo_transducer",
+    folder: "sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16",
   },
 };
 

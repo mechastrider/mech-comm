@@ -11,14 +11,15 @@ audio:
 stt:
   # Движок распознавания: sherpa (рекомендуется, Cargo feature `sherpa`) или vosk (Cargo feature `vosk`).
   # Рекомендуемые модели: EN — sherpa-onnx-streaming-zipformer-en-2023-06-26 (streaming_transducer),
-  # RU — sherpa-onnx-small-zipformer-ru-2024-09-18 (offline_transducer) или
-  # GigaAM-v3 CTC/RNNT (offline_nemo_ctc / offline_nemo_transducer). См. docs/SHERPA_ONNX.md.
+  # RU — sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16 (offline_nemo_transducer);
+  # легковесная альтернатива RU — sherpa-onnx-small-zipformer-ru-2024-09-18 (offline_transducer).
+  # См. docs/SHERPA_ONNX.md.
   engine: sherpa
-  model_path: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
+  model_path: ./models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16
   language: ru
   sherpa:
-    mode: offline_transducer
-    model_dir: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
+    mode: offline_nemo_transducer
+    model_dir: ./models/sherpa-onnx-nemo-transducer-giga-am-v3-russian-2025-12-16
     language: ru
     num_threads: 2
     decoding_method: greedy_search
@@ -27,7 +28,17 @@ stt:
     # Гранулярность хотвордов: words / chars. Подробнее — docs/dev/STT_COMPOUND_ISSUES_AND_OPTIONS.md
     hotwords_mode: words
 
-  # Пример GigaAM-v3 CTC (после скачивания из онбординга или вручную):
+  # Пример Zipformer RU (легковесная, offline_transducer):
+  # sherpa:
+  #   mode: offline_transducer
+  #   model_dir: ./models/sherpa-onnx-small-zipformer-ru-2024-09-18
+  #   language: ru
+  #   num_threads: 2
+  #   decoding_method: greedy_search
+  #   hotwords_score: 1.5
+  #   hotwords_mode: words
+
+  # Пример GigaAM-v3 CTC (без hotwords; только greedy_search):
   # sherpa:
   #   mode: offline_nemo_ctc
   #   model_dir: ./models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16
