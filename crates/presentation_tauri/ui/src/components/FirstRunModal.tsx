@@ -16,7 +16,14 @@ import {
   type ProfileSummary,
 } from "../api";
 import { setIn } from "../draft";
-import { I18nProvider, normalizeLang, useI18n, type LangCode, LANGUAGES } from "../i18n";
+import {
+  I18nProvider,
+  normalizeLang,
+  useI18n,
+  type Dict,
+  type LangCode,
+  LANGUAGES,
+} from "../i18n";
 import { applySherpaLanguageSetup } from "../sherpaSetup";
 import type { AppConfig, UiSnapshot } from "../types";
 import { PIPELINE_EVENT_TYPE, statusIsRunning } from "../types";
@@ -30,6 +37,49 @@ const TEST_PHRASE: Record<LangCode, string> = {
   en: "squad attack target",
   ru: "отряд атакуй цель",
 };
+
+function wizardBlockedHint(
+  t: Dict,
+  ctx: {
+    step: Step;
+    isLast: boolean;
+    finishDisabled: boolean;
+    modelsReady: boolean;
+    applyReady: boolean;
+    profileReady: boolean;
+    profileId: string | null;
+    applyRunning: boolean;
+    pendingApply: boolean;
+  },
+): string | null {
+  const {
+    step,
+    isLast,
+    finishDisabled,
+    modelsReady,
+    applyReady,
+    profileReady,
+    profileId,
+    applyRunning,
+    pendingApply,
+  } = ctx;
+
+  if (step === "model" && !modelsReady) {
+    return t.wiz_next_models_not_ready;
+  }
+  if (step === "profile") {
+    if (!modelsReady) return t.wiz_next_models_not_ready;
+    if (!profileId) return t.wiz_next_profile_not_selected;
+    if (applyRunning || pendingApply) return t.wiz_next_applying;
+  }
+  if (isLast && finishDisabled) {
+    if (applyRunning) return t.wiz_next_applying;
+    if (!modelsReady) return t.wiz_finish_models_not_ready;
+    if (!applyReady) return t.wiz_finish_not_applied;
+    if (!profileReady) return t.wiz_finish_profile_not_ready;
+  }
+  return null;
+}
 
 /// First-run wizard: language → models → game profile/apply → microphone →
 /// live voice check. Rust owns apply completion and final validation; dismiss
@@ -238,8 +288,23 @@ function WizardBody({
   const finishDisabled =
     isLast && (!modelsReady || !applyReady || !profileReady || snap.apply_running);
   const nextDisabled =
-    step === "profile" &&
-    (!modelsReady || !profileId || pendingApplyGeneration !== null || snap.apply_running);
+    (step === "model" && !modelsReady) ||
+    (step === "profile" &&
+      (!modelsReady ||
+        !profileId ||
+        pendingApplyGeneration !== null ||
+        snap.apply_running));
+  const blockedHint = wizardBlockedHint(t, {
+    step,
+    isLast,
+    finishDisabled,
+    modelsReady,
+    applyReady,
+    profileReady,
+    profileId,
+    applyRunning: snap.apply_running,
+    pendingApply: pendingApplyGeneration !== null,
+  });
 
   const footer = (
     <div className="wizard-footer-actions">
@@ -253,7 +318,7 @@ function WizardBody({
           className="btn-physical btn-start"
           type="button"
           disabled={finishDisabled}
-          title={!modelsReady || !applyReady ? t.wiz_finish_disabled_reason : undefined}
+          title={finishDisabled ? (blockedHint ?? undefined) : undefined}
           onClick={finish}
         >
           {t.wiz_finish}
@@ -263,6 +328,7 @@ function WizardBody({
           className="btn-physical btn-start"
           type="button"
           disabled={nextDisabled}
+          title={nextDisabled ? (blockedHint ?? undefined) : undefined}
           onClick={goNext}
         >
           {t.wiz_next}
@@ -271,10 +337,7 @@ function WizardBody({
       <button className="btn-physical" type="button" onClick={dismiss}>
         {t.wiz_setup_later}
       </button>
-      {((isLast && (!modelsReady || !applyReady)) ||
-        (step === "profile" && !modelsReady)) && (
-        <span className="wizard-footer-hint">{t.wiz_finish_disabled_reason}</span>
-      )}
+      {blockedHint && <span className="wizard-footer-hint">{blockedHint}</span>}
     </div>
   );
 

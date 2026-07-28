@@ -173,8 +173,13 @@ export const ru: Dict = {
   wiz_title: "НАСТРОЙКА",
   wiz_finish: "ГОТОВО",
   wiz_setup_later: "Настроить позже",
-  wiz_finish_disabled_reason:
-    "Выберите профиль и примените готовые модели распознавания и детектора речи",
+  wiz_next_models_not_ready:
+    "Скачайте модель распознавания и детектор речи (или укажите корректные пути вручную), чтобы продолжить.",
+  wiz_next_profile_not_selected: "Выберите игровой профиль, чтобы продолжить.",
+  wiz_next_applying: "Применение настроек…",
+  wiz_finish_models_not_ready: "Модели распознавания и детектора речи должны быть готовы.",
+  wiz_finish_not_applied: "Сначала настройки должны быть успешно применены.",
+  wiz_finish_profile_not_ready: "Выберите игровой профиль и примените настройки.",
   wiz_mic_heading: "МИКРОФОН",
   wiz_paths_heading: "МОДЕЛЬ РАСПОЗНАВАНИЯ",
   wiz_status_heading: "СТАТУС",

@@ -172,8 +172,13 @@ export const en = {
   wiz_title: "SETUP",
   wiz_finish: "FINISH",
   wiz_setup_later: "Set up later",
-  wiz_finish_disabled_reason:
-    "Select a profile and apply ready speech and voice detector models first",
+  wiz_next_models_not_ready:
+    "Download the speech model and voice detector (or set valid manual paths) before continuing.",
+  wiz_next_profile_not_selected: "Select a game profile to continue.",
+  wiz_next_applying: "Applying settings…",
+  wiz_finish_models_not_ready: "Speech and voice detector models must be ready.",
+  wiz_finish_not_applied: "Settings must be applied successfully first.",
+  wiz_finish_profile_not_ready: "Select a game profile and apply settings first.",
   wiz_mic_heading: "MICROPHONE",
   wiz_paths_heading: "SPEECH MODEL",
   wiz_status_heading: "STATUS",
