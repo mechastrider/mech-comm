@@ -29,6 +29,7 @@ import type { AppConfig, UiSnapshot } from "../types";
 import { PIPELINE_EVENT_TYPE, statusIsRunning } from "../types";
 import { Modal } from "./Modal";
 import { ModelCatalogPanel } from "./ModelCatalogPanel";
+import { WebViewSafeSelect } from "./WebViewSafeSelect";
 
 const STEPS = ["language", "model", "profile", "microphone", "voice"] as const;
 type Step = (typeof STEPS)[number];
@@ -416,10 +417,10 @@ function MicrophoneStep({ snap }: { snap: UiSnapshot }) {
     <div className="adv-section">
       <div className="modal-section-heading">{t.wiz_mic_heading}</div>
       <p className="modal-subtitle">{t.wiz_mic_hint}</p>
-      <select
+      <WebViewSafeSelect
         className="selector"
         value={snap.selected_device_id ?? ""}
-        onChange={(e) => changeDevice(e.target.value)}
+        onValueChange={changeDevice}
       >
         {snap.devices.length === 0 && (
           <option value="">{t.side_no_devices}</option>
@@ -430,7 +431,7 @@ function MicrophoneStep({ snap }: { snap: UiSnapshot }) {
             {d.is_default ? t.side_default_suffix : ""}
           </option>
         ))}
-      </select>
+      </WebViewSafeSelect>
       <div className="wiz-mic-meter-row">
         <span>{t.wiz_mic_level}</span>
         <span

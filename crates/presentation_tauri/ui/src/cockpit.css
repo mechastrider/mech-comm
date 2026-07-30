@@ -2011,11 +2011,37 @@ input:focus-visible,
   cursor: pointer;
 }
 
+.wiz-model-block {
+  margin-top: var(--mc-space-4);
+}
+
+.wiz-model-block-heading {
+  font-size: var(--mc-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: var(--mc-space-2);
+}
+
+.wiz-model-download-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--mc-space-2);
+  min-width: 7.5rem;
+}
+
+.wiz-model-download-status {
+  color: var(--mc-text-muted);
+  font-size: var(--mc-text-sm);
+  text-align: right;
+}
+
 .wiz-stt-picker {
   display: flex;
   flex-direction: column;
   gap: var(--mc-space-2);
-  margin-bottom: var(--mc-space-3);
+  margin-top: var(--mc-space-2);
 }
 
 .wiz-stt-option {
@@ -2074,11 +2100,37 @@ input:focus-visible,
   justify-content: flex-end;
 }
 
-.wiz-stt-downloads {
+.wiz-model-block {
+  margin-top: 1rem;
+}
+
+.wiz-model-block-heading {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+}
+
+.wiz-model-download-actions {
   display: flex;
   flex-direction: column;
-  gap: var(--mc-space-2);
-  margin-top: var(--mc-space-3);
+  align-items: flex-end;
+  gap: 0.35rem;
+  min-width: 7.5rem;
+}
+
+.wiz-model-download-status {
+  color: var(--rb-muted);
+  font-size: 0.65rem;
+  text-align: right;
+}
+
+.wiz-stt-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .model-path-row-controls {

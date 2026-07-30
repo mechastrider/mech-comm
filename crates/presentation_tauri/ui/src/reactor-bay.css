@@ -339,7 +339,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-top: 8px;
 }
 
 .wiz-stt-option {
@@ -398,11 +398,30 @@ body {
   justify-content: flex-end;
 }
 
-.wiz-stt-downloads {
+.wiz-model-block {
+  margin-top: 1rem;
+}
+
+.wiz-model-block-heading {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+}
+
+.wiz-model-download-actions {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  align-items: flex-end;
+  gap: 0.35rem;
+  min-width: 7.5rem;
+}
+
+.wiz-model-download-status {
+  color: var(--rb-muted);
+  font-size: 0.65rem;
+  text-align: right;
 }
 
 .model-path-row-controls {

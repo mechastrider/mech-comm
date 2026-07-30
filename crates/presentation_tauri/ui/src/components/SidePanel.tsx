@@ -21,6 +21,7 @@ import { AboutModal } from "./AboutModal";
 import { CommandReferenceModal } from "./CommandReferenceModal";
 import { ObsDockModal } from "./ObsDockModal";
 import { Row, Section } from "./Section";
+import { WebViewSafeSelect } from "./WebViewSafeSelect";
 
 const DEFAULT_SECTIONS: SidePanelSections = {
   audio: true,
@@ -142,10 +143,10 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           onToggle={() => toggleSection("audio")}
         >
           <div className="row-label">{t.side_device}</div>
-          <select
+          <WebViewSafeSelect
             className="selector"
             value={snap.selected_device_id ?? ""}
-            onChange={(e) => changeDevice(e.target.value)}
+            onValueChange={changeDevice}
           >
             {snap.devices.length === 0 && (
               <option value="">{t.side_no_devices}</option>
@@ -156,7 +157,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
                 {d.is_default ? t.side_default_suffix : ""}
               </option>
             ))}
-          </select>
+          </WebViewSafeSelect>
         </Section>
 
         <Section
@@ -167,10 +168,10 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           dataTour="command-profile"
         >
           <div className="row-label">{t.side_active_profile}</div>
-          <select
+          <WebViewSafeSelect
             className="selector"
             value={snap.selected_profile ?? ""}
-            onChange={(e) => changeProfile(e.target.value)}
+            onValueChange={changeProfile}
           >
             {!snap.selected_profile && <option value="">{t.side_none}</option>}
             {snap.profiles.map((p) => (
@@ -178,7 +179,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
                 {p}
               </option>
             ))}
-          </select>
+          </WebViewSafeSelect>
           <button
             className="btn-physical btn-amber reload-btn"
             disabled={!snap.selected_profile}

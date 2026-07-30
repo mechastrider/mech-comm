@@ -49,14 +49,16 @@ function modelStatusBadgeClass(status: ModelReadinessStatus): string {
   }
 }
 
-function DownloadRow({
+function formatApproxMb(bytes: number): number {
+  return Math.round(bytes / 1_000_000);
+}
+
+function ModelDownloadActions({
   option,
-  label,
   snap,
   installed,
 }: {
   option: ModelDownloadOption;
-  label?: string;
   snap: UiSnapshot;
   installed: boolean;
 }) {
@@ -87,30 +89,65 @@ function DownloadRow({
   }
 
   return (
-    <div
-      className={`adv-row adv-row-download${label ? "" : " adv-row-download--compact"}`}
-    >
-      {label ? <label className="adv-row-download-label">{label}</label> : null}
+    <div className="wiz-model-download-actions">
+      {status && <span className="wiz-model-download-status">{status}</span>}
       {activePhase ? (
-        <>
-          <span className="val">{status}</span>
-          <button className="btn-physical" type="button" onClick={() => cancelModelDownload()}>
-            {t.wiz_download_cancel}
-          </button>
-        </>
+        <button className="btn-physical" type="button" onClick={() => cancelModelDownload()}>
+          {t.wiz_download_cancel}
+        </button>
       ) : (
-        <>
-          {status && <span className="val">{status}</span>}
-          <button
-            className="btn-physical"
-            type="button"
-            disabled={anotherActive}
-            onClick={() => startModelDownload(option.id)}
-          >
-            {installed ? t.wiz_redownload : t.wiz_download}
-          </button>
-        </>
+        <button
+          className="btn-physical"
+          type="button"
+          disabled={anotherActive}
+          onClick={() => startModelDownload(option.id)}
+        >
+          {installed ? t.wiz_redownload : t.wiz_download}
+        </button>
       )}
+    </div>
+  );
+}
+
+function ModelRadioRow({
+  option,
+  name,
+  checked,
+  onSelect,
+  snap,
+  installed,
+}: {
+  option: ModelDownloadOption;
+  name: string;
+  checked: boolean;
+  onSelect?: () => void;
+  snap: UiSnapshot;
+  installed: boolean;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <div className={`wiz-stt-option${checked ? " wiz-stt-option--selected" : ""}`}>
+      <label className="wiz-stt-option-main">
+        <input
+          type="radio"
+          name={name}
+          checked={checked}
+          onChange={() => onSelect?.()}
+        />
+        <span className="wiz-stt-option-text">
+          <span className="wiz-stt-option-title">
+            {option.display_name}
+            {option.recommended ? (
+              <span className="wiz-stt-badge">{t.wiz_recommended}</span>
+            ) : null}
+          </span>
+          <span className="wiz-stt-option-meta">
+            {t.wiz_model_size_mb(formatApproxMb(option.approx_bytes))}
+          </span>
+        </span>
+      </label>
+      <ModelDownloadActions option={option} snap={snap} installed={installed} />
     </div>
   );
 }
@@ -190,7 +227,7 @@ export function ModelCatalogPanel({
     return null;
   }, [sherpa.model_dir, sherpa.mode, sttOptions]);
 
-  const sttSelectValue = selectedSttId ?? sttOptions[0]?.id ?? "";
+  const activeSttId = selectedSttId ?? sttOptions[0]?.id ?? "";
 
   const pickStt = (option: ModelDownloadOption) => {
     setDraft((d) => applySherpaModelOption(d, option));
@@ -225,49 +262,39 @@ export function ModelCatalogPanel({
       )}
 
       {sttOptions.length > 0 && (
-        <>
-          <div className="adv-row">
-            <label>{t.wiz_stt_pick}</label>
-            <select
-              className="selector"
-              value={sttSelectValue}
-              onChange={(event) => {
-                const option = sttOptions.find((o) => o.id === event.target.value);
-                if (option) pickStt(option);
-              }}
-            >
-              {sttOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.display_name}
-                  {option.recommended ? ` (${t.wiz_recommended})` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="wiz-stt-downloads">
+        <div className="wiz-model-block">
+          <div className="wiz-model-block-heading">{t.wiz_stt_block_heading}</div>
+          <p className="modal-subtitle">{t.wiz_stt_block_hint}</p>
+          <div className="wiz-stt-picker" role="radiogroup" aria-label={t.wiz_stt_block_heading}>
             {sttOptions.map((option) => (
-              <DownloadRow
+              <ModelRadioRow
                 key={option.id}
                 option={option}
-                label={t.wiz_download_stt(
-                  option.target_name,
-                  Math.round(option.approx_bytes / 1_000_000),
-                )}
+                name={`${listIdPrefix}-stt-model`}
+                checked={activeSttId === option.id}
+                onSelect={() => pickStt(option)}
                 snap={snap}
                 installed={isCatalogOptionInstalled(option, models)}
               />
             ))}
           </div>
-        </>
+        </div>
       )}
 
       {vadOption && (
-        <DownloadRow
-          option={vadOption}
-          label={t.wiz_download_vad(vadOption.target_name)}
-          snap={snap}
-          installed={isCatalogOptionInstalled(vadOption, models)}
-        />
+        <div className="wiz-model-block">
+          <div className="wiz-model-block-heading">{t.wiz_vad_block_heading}</div>
+          <p className="modal-subtitle">{t.wiz_vad_block_hint}</p>
+          <div className="wiz-stt-picker" role="radiogroup" aria-label={t.wiz_vad_block_heading}>
+            <ModelRadioRow
+              option={vadOption}
+              name={`${listIdPrefix}-vad-model`}
+              checked
+              snap={snap}
+              installed={isCatalogOptionInstalled(vadOption, models)}
+            />
+          </div>
+        </div>
       )}
 
       <div className="wiz-model-status-row">
