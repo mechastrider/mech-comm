@@ -244,6 +244,8 @@ impl ExecuteCommandUseCase {
                     PipelineEvent::CommandBlocked {
                         schema_id: cmd.schema_id.clone(),
                         confidence: cmd.confidence,
+                        source_text: cmd.source_text.clone(),
+                        word_span: cmd.word_span,
                     },
                     utterance_id,
                 );
@@ -774,6 +776,8 @@ mod tests {
             vec![PipelineEvent::CommandBlocked {
                 schema_id: "fire".into(),
                 confidence: 0.95,
+                source_text: "огонь".into(),
+                word_span: None,
             }]
         );
     }

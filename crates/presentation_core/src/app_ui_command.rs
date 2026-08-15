@@ -445,6 +445,8 @@ mod tests {
             &PipelineEvent::CommandRecognized {
                 schema_id: "fire".into(),
                 confidence: 0.9,
+                source_text: String::new(),
+                word_span: None,
             },
         );
         assert_eq!(s.stages.input, StageStatus::Ok);
@@ -455,6 +457,8 @@ mod tests {
             &PipelineEvent::CommandBlocked {
                 schema_id: "mute".into(),
                 confidence: 1.0,
+                source_text: String::new(),
+                word_span: None,
             },
         );
         assert_eq!(s.stages.input, StageStatus::Ok);

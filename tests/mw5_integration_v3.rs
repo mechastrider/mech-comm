@@ -1209,6 +1209,27 @@ fn analyze_exact_phrases_from_profile() {
             )],
         ),
         (
+            "альфатакой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        (
+            "альфа атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        (
+            "весь отряд уничтожить",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_all_lance", "attack"],
+            )],
+        ),
+        (
             "чага атакуем",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1665,5 +1686,20 @@ fn execution_gate_allows_compact_compound_match() {
             "order",
             &["to_all_lance", "attack"]
         )]
+    );
+}
+
+#[test]
+#[ignore = "DIAG: variation=весь город уничтожит phrase=весь отряд уничтожить score=0.888 span=4..7; needs compound internal-substitution penalty, not this PR"]
+fn session_false_positive_ves_gorod_unichtozhit_needs_followup() {
+    let analyzer = mw5_analyzer_v3();
+    let result = analyze_text(
+        analyzer.as_ref(),
+        "да зараза он сейчас весь город уничтожит",
+    );
+    assert!(
+        result.is_empty(),
+        "expected no commands, got {:?}",
+        to_expected(&result)
     );
 }

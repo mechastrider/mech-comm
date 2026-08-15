@@ -9,7 +9,6 @@ use mech_comm_application::ports::{CommandAnalyzer, GatedCommandAnalyzer, Profil
 use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
 use mech_comm_infrastructure::command::{
     merge_nodes_with_system, JsonProfileRepository, PhoneticCommandAnalyzerV3,
-    RussianPhoneticEncoder,
 };
 
 const DEFAULT_PROFILE_ID: &str = "mw5mercs.default";
@@ -161,6 +160,13 @@ fn analyze_modded_commands_through_execution_gate() {
             "вызываю истребитель",
             vec![ExpectedCommand::simple("call_fighter")],
         ),
+        (
+            "запрашиваю истребитель",
+            vec![ExpectedCommand::simple("call_fighter")],
+        ),
+        ("есть мы захватили истребитель", vec![]),
+        ("захватили истребитель", vec![]),
+        ("истребитель", vec![]),
         (
             "истребитель возвращайся на базу",
             vec![ExpectedCommand::simple("recall_fighter")],

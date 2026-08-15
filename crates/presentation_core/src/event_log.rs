@@ -53,12 +53,14 @@ pub(crate) fn format_pipeline_event(event: &PipelineEvent, lang: Language) -> St
         PipelineEvent::CommandRecognized {
             schema_id,
             confidence,
+            ..
         } => {
             format!("[Command] {schema_id} (conf={confidence:.2})")
         }
         PipelineEvent::CommandBlocked {
             schema_id,
             confidence,
+            ..
         } => {
             format!(
                 "[Blocked] {schema_id} (conf={confidence:.2}) — {}",
@@ -120,6 +122,8 @@ mod tests {
             fmt_en(&PipelineEvent::CommandBlocked {
                 schema_id: "mute".into(),
                 confidence: 0.876,
+                source_text: String::new(),
+                word_span: None,
             }),
             "[Blocked] mute (conf=0.88) — channel muted"
         );

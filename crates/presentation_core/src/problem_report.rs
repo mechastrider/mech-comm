@@ -50,11 +50,12 @@ pub(crate) fn write_stt_problem_report(
     let audio = copy_report_audio(&session_dir, &reports_dir, &base_name, diag.as_ref())?;
     let commands = command_context_after(events, index);
     let command_status = command_status(&commands);
+    let default_issue_type = issue_type_from_status(command_status);
 
     let report = json!({
         "schema_version": 1,
         "kind": "stt_confusion_report",
-        "default_issue_type": "false_negative",
+        "default_issue_type": default_issue_type,
         "created_at_unix_ms": now_ms(),
         "source": {
             "ui_event_id": event_id,
@@ -218,20 +219,28 @@ fn command_context_after(events: &[LoggedPipelineEvent], index: usize) -> Vec<Va
             PipelineEvent::CommandRecognized {
                 schema_id,
                 confidence,
+                source_text,
+                word_span,
             } => Some(json!({
                 "event_id": entry.id,
                 "type": "recognized",
                 "schema_id": schema_id,
                 "confidence": confidence,
+                "source_text": source_text,
+                "word_span": word_span,
             })),
             PipelineEvent::CommandBlocked {
                 schema_id,
                 confidence,
+                source_text,
+                word_span,
             } => Some(json!({
                 "event_id": entry.id,
                 "type": "blocked",
                 "schema_id": schema_id,
                 "confidence": confidence,
+                "source_text": source_text,
+                "word_span": word_span,
             })),
             PipelineEvent::CommandExecuted { schema_id, action } => Some(json!({
                 "event_id": entry.id,
@@ -262,6 +271,13 @@ fn command_status(commands: &[Value]) -> &'static str {
         "recognized"
     } else {
         "none"
+    }
+}
+
+fn issue_type_from_status(status: &str) -> &'static str {
+    match status {
+        "none" => "false_negative",
+        _ => "false_positive",
     }
 }
 
@@ -360,5 +376,94 @@ mod tests {
         assert_eq!(matched.utterance_id, Some(9));
         assert_eq!(matched.seq, Some(3));
         assert_eq!(matched.audio_path.as_deref(), Some("audio/utt-9.wav"));
+    }
+
+    fn config_with_diag_dir(dir: &Path) -> AppConfig {
+        let mut config = AppConfig::default();
+        config.dev.diagnostics.dir = dir.to_string_lossy().into_owned();
+        config
+    }
+
+    fn read_report(path: &Path) -> Value {
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn problem_report_marks_executed_as_false_positive() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = config_with_diag_dir(dir.path());
+        let events = vec![
+            logged(
+                1,
+                PipelineEvent::FinalText {
+                    text: "огонь".into(),
+                    latency_ms: 1,
+                },
+            ),
+            logged(
+                2,
+                PipelineEvent::CommandExecuted {
+                    schema_id: "fire".into(),
+                    action: "KeyPress".into(),
+                },
+            ),
+        ];
+
+        let path = write_stt_problem_report(&events, 1, &config, None).unwrap();
+        let report = read_report(&path);
+
+        assert_eq!(report["default_issue_type"], "false_positive");
+        assert_eq!(report["command_context"]["status"], "executed");
+    }
+
+    #[test]
+    fn problem_report_marks_unmatched_as_false_negative() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = config_with_diag_dir(dir.path());
+        let events = vec![logged(
+            1,
+            PipelineEvent::FinalText {
+                text: "альфатакой".into(),
+                latency_ms: 1,
+            },
+        )];
+
+        let path = write_stt_problem_report(&events, 1, &config, None).unwrap();
+        let report = read_report(&path);
+
+        assert_eq!(report["default_issue_type"], "false_negative");
+        assert_eq!(report["command_context"]["status"], "none");
+    }
+
+    #[test]
+    fn problem_report_includes_blocked_source_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = config_with_diag_dir(dir.path());
+        let events = vec![
+            logged(
+                1,
+                PipelineEvent::FinalText {
+                    text: "есть мы захватили истребитель".into(),
+                    latency_ms: 1,
+                },
+            ),
+            logged(
+                2,
+                PipelineEvent::CommandBlocked {
+                    schema_id: "call_fighter".into(),
+                    confidence: 0.71,
+                    source_text: "запрашиваю истребитель".into(),
+                    word_span: Some((2, 4)),
+                },
+            ),
+        ];
+
+        let path = write_stt_problem_report(&events, 1, &config, None).unwrap();
+        let report = read_report(&path);
+        let command = &report["command_context"]["commands"][0];
+
+        assert_eq!(report["default_issue_type"], "false_positive");
+        assert_eq!(command["source_text"], "запрашиваю истребитель");
+        assert_eq!(command["word_span"], serde_json::json!([2, 4]));
     }
 }

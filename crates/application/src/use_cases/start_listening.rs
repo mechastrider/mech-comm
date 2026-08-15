@@ -60,6 +60,7 @@ impl StartListeningUseCase {
                 .map_err(|e| mech_comm_domain::AppError::Other {
                     message: format!("vad lock poisoned: {e}"),
                 })?;
+            vad.set_diagnostics_enabled(self.diagnostics.is_enabled());
             vad.reset();
         }
 
@@ -185,14 +186,24 @@ impl StartListeningUseCase {
                     };
 
                     let vad_started = Instant::now();
-                    let vad_results = {
+                    let utterance_before_vad = active_utterance_cb.load(Ordering::Relaxed);
+                    let (vad_results, vad_observation) = {
                         let mut v = match vad_shared.lock() {
                             Ok(g) => g,
                             Err(_) => return,
                         };
-                        v.process_chunk(&frame)
+                        let results = v.process_chunk(&frame);
+                        let observation = v.take_diagnostic_observation();
+                        (results, observation)
                     };
                     vad_us = vad_us.saturating_add(vad_started.elapsed().as_micros() as u64);
+                    if let Some(observation) = vad_observation {
+                        diagnostics_cb.try_record(DiagnosticEvent::VadFrame {
+                            utterance_id: (utterance_before_vad != 0)
+                                .then_some(utterance_before_vad),
+                            observation,
+                        });
+                    }
 
                     for vad_result in vad_results {
                         match vad_result {
@@ -327,6 +338,7 @@ fn audio_timestamp_to_wall_ms(audio_timestamp_ms: u64, audio_wall_offset_ms: u64
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dto::{VadDecision, VadFrameObservation, VadFrameState};
     use mech_comm_domain::{AudioCaptureMetrics, AudioChunk, RecognitionResult};
     use std::collections::VecDeque;
     use std::sync::atomic::AtomicBool;
@@ -388,6 +400,7 @@ mod tests {
 
     struct FakeVad {
         results: Mutex<VecDeque<VadResult>>,
+        observations: Mutex<VecDeque<VadFrameObservation>>,
         reset_called: Arc<AtomicBool>,
         pre_buffer: Mutex<Vec<AudioChunk>>,
     }
@@ -396,6 +409,7 @@ mod tests {
         fn new(results: Vec<VadResult>) -> Self {
             Self {
                 results: Mutex::new(results.into()),
+                observations: Mutex::new(VecDeque::new()),
                 reset_called: Arc::new(AtomicBool::new(false)),
                 pre_buffer: Mutex::new(Vec::new()),
             }
@@ -405,6 +419,9 @@ mod tests {
         }
         fn set_pre_buffer(&self, chunks: Vec<AudioChunk>) {
             *self.pre_buffer.lock().unwrap() = chunks;
+        }
+        fn set_observations(&self, observations: Vec<VadFrameObservation>) {
+            *self.observations.lock().unwrap() = observations.into();
         }
     }
 
@@ -423,6 +440,9 @@ mod tests {
         }
         fn reset(&mut self) {
             self.reset_called.store(true, Ordering::SeqCst);
+        }
+        fn take_diagnostic_observation(&mut self) -> Option<VadFrameObservation> {
+            self.observations.lock().unwrap().pop_front()
         }
         fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
             std::mem::take(&mut *self.pre_buffer.lock().unwrap())
@@ -515,6 +535,21 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct RecordingDiagnostics {
+        events: Mutex<Vec<DiagnosticEvent>>,
+    }
+
+    impl RuntimeDiagnostics for RecordingDiagnostics {
+        fn is_enabled(&self) -> bool {
+            true
+        }
+
+        fn try_record(&self, event: DiagnosticEvent) {
+            self.events.lock().unwrap().push(event);
+        }
+    }
+
     struct FakeClock {
         ms: AtomicU64,
     }
@@ -580,6 +615,50 @@ mod tests {
         uc.execute().unwrap();
 
         assert!(reset_handle.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn vad_observation_is_forwarded_to_runtime_diagnostics() {
+        let fake_audio = FakeAudioCapture::new();
+        let audio_handle = fake_audio.handle();
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(fake_audio));
+        let fake_vad = FakeVad::new(vec![VadResult::Silence]);
+        fake_vad.set_observations(vec![VadFrameObservation {
+            frame_timestamp_ms: 32,
+            probability: 0.42,
+            rms: 0.03,
+            threshold: 0.5,
+            state: VadFrameState::Silence,
+            decision: VadDecision::SpeechCandidateRejected,
+            speech_run_ms: 0,
+            silence_run_ms: 0,
+            decision_duration_ms: Some(64),
+            speech_candidate_peak_probability: Some(0.72),
+        }]);
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(fake_vad)));
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> =
+            Arc::new(Mutex::new(Box::new(FakeSttEngine::new())));
+        let diagnostics = Arc::new(RecordingDiagnostics::default());
+
+        let uc = StartListeningUseCase::new(
+            audio,
+            vad,
+            stt,
+            Arc::new(FakeSink::new()),
+            Arc::new(FakeClock::new(1000)),
+        )
+        .with_diagnostics(diagnostics.clone());
+        uc.execute().unwrap();
+        send_chunk(&audio_handle, make_chunk(32));
+
+        let events = diagnostics.events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            DiagnosticEvent::VadFrame { observation, .. }
+                if observation.decision == VadDecision::SpeechCandidateRejected
+                    && observation.decision_duration_ms == Some(64)
+        )));
     }
 
     #[test]

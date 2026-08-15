@@ -404,6 +404,8 @@ mod tests {
         assert!(filter.matches(&PipelineEvent::CommandBlocked {
             schema_id: "mute".into(),
             confidence: 1.0,
+            source_text: String::new(),
+            word_span: None,
         }));
         assert!(filter.matches(&PipelineEvent::ProfileChanged {
             profile_id: "mw5".into(),
@@ -420,6 +422,8 @@ mod tests {
             PipelineEvent::CommandRecognized {
                 schema_id: "fire".into(),
                 confidence: 1.0,
+                source_text: String::new(),
+                word_span: None,
             },
             PipelineEvent::Error {
                 source: "stt".into(),

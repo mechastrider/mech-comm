@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mech_comm_application::dto::{AppConfig, DiagnosticEvent, PipelineEvent, SttJobPhase};
+use mech_comm_application::dto::{
+    AppConfig, DiagnosticEvent, PipelineEvent, SttJobPhase, VadDecision, VadFrameState,
+};
 use mech_comm_application::ports::{NoopRuntimeDiagnostics, RuntimeDiagnostics, SttEngine};
 use mech_comm_domain::{AppResult, AudioChunk, RecognitionResult};
 use serde_json::{json, Value};
@@ -56,6 +58,10 @@ struct DiagnosticsHandle {
 }
 
 impl RuntimeDiagnostics for DiagnosticsHandle {
+    fn is_enabled(&self) -> bool {
+        true
+    }
+
     fn try_record(&self, event: DiagnosticEvent) {
         let seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
         let depth = self.queue_depth.fetch_add(1, Ordering::Relaxed) + 1;
@@ -138,6 +144,8 @@ struct Samples {
     analyzer_us: Vec<u64>,
     final_to_analysis_ms: Vec<u64>,
     final_to_keyboard_ms: Vec<u64>,
+    vad_probability: Vec<f32>,
+    vad_rms: Vec<f32>,
 }
 
 impl Samples {
@@ -153,6 +161,8 @@ impl Samples {
             .append(&mut other.final_to_analysis_ms);
         self.final_to_keyboard_ms
             .append(&mut other.final_to_keyboard_ms);
+        self.vad_probability.append(&mut other.vad_probability);
+        self.vad_rms.append(&mut other.vad_rms);
     }
 }
 
@@ -168,6 +178,11 @@ struct Counters {
     stt_failed: u64,
     audio_segments: u64,
     audio_segment_drops: u64,
+    vad_frames: u64,
+    vad_speech_starts: u64,
+    vad_speech_ends: u64,
+    vad_speech_candidates_rejected: u64,
+    vad_silence_candidates_rejected: u64,
 }
 
 #[derive(Default)]
@@ -187,6 +202,15 @@ struct WindowState {
     stt_running_peak: i64,
     audio_overrun: bool,
     previous_flush_us: u64,
+    latest_vad_threshold: f32,
+    vad_frames_above_threshold: u64,
+    vad_speech_frames: u64,
+    vad_speech_starts: u64,
+    vad_speech_ends: u64,
+    vad_speech_candidates_started: u64,
+    vad_speech_candidates_rejected: u64,
+    vad_silence_candidates_started: u64,
+    vad_silence_candidates_rejected: u64,
 }
 
 struct HostSampler {
@@ -352,7 +376,23 @@ impl SessionWriter {
                     write_json_line(writer, &record);
                 }
             }
-            DiagnosticEvent::AudioWork { .. } | DiagnosticEvent::AudioQueue { .. } => {}
+            DiagnosticEvent::VadFrame { observation, .. }
+                if observation.decision.is_significant() =>
+            {
+                if let Some(writer) = self.performance.as_mut() {
+                    let record = json!({
+                        "schema_version": 1,
+                        "seq": stamped.seq,
+                        "ts_unix_ms": stamped.ts_unix_ms,
+                        "mono_us": stamped.mono_us,
+                        "event": &stamped.event,
+                    });
+                    write_json_line(writer, &record);
+                }
+            }
+            DiagnosticEvent::AudioWork { .. }
+            | DiagnosticEvent::AudioQueue { .. }
+            | DiagnosticEvent::VadFrame { .. } => {}
             event => {
                 if let Some(writer) = self.performance.as_mut() {
                     let record = json!({
@@ -405,6 +445,62 @@ impl SessionWriter {
                 self.counters.audio_drops = self.counters.audio_drops.max(*dropped);
                 self.window.max_audio_depth = self.window.max_audio_depth.max(*depth);
                 self.window.audio_capacity = *capacity;
+            }
+            DiagnosticEvent::VadFrame { observation, .. } => {
+                self.counters.vad_frames = self.counters.vad_frames.saturating_add(1);
+                self.window
+                    .samples
+                    .vad_probability
+                    .push(observation.probability);
+                self.window.samples.vad_rms.push(observation.rms);
+                self.window.latest_vad_threshold = observation.threshold;
+                if observation.probability >= observation.threshold {
+                    self.window.vad_frames_above_threshold =
+                        self.window.vad_frames_above_threshold.saturating_add(1);
+                }
+                if observation.state == VadFrameState::Speech {
+                    self.window.vad_speech_frames = self.window.vad_speech_frames.saturating_add(1);
+                }
+                match observation.decision {
+                    VadDecision::None => {}
+                    VadDecision::SpeechCandidateStarted => {
+                        self.window.vad_speech_candidates_started =
+                            self.window.vad_speech_candidates_started.saturating_add(1);
+                    }
+                    VadDecision::SpeechCandidateRejected => {
+                        self.window.vad_speech_candidates_rejected =
+                            self.window.vad_speech_candidates_rejected.saturating_add(1);
+                        self.counters.vad_speech_candidates_rejected = self
+                            .counters
+                            .vad_speech_candidates_rejected
+                            .saturating_add(1);
+                    }
+                    VadDecision::SpeechStart => {
+                        self.window.vad_speech_starts =
+                            self.window.vad_speech_starts.saturating_add(1);
+                        self.counters.vad_speech_starts =
+                            self.counters.vad_speech_starts.saturating_add(1);
+                    }
+                    VadDecision::SilenceCandidateStarted => {
+                        self.window.vad_silence_candidates_started =
+                            self.window.vad_silence_candidates_started.saturating_add(1);
+                    }
+                    VadDecision::SilenceCandidateRejected => {
+                        self.window.vad_silence_candidates_rejected = self
+                            .window
+                            .vad_silence_candidates_rejected
+                            .saturating_add(1);
+                        self.counters.vad_silence_candidates_rejected = self
+                            .counters
+                            .vad_silence_candidates_rejected
+                            .saturating_add(1);
+                    }
+                    VadDecision::SpeechEnd => {
+                        self.window.vad_speech_ends = self.window.vad_speech_ends.saturating_add(1);
+                        self.counters.vad_speech_ends =
+                            self.counters.vad_speech_ends.saturating_add(1);
+                    }
+                }
             }
             DiagnosticEvent::SttJob { phase, run_us, .. } => match phase {
                 SttJobPhase::Submitted => {
@@ -482,6 +578,8 @@ impl SessionWriter {
         let analyzer = summary(&self.window.samples.analyzer_us);
         let final_to_analysis = summary(&self.window.samples.final_to_analysis_ms);
         let keyboard = summary(&self.window.samples.final_to_keyboard_ms);
+        let vad_probability = summary_f32(&self.window.samples.vad_probability);
+        let vad_rms = summary_f32(&self.window.samples.vad_rms);
         let mut reasons = Vec::new();
         if audio_dropped_delta > 0 {
             reasons.push("audio_drop");
@@ -556,6 +654,19 @@ impl SessionWriter {
                 "analyzer_us": analyzer,
                 "final_to_analysis_ms": final_to_analysis,
                 "final_to_keyboard_ms": keyboard,
+            },
+            "vad": {
+                "probability": vad_probability,
+                "rms": vad_rms,
+                "threshold": self.window.latest_vad_threshold,
+                "frames_above_threshold": self.window.vad_frames_above_threshold,
+                "speech_frames": self.window.vad_speech_frames,
+                "speech_starts": self.window.vad_speech_starts,
+                "speech_ends": self.window.vad_speech_ends,
+                "speech_candidates_started": self.window.vad_speech_candidates_started,
+                "speech_candidates_rejected": self.window.vad_speech_candidates_rejected,
+                "silence_candidates_started": self.window.vad_silence_candidates_started,
+                "silence_candidates_rejected": self.window.vad_silence_candidates_rejected,
             },
             "diagnostics": {
                 "record_dropped_delta": diagnostics_dropped_delta,
@@ -632,6 +743,11 @@ impl SessionWriter {
                 "stt_failed": self.counters.stt_failed,
                 "audio_segments": self.counters.audio_segments,
                 "audio_segment_drops": self.counters.audio_segment_drops,
+                "vad_frames": self.counters.vad_frames,
+                "vad_speech_starts": self.counters.vad_speech_starts,
+                "vad_speech_ends": self.counters.vad_speech_ends,
+                "vad_speech_candidates_rejected": self.counters.vad_speech_candidates_rejected,
+                "vad_silence_candidates_rejected": self.counters.vad_silence_candidates_rejected,
                 "diagnostics_record_drops": self.dropped.load(Ordering::Relaxed),
                 "diagnostics_audio_job_drops": self.audio_job_dropped.load(Ordering::Relaxed),
                 "diagnostics_record_queue_high_water": self.record_queue_high_water.load(Ordering::Relaxed),
@@ -644,6 +760,10 @@ impl SessionWriter {
                 "analyzer_us": summary(&self.all_samples.analyzer_us),
                 "final_to_analysis_ms": summary(&self.all_samples.final_to_analysis_ms),
                 "final_to_keyboard_ms": summary(&self.all_samples.final_to_keyboard_ms),
+            },
+            "vad": {
+                "probability": summary_f32(&self.all_samples.vad_probability),
+                "rms": summary_f32(&self.all_samples.vad_rms),
             },
         });
         if let Err(error) = fs::write(
@@ -1025,9 +1145,40 @@ fn summary(values: &[u64]) -> Value {
     })
 }
 
+fn summary_f32(values: &[f32]) -> Value {
+    if values.is_empty() {
+        return json!({
+            "count": 0,
+            "min": 0.0,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+        });
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|left, right| left.total_cmp(right));
+    let mean = sorted.iter().map(|value| f64::from(*value)).sum::<f64>() / sorted.len() as f64;
+    json!({
+        "count": sorted.len(),
+        "min": sorted.first().copied().unwrap_or(0.0),
+        "mean": mean,
+        "p50": percentile_f32(&sorted, 50),
+        "p95": percentile_f32(&sorted, 95),
+        "p99": percentile_f32(&sorted, 99),
+        "max": sorted.last().copied().unwrap_or(0.0),
+    })
+}
+
 fn percentile(sorted: &[u64], percentile: usize) -> u64 {
     let index = sorted.len().saturating_sub(1).saturating_mul(percentile) / 100;
     sorted.get(index).copied().unwrap_or(0)
+}
+
+fn percentile_f32(sorted: &[f32], percentile: usize) -> f32 {
+    let index = sorted.len().saturating_sub(1).saturating_mul(percentile) / 100;
+    sorted.get(index).copied().unwrap_or(0.0)
 }
 
 fn metric_max(summary: &Value) -> u64 {
@@ -1143,6 +1294,17 @@ mod tests {
     }
 
     #[test]
+    fn float_percentiles_and_mean_are_stable() {
+        let values = [0.1, 0.2, 0.3, 0.4, 1.0];
+        let value = summary_f32(&values);
+        assert_eq!(value["count"], 5);
+        assert!((value["p50"].as_f64().unwrap() - 0.3).abs() < 1e-6);
+        assert!((value["p95"].as_f64().unwrap() - 0.4).abs() < 1e-6);
+        assert!((value["max"].as_f64().unwrap() - 1.0).abs() < 1e-6);
+        assert!((value["mean"].as_f64().unwrap() - 0.4).abs() < 1e-6);
+    }
+
+    #[test]
     fn rotation_keeps_exact_newest_limit_and_ignores_other_dirs() {
         let root = tempfile::tempdir().unwrap();
         for name in ["session-1", "session-2", "session-3", "models"] {
@@ -1209,6 +1371,21 @@ mod tests {
             matched_count: 0,
             final_to_analysis_ms: Some(4),
         });
+        diagnostics.try_record(DiagnosticEvent::VadFrame {
+            utterance_id: None,
+            observation: mech_comm_application::dto::VadFrameObservation {
+                frame_timestamp_ms: 100,
+                probability: 0.42,
+                rms: 0.03,
+                threshold: 0.5,
+                state: VadFrameState::Silence,
+                decision: VadDecision::SpeechCandidateRejected,
+                speech_run_ms: 0,
+                silence_run_ms: 0,
+                decision_duration_ms: Some(64),
+                speech_candidate_peak_probability: Some(0.72),
+            },
+        });
         drop(diagnostics);
         drop(runtime);
 
@@ -1222,6 +1399,9 @@ mod tests {
         let performance = fs::read_to_string(session.join("performance.jsonl")).unwrap();
         assert!(events.contains("private phrase"));
         assert!(!performance.contains("private phrase"));
+        assert!(performance.contains("speech_candidate_rejected"));
+        assert!(performance.contains("\"vad\""));
+        assert!(performance.contains("\"probability\""));
         assert!(session.join("summary.json").exists());
     }
 

@@ -335,6 +335,12 @@ impl PhoneticCommandAnalyzerV3 {
         .clamp(0.0, 1.0);
         let confusion_penalty = variation.confusion_count as f32 * 0.02;
         final_score = (final_score - confusion_penalty).clamp(0.0, 1.0);
+        if !has_structural_parts
+            && cmd_words >= 2
+            && !Self::flat_multiword_first_token_supported(variation, expanded, encoder)
+        {
+            final_score = 0.0;
+        }
         if has_structural_parts && leaf_support.min_similarity <= 0.60 {
             final_score = final_score.min(0.69);
         }
@@ -535,6 +541,23 @@ impl PhoneticCommandAnalyzerV3 {
             .leaf_ids
             .iter()
             .any(|leaf_id| leaf_id == "follow_me" || leaf_id.ends_with("_follow_me"))
+    }
+
+    fn flat_multiword_first_token_supported(
+        variation: &Variation,
+        expanded: &ExpandedPhrase,
+        encoder: &dyn PhoneticEncoder,
+    ) -> bool {
+        let Some(var_first) = variation.text.split_whitespace().next() else {
+            return false;
+        };
+        let Some(cmd_first) = expanded.phrase.split_whitespace().next() else {
+            return false;
+        };
+        let text_sim = levenshtein_similarity(var_first, cmd_first);
+        let phoneme_sim =
+            levenshtein_similarity(&encoder.encode(var_first), &encoder.encode(cmd_first));
+        text_sim.max(phoneme_sim) >= FLAT_MULTIWORD_FIRST_TOKEN_MIN_SIMILARITY
     }
 
     /// RU and EN evidence tokens coexist safely: alphabets never overlap

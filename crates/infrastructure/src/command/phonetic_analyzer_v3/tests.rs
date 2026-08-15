@@ -283,6 +283,41 @@ fn greedy_selects_best_scored_candidate() {
 }
 
 #[test]
+fn flat_multiword_requires_action_anchor() {
+    let nodes = vec![CommandNode::leaf(
+        "call_fighter",
+        vec![
+            "вызываю истребитель".into(),
+            "запрашиваю истребитель".into(),
+        ],
+        CommandAction::key_press("numpad3"),
+        1,
+        "",
+    )
+    .unwrap()];
+    let analyzer = make_analyzer(nodes);
+
+    assert!(
+        analyzer.analyze(&["истребитель".into()]).is_empty(),
+        "object-only n-gram must not match a two-word command"
+    );
+    assert!(
+        analyzer
+            .analyze(&["захватили".into(), "истребитель".into()])
+            .is_empty(),
+        "equal-length suffix must not match without the action verb"
+    );
+
+    let called = analyzer.analyze(&["вызываю".into(), "истребитель".into()]);
+    assert_eq!(called.len(), 1);
+    assert_eq!(called[0].schema_id, "call_fighter");
+
+    let requested = analyzer.analyze(&["запрашиваю".into(), "истребитель".into()]);
+    assert_eq!(requested.len(), 1);
+    assert_eq!(requested[0].schema_id, "call_fighter");
+}
+
+#[test]
 fn normalize_folds_yo_to_e() {
     let a = PhoneticCommandAnalyzerV3::normalize_source_text("Чёрда даёт копьё");
     let b = PhoneticCommandAnalyzerV3::normalize_source_text("Черда дает копье");

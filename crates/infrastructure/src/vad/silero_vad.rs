@@ -4,7 +4,7 @@ use std::path::Path;
 use ort::value::Tensor;
 use tracing;
 
-use mech_comm_application::dto::VadConfig;
+use mech_comm_application::dto::{VadConfig, VadDecision, VadFrameObservation, VadFrameState};
 use mech_comm_application::ports::VoiceActivityDetector;
 use mech_comm_domain::{AppError, AppResult, AudioChunk, VadResult};
 
@@ -35,6 +35,14 @@ struct VadStateMachine {
     pre_buffer_collected: Vec<AudioChunk>,
     speech_counter_ms: u32,
     silence_counter_ms: u32,
+    speech_candidate_peak_probability: f32,
+}
+
+struct VadStateUpdate {
+    result: VadResult,
+    decision: VadDecision,
+    decision_duration_ms: Option<u32>,
+    speech_candidate_peak_probability: Option<f32>,
 }
 
 impl VadStateMachine {
@@ -49,6 +57,7 @@ impl VadStateMachine {
             pre_buffer_collected: Vec::new(),
             speech_counter_ms: 0,
             silence_counter_ms: 0,
+            speech_candidate_peak_probability: 0.0,
         }
     }
 
@@ -71,39 +80,108 @@ impl VadStateMachine {
         }
     }
 
-    fn process(&mut self, probability: f32, chunk: &AudioChunk) -> VadResult {
+    fn process(&mut self, probability: f32, chunk: &AudioChunk) -> VadStateUpdate {
         let is_speech = probability >= self.threshold;
         let chunk_ms = chunk_duration_ms(chunk);
 
         match self.state {
             InternalState::Silence => {
                 if is_speech {
+                    let candidate_started = self.speech_counter_ms == 0;
                     self.speech_counter_ms = self.speech_counter_ms.saturating_add(chunk_ms);
+                    self.speech_candidate_peak_probability =
+                        self.speech_candidate_peak_probability.max(probability);
                     if self.speech_counter_ms >= self.min_speech_ms {
+                        let duration_ms = self.speech_counter_ms;
+                        let peak_probability = self.speech_candidate_peak_probability;
                         self.state = InternalState::Speech;
                         self.speech_counter_ms = 0;
                         self.silence_counter_ms = 0;
+                        self.speech_candidate_peak_probability = 0.0;
                         self.pre_buffer_collected = self.pre_buffer.drain(..).collect();
-                        return VadResult::SpeechStart;
+                        return VadStateUpdate {
+                            result: VadResult::SpeechStart,
+                            decision: VadDecision::SpeechStart,
+                            decision_duration_ms: Some(duration_ms),
+                            speech_candidate_peak_probability: Some(peak_probability),
+                        };
                     }
+                    return VadStateUpdate {
+                        result: VadResult::Silence,
+                        decision: if candidate_started {
+                            VadDecision::SpeechCandidateStarted
+                        } else {
+                            VadDecision::None
+                        },
+                        decision_duration_ms: candidate_started.then_some(self.speech_counter_ms),
+                        speech_candidate_peak_probability: candidate_started
+                            .then_some(self.speech_candidate_peak_probability),
+                    };
                 } else {
+                    let rejected_duration_ms = self.speech_counter_ms;
+                    let peak_probability = self.speech_candidate_peak_probability;
                     self.speech_counter_ms = 0;
+                    self.speech_candidate_peak_probability = 0.0;
+                    if rejected_duration_ms > 0 {
+                        return VadStateUpdate {
+                            result: VadResult::Silence,
+                            decision: VadDecision::SpeechCandidateRejected,
+                            decision_duration_ms: Some(rejected_duration_ms),
+                            speech_candidate_peak_probability: Some(peak_probability),
+                        };
+                    }
                 }
-                VadResult::Silence
+                VadStateUpdate {
+                    result: VadResult::Silence,
+                    decision: VadDecision::None,
+                    decision_duration_ms: None,
+                    speech_candidate_peak_probability: None,
+                }
             }
             InternalState::Speech => {
                 if !is_speech {
+                    let candidate_started = self.silence_counter_ms == 0;
                     self.silence_counter_ms = self.silence_counter_ms.saturating_add(chunk_ms);
                     if self.silence_counter_ms >= self.min_silence_ms {
+                        let duration_ms = self.silence_counter_ms;
                         self.state = InternalState::Silence;
                         self.speech_counter_ms = 0;
                         self.silence_counter_ms = 0;
-                        return VadResult::SpeechEnd;
+                        return VadStateUpdate {
+                            result: VadResult::SpeechEnd,
+                            decision: VadDecision::SpeechEnd,
+                            decision_duration_ms: Some(duration_ms),
+                            speech_candidate_peak_probability: None,
+                        };
                     }
+                    return VadStateUpdate {
+                        result: VadResult::Speech,
+                        decision: if candidate_started {
+                            VadDecision::SilenceCandidateStarted
+                        } else {
+                            VadDecision::None
+                        },
+                        decision_duration_ms: candidate_started.then_some(self.silence_counter_ms),
+                        speech_candidate_peak_probability: None,
+                    };
                 } else {
+                    let rejected_duration_ms = self.silence_counter_ms;
                     self.silence_counter_ms = 0;
+                    if rejected_duration_ms > 0 {
+                        return VadStateUpdate {
+                            result: VadResult::Speech,
+                            decision: VadDecision::SilenceCandidateRejected,
+                            decision_duration_ms: Some(rejected_duration_ms),
+                            speech_candidate_peak_probability: None,
+                        };
+                    }
                 }
-                VadResult::Speech
+                VadStateUpdate {
+                    result: VadResult::Speech,
+                    decision: VadDecision::None,
+                    decision_duration_ms: None,
+                    speech_candidate_peak_probability: None,
+                }
             }
         }
     }
@@ -118,6 +196,7 @@ impl VadStateMachine {
         self.pre_buffer_collected.clear();
         self.speech_counter_ms = 0;
         self.silence_counter_ms = 0;
+        self.speech_candidate_peak_probability = 0.0;
     }
 }
 
@@ -328,6 +407,8 @@ pub struct SileroVad {
     model: SileroSession,
     sm: VadStateMachine,
     sample_buffer: Vec<f32>,
+    last_observation: Option<VadFrameObservation>,
+    diagnostics_enabled: bool,
 }
 
 impl SileroVad {
@@ -354,6 +435,8 @@ impl SileroVad {
             model,
             sm,
             sample_buffer: Vec::with_capacity(CHUNK_SIZE * 2),
+            last_observation: None,
+            diagnostics_enabled: false,
         })
     }
 
@@ -388,6 +471,7 @@ impl SileroVad {
 
 impl VoiceActivityDetector for SileroVad {
     fn process_chunk(&mut self, chunk: &AudioChunk) -> Vec<VadResult> {
+        self.last_observation = None;
         if let Err(e) = Self::validate_chunk(chunk) {
             tracing::warn!(error = %e, "invalid chunk for Silero VAD");
             return Vec::new();
@@ -409,7 +493,25 @@ impl VoiceActivityDetector for SileroVad {
                 }
             };
             let frame_chunk = frame_chunk_from_f32(&sub, chunk.timestamp_ms);
-            match self.sm.process(prob, &frame_chunk) {
+            let update = self.sm.process(prob, &frame_chunk);
+            if self.diagnostics_enabled {
+                self.last_observation = Some(VadFrameObservation {
+                    frame_timestamp_ms: frame_chunk.timestamp_ms,
+                    probability: prob,
+                    rms: root_mean_square(&sub),
+                    threshold: self.sm.threshold,
+                    state: match self.sm.state {
+                        InternalState::Silence => VadFrameState::Silence,
+                        InternalState::Speech => VadFrameState::Speech,
+                    },
+                    decision: update.decision,
+                    speech_run_ms: self.sm.speech_counter_ms,
+                    silence_run_ms: self.sm.silence_counter_ms,
+                    decision_duration_ms: update.decision_duration_ms,
+                    speech_candidate_peak_probability: update.speech_candidate_peak_probability,
+                });
+            }
+            match update.result {
                 VadResult::Silence => {}
                 other => out.push(other),
             }
@@ -421,12 +523,33 @@ impl VoiceActivityDetector for SileroVad {
         self.model.reset();
         self.sm.reset();
         self.sample_buffer.clear();
+        self.last_observation = None;
         tracing::debug!("Silero VAD reset");
+    }
+
+    fn set_diagnostics_enabled(&mut self, enabled: bool) {
+        self.diagnostics_enabled = enabled;
+        if !enabled {
+            self.last_observation = None;
+        }
+    }
+
+    fn take_diagnostic_observation(&mut self) -> Option<VadFrameObservation> {
+        self.last_observation.take()
     }
 
     fn take_pre_buffer(&mut self) -> Vec<AudioChunk> {
         self.sm.take_pre_buffer()
     }
+}
+
+fn root_mean_square(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let mean_square =
+        samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32;
+    mean_square.sqrt()
 }
 
 fn frame_chunk_from_f32(samples: &[f32], timestamp_ms: u64) -> AudioChunk {
@@ -482,7 +605,7 @@ mod tests {
         let mut sm = VadStateMachine::new(0.5, 300, 100, 500);
         for i in 0..10 {
             let chunk = silence_chunk(i * 30, CHUNK_SIZE);
-            assert_eq!(sm.process(0.1, &chunk), VadResult::Silence);
+            assert_eq!(sm.process(0.1, &chunk).result, VadResult::Silence);
         }
     }
 
@@ -495,7 +618,7 @@ mod tests {
         let mut got_start = false;
         for i in 0..min_chunks + 2 {
             let c = make_chunk(&vec![16000i16; CHUNK_SIZE], i as u64 * chunk_ms as u64);
-            let r = sm.process(0.8, &c);
+            let r = sm.process(0.8, &c).result;
             if r == VadResult::SpeechStart {
                 got_start = true;
             }
@@ -509,7 +632,7 @@ mod tests {
         let mut got_end = false;
         for i in 0..silence_chunks + 2 {
             let c = silence_chunk(i as u64 * chunk_ms as u64, CHUNK_SIZE);
-            let r = sm.process(0.1, &c);
+            let r = sm.process(0.1, &c).result;
             if r == VadResult::SpeechEnd {
                 got_end = true;
                 break;
@@ -523,7 +646,7 @@ mod tests {
         let mut sm = VadStateMachine::new(0.5, 300, 200, 500);
 
         let chunk = make_chunk(&vec![16000i16; CHUNK_SIZE], 0);
-        let result = sm.process(0.8, &chunk);
+        let result = sm.process(0.8, &chunk).result;
         assert_eq!(
             result,
             VadResult::Silence,
@@ -531,7 +654,7 @@ mod tests {
         );
 
         let silence = silence_chunk(32, CHUNK_SIZE);
-        let result = sm.process(0.1, &silence);
+        let result = sm.process(0.1, &silence).result;
         assert_eq!(result, VadResult::Silence);
 
         assert_eq!(
@@ -612,7 +735,7 @@ mod tests {
         assert_eq!(sm.state, InternalState::Speech);
 
         let one_silence = silence_chunk(100, CHUNK_SIZE);
-        let result = sm.process(0.1, &one_silence);
+        let result = sm.process(0.1, &one_silence).result;
         assert_eq!(
             result,
             VadResult::Speech,
@@ -629,6 +752,43 @@ mod tests {
         assert!((f32_samples[2] + 0.5).abs() < 0.01);
         assert!(f32_samples[3] <= 1.0);
         assert!(f32_samples[4] >= -1.0);
+    }
+
+    #[test]
+    fn sm_reports_rejected_speech_candidate() {
+        let mut sm = VadStateMachine::new(0.5, 300, 100, 500);
+        let speech = make_chunk(&vec![8000i16; CHUNK_SIZE], 0);
+        let silence = silence_chunk(32, CHUNK_SIZE);
+
+        let started = sm.process(0.72, &speech);
+        assert_eq!(started.decision, VadDecision::SpeechCandidateStarted);
+        assert_eq!(started.decision_duration_ms, Some(32));
+
+        let rejected = sm.process(0.2, &silence);
+        assert_eq!(rejected.decision, VadDecision::SpeechCandidateRejected);
+        assert_eq!(rejected.decision_duration_ms, Some(32));
+        assert_eq!(rejected.speech_candidate_peak_probability, Some(0.72));
+    }
+
+    #[test]
+    fn sm_reports_recovered_silence_candidate() {
+        let mut sm = VadStateMachine::new(0.5, 300, 32, 500);
+        let speech = make_chunk(&vec![8000i16; CHUNK_SIZE], 0);
+        assert_eq!(sm.process(0.8, &speech).result, VadResult::SpeechStart);
+
+        let silence = silence_chunk(32, CHUNK_SIZE);
+        let started = sm.process(0.1, &silence);
+        assert_eq!(started.decision, VadDecision::SilenceCandidateStarted);
+
+        let recovered = sm.process(0.8, &speech);
+        assert_eq!(recovered.decision, VadDecision::SilenceCandidateRejected);
+        assert_eq!(recovered.decision_duration_ms, Some(32));
+    }
+
+    #[test]
+    fn rms_uses_normalized_samples() {
+        assert_eq!(root_mean_square(&[]), 0.0);
+        assert!((root_mean_square(&[0.5, -0.5]) - 0.5).abs() < f32::EPSILON);
     }
 
     #[test]

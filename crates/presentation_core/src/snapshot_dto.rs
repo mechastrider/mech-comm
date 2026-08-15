@@ -216,6 +216,8 @@ mod tests {
         view.push_event(PipelineEvent::CommandBlocked {
             schema_id: "mute".into(),
             confidence: 0.9,
+            source_text: String::new(),
+            word_span: None,
         });
         let dto = UiSnapshotDto::capture(&view);
 

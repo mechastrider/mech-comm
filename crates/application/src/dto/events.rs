@@ -16,9 +16,23 @@ pub enum PipelineEvent {
     #[serde(rename = "final_text")]
     FinalText { text: String, latency_ms: u64 },
     #[serde(rename = "command_recognized")]
-    CommandRecognized { schema_id: String, confidence: f32 },
+    CommandRecognized {
+        schema_id: String,
+        confidence: f32,
+        #[serde(default)]
+        source_text: String,
+        #[serde(default)]
+        word_span: Option<(usize, usize)>,
+    },
     #[serde(rename = "command_blocked")]
-    CommandBlocked { schema_id: String, confidence: f32 },
+    CommandBlocked {
+        schema_id: String,
+        confidence: f32,
+        #[serde(default)]
+        source_text: String,
+        #[serde(default)]
+        word_span: Option<(usize, usize)>,
+    },
     #[serde(rename = "command_executed")]
     CommandExecuted { schema_id: String, action: String },
     #[serde(rename = "profile_changed")]
@@ -50,10 +64,14 @@ mod tests {
             PipelineEvent::CommandRecognized {
                 schema_id: "fire".into(),
                 confidence: 0.95,
+                source_text: "огонь".into(),
+                word_span: Some((0, 1)),
             },
             PipelineEvent::CommandBlocked {
                 schema_id: "fire".into(),
                 confidence: 0.95,
+                source_text: "огонь".into(),
+                word_span: Some((0, 1)),
             },
             PipelineEvent::CommandExecuted {
                 schema_id: "fire".into(),
@@ -73,5 +91,33 @@ mod tests {
             let deserialized: PipelineEvent = serde_json::from_str(&json).unwrap();
             assert_eq!(original, &deserialized);
         }
+    }
+
+    #[test]
+    fn command_events_default_missing_source_fields() {
+        let recognized: PipelineEvent = serde_json::from_str(
+            r#"{"type":"command_recognized","schema_id":"fire","confidence":0.9}"#,
+        )
+        .unwrap();
+        let blocked: PipelineEvent = serde_json::from_str(
+            r#"{"type":"command_blocked","schema_id":"fire","confidence":0.9}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            recognized,
+            PipelineEvent::CommandRecognized {
+                source_text,
+                word_span: None,
+                ..
+            } if source_text.is_empty()
+        ));
+        assert!(matches!(
+            blocked,
+            PipelineEvent::CommandBlocked {
+                source_text,
+                word_span: None,
+                ..
+            } if source_text.is_empty()
+        ));
     }
 }
