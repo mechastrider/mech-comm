@@ -46,6 +46,39 @@ mech-comm/
 - Never commit secrets, `.env`, or keys.
 - Create PRs/branches only when explicitly requested by the user (unless stated otherwise).
 
+## Agent Workflows
+
+Managed skills live in `.agents/skills/`; read the relevant skill before acting.
+
+| Skill | Use when |
+|-------|----------|
+| `work-intake` | Research-first entry point for an idea, symptom, question, or underspecified request |
+| `change-orchestration` | Opt-in Codex/Claude + Cursor workflow with broad Composer slices, desktop QA, fresh review, and closeout |
+| `task-delegation` | Herdr-first Cursor delegation with executor-script recovery |
+| `openspec-propose` | Create an apply-ready change using the configured schema |
+| `openspec-apply-change` | Implement an existing OpenSpec change |
+
+Cursor also installs the opt-in `/cursor-orchestration` route. Do not run two
+outer orchestrators as concurrent writers.
+
+## OpenSpec Workflow
+
+Use OpenSpec for non-trivial behavior changes. The project default is
+`desktop-change`, covering UI, platform integration, persistence, distribution,
+QA, and tasks. Use OpenSpec's built-in `spec-driven` schema explicitly for a
+bounded change that does not need the full profile. Other full profiles are not
+vendored by default.
+
+```bash
+openspec new change "<name>"                         # desktop-change default
+openspec new change "<name>" --schema spec-driven    # lightweight override
+openspec status --change "<name>" --json
+openspec validate "<name>"
+```
+
+OpenSpec behavior comes from the universal `.agents` skills and CLI; do not add
+a second provider-specific OpenSpec workflow.
+
 ## Rust Work
 
 ### Where To Write Code

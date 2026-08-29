@@ -2,12 +2,21 @@ version: 4
 hub:
     repo: https://github.com/muonsoft/skills.git
     ref: main
-    commit: 3261575c5b6926dc943625e6890749aa95f49ba3
+    commit: 3c402b92a217f3e45af0a48b3f2c27461207190b
 preset: desktop-app
 include:
     - theme: frontend/design
     - id: rust-skills
     - id: modern-web-guidance
+exclude:
+    - id: openspec-workflow
+      artifacts:
+        - browser-report-template
+        - library-change-schema
+        - mobile-change-schema
+        - service-change-schema
+        - spec-driven-schema
+        - web-change-schema
 providers:
     - claude
     - codex
@@ -17,19 +26,29 @@ selected_packages:
     - agentmem-onboarding
     - banner-design
     - brand
+    - change-orchestration
     - closeout
+    - cursor-orchestration
     - database-migrations
     - design
     - design-system
     - improve
     - mcp-tool-input-schema
     - modern-web-guidance
+    - openspec-apply-change
+    - openspec-archive-change
+    - openspec-explore
+    - openspec-propose
+    - openspec-sync-specs
+    - openspec-update-change
+    - openspec-workflow
     - rust-skills
     - skill-authoring
     - slides
     - task-delegation
     - ui-styling
     - ui-ux-pro-max
+    - work-intake
 packages:
     agent-memory-usage:
         hub_path: devtools/agent-memory-usage
@@ -71,6 +90,16 @@ packages:
               src: .
               dest: .agents/skills/brand
               installed_hash: sha256:c8147a97089bb75c27c31155ab38fe764f176d72ac7abd714626a99c13ee301e
+    change-orchestration:
+        hub_path: process/change-orchestration
+        upstream_hash: sha256:67491c119646c65b1bf88b8637e682004cff2e2fcf81b1efe01dd43a4ef6599f
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/change-orchestration
+              installed_hash: sha256:67491c119646c65b1bf88b8637e682004cff2e2fcf81b1efe01dd43a4ef6599f
     closeout:
         hub_path: devtools/closeout
         upstream_hash: sha256:5a27c7df3ffe03131b5a986696d097a562dc54e2a16542dfe0139fcd18474a87
@@ -81,6 +110,26 @@ packages:
               src: .
               dest: .agents/skills/closeout
               installed_hash: sha256:5a27c7df3ffe03131b5a986696d097a562dc54e2a16542dfe0139fcd18474a87
+    cursor-orchestration:
+        hub_path: process/cursor-orchestration
+        upstream_hash: sha256:1a2a45d32a841f4d8f68fbc8b681dade7967fcd6c92d8d705882ba07f9e88d5b
+        artifacts:
+            - id: cursor-orchestration-command
+              kind: command
+              mode: file
+              src: commands/cursor-orchestration.md
+              dest: .cursor/commands/cursor-orchestration.md
+              providers:
+                - cursor
+              installed_hash: sha256:0ae53d06221c73d8f5337021f261ef7d6799d2aa5d1935e2b3bacc3339b026dc
+            - id: cursor-orchestration-skill
+              kind: skill
+              mode: tree
+              src: cursor-orchestration
+              dest: .cursor/skills/cursor-orchestration
+              providers:
+                - cursor
+              installed_hash: sha256:98f27108e9eea09ed666599547e0e71e024decfe0288405ccd91b8fe19e53a26
     database-migrations:
         hub_path: databases/database-migrations
         upstream_hash: sha256:f22b97a00e2ebd47d4c5242304a4dfa7cdbc6844b5e661e816f4bc4e9ee0fe27
@@ -141,6 +190,82 @@ packages:
               src: .
               dest: .agents/skills/modern-web-guidance
               installed_hash: sha256:ad754389a1f7d6ca8e9e08119c1738305448327ad85447e3e6b81fbbc321136e
+    openspec-apply-change:
+        hub_path: process/openspec-apply-change
+        upstream_hash: sha256:ced3fe15f17d7ea871932f031699bd34da209e8eaeabfb3a2a5192c8426fd3d2
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-apply-change
+              installed_hash: sha256:ced3fe15f17d7ea871932f031699bd34da209e8eaeabfb3a2a5192c8426fd3d2
+    openspec-archive-change:
+        hub_path: process/openspec-archive-change
+        upstream_hash: sha256:1262e80d26c2e79f55a8da1f4e7322324e77763c6da005354f0eb2d96ed2c573
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-archive-change
+              installed_hash: sha256:1262e80d26c2e79f55a8da1f4e7322324e77763c6da005354f0eb2d96ed2c573
+    openspec-explore:
+        hub_path: process/openspec-explore
+        upstream_hash: sha256:91c08d6757ba1351d99e5ee2c432e8a34ba275f83170e7a8e80689cddb52ce94
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-explore
+              installed_hash: sha256:91c08d6757ba1351d99e5ee2c432e8a34ba275f83170e7a8e80689cddb52ce94
+    openspec-propose:
+        hub_path: process/openspec-propose
+        upstream_hash: sha256:3f28abdbd332722dd1edb3b9caba7aba69f37af179950b00635713e84ebcec4d
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-propose
+              installed_hash: sha256:3f28abdbd332722dd1edb3b9caba7aba69f37af179950b00635713e84ebcec4d
+    openspec-sync-specs:
+        hub_path: process/openspec-sync-specs
+        upstream_hash: sha256:bba2fb69fe34e0148effa3720aa16020ee19ed327140aad7a3aa07d4a3af4822
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-sync-specs
+              installed_hash: sha256:bba2fb69fe34e0148effa3720aa16020ee19ed327140aad7a3aa07d4a3af4822
+    openspec-update-change:
+        hub_path: process/openspec-update-change
+        upstream_hash: sha256:070f8b09c3a88c4bf01c173f9c0d8ddd04a4f0d8e797b109f3068c0e32da7c29
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/openspec-update-change
+              installed_hash: sha256:070f8b09c3a88c4bf01c173f9c0d8ddd04a4f0d8e797b109f3068c0e32da7c29
+    openspec-workflow:
+        hub_path: process/openspec-workflow
+        upstream_hash: sha256:3f48a0e21959d05b52ec6363e31d66f440db76d5c1a8042170c6688e5a6f04cd
+        artifacts:
+            - id: desktop-change-schema
+              kind: schema
+              mode: tree
+              src: schemas/desktop-change
+              dest: openspec/schemas/desktop-change
+              installed_hash: sha256:750464eee09bb8df9379e622f163ff2e33de3f07ff2af131f13bc50209edf740
+            - id: qa-report-template
+              kind: template
+              mode: file
+              src: templates/qa-report.md
+              dest: openspec/templates/qa-report.md
+              installed_hash: sha256:def7698d846e1b5a17bdf2fd7f57e27758bc9f1b526f03b438d296bd3ee07f54
     rust-skills:
         hub_path: languages/rust/rust-skills
         upstream_hash: sha256:55af41748010d6ed728cce540e086bd47dc2fa4a88fb2e7cc606f9f4d001cfdd
@@ -173,14 +298,14 @@ packages:
               installed_hash: sha256:cf265eda682febc515b73ec146b264c37e38efb27b8b9442c5246ebde84cb55b
     task-delegation:
         hub_path: devtools/task-delegation
-        upstream_hash: sha256:66fe4e4ab7ce0b7e86261ec208ccbb119256e263df07e6379cbd39c8c08431ad
+        upstream_hash: sha256:48ce6d31dc71188a9ecd65dd2db53fd3080662bec2980680c49df49d490f755f
         artifacts:
             - id: skill
               kind: skill
               mode: tree
               src: .
               dest: .agents/skills/task-delegation
-              installed_hash: sha256:66fe4e4ab7ce0b7e86261ec208ccbb119256e263df07e6379cbd39c8c08431ad
+              installed_hash: sha256:48ce6d31dc71188a9ecd65dd2db53fd3080662bec2980680c49df49d490f755f
     ui-styling:
         hub_path: frontend/design/ui-styling
         upstream_hash: sha256:0f5f1dfb5b62c2eb5e14046583e703f453a516f66f7d0f5620bb70f6e38e64b1
@@ -201,3 +326,13 @@ packages:
               src: .
               dest: .agents/skills/ui-ux-pro-max
               installed_hash: sha256:845bd0a1875a683db344ca2f3bc44c7859c79553e92bed06996ebd6ea5e40c67
+    work-intake:
+        hub_path: process/work-intake
+        upstream_hash: sha256:1e658f390931bc4c44e29b7f8b5bcdf6796bc0ca1bdd31f9f615269033deb85f
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/work-intake
+              installed_hash: sha256:1e658f390931bc4c44e29b7f8b5bcdf6796bc0ca1bdd31f9f615269033deb85f
