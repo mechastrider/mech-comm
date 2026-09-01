@@ -53,6 +53,7 @@ Managed skills live in `.agents/skills/`; read the relevant skill before acting.
 | Skill | Use when |
 |-------|----------|
 | `work-intake` | Research-first entry point for an idea, symptom, question, or underspecified request |
+| `codex-orchestration` | Opt-in Codex-native workflow with Sol design/review, broad Terra slices, desktop QA, and OpenSpec closeout |
 | `change-orchestration` | Opt-in Codex/Claude + Cursor workflow with broad Composer slices, desktop QA, fresh review, and closeout |
 | `task-delegation` | Herdr-first Cursor delegation with executor-script recovery |
 | `openspec-propose` | Create an apply-ready change using the configured schema |
