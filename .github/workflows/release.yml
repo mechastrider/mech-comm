@@ -29,9 +29,11 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: crates/presentation_tauri/ui/package-lock.json
+
+      - run: npm install -g npm@latest
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
