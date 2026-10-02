@@ -591,6 +591,25 @@ fn analyze_exact_phrases_from_profile() {
             )],
         ),
         (
+            "альша брава атакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &[
+                    "to_first_lancemate",
+                    "attack",
+                    "to_second_lancemate",
+                    "attack",
+                ],
+            )],
+        ),
+        (
+            "браватакуй",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_second_lancemate", "attack"],
+            )],
+        ),
+        (
             "альфа белла атакуй",
             vec![ExpectedCommand::compound(
                 "order",
@@ -1210,6 +1229,13 @@ fn analyze_exact_phrases_from_profile() {
         ),
         (
             "альфатакой",
+            vec![ExpectedCommand::compound(
+                "order",
+                &["to_first_lancemate", "attack"],
+            )],
+        ),
+        (
+            "альфатакуй",
             vec![ExpectedCommand::compound(
                 "order",
                 &["to_first_lancemate", "attack"],
