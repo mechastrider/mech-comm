@@ -2,7 +2,7 @@ version: 4
 hub:
     repo: https://github.com/muonsoft/skills.git
     ref: main
-    commit: 9a8dd184f73f340c42a1b8ab057b0bcc35df7270
+    commit: 9de6fe9b278bf04a2327002c2de222b40499cd37
 preset: desktop-app
 include:
     - theme: frontend/design
@@ -45,6 +45,7 @@ selected_packages:
     - rust-skills
     - skill-authoring
     - slides
+    - structural-code-review
     - ui-styling
     - ui-ux-pro-max
     - work-intake
@@ -131,14 +132,14 @@ packages:
               installed_hash: sha256:85641f5ae002fd66b64ce9e959845a234a267bf9f61927aeb24a12767a5bbae8
     database-migrations:
         hub_path: databases/database-migrations
-        upstream_hash: sha256:f22b97a00e2ebd47d4c5242304a4dfa7cdbc6844b5e661e816f4bc4e9ee0fe27
+        upstream_hash: sha256:14f4bf07ebf3ef1d67feedf3733648c73d718c8127bdeaff1d1d84dbac77bece
         artifacts:
             - id: skill
               kind: skill
               mode: tree
               src: .
               dest: .agents/skills/database-migrations
-              installed_hash: sha256:f22b97a00e2ebd47d4c5242304a4dfa7cdbc6844b5e661e816f4bc4e9ee0fe27
+              installed_hash: sha256:14f4bf07ebf3ef1d67feedf3733648c73d718c8127bdeaff1d1d84dbac77bece
     design:
         hub_path: frontend/design/design
         upstream_hash: sha256:abf12bf2bcfb2cf73106808e106b9706b193bda419bb9ea884d4c6279d821a59
@@ -295,6 +296,16 @@ packages:
               src: .
               dest: .agents/skills/slides
               installed_hash: sha256:cf265eda682febc515b73ec146b264c37e38efb27b8b9442c5246ebde84cb55b
+    structural-code-review:
+        hub_path: process/structural-code-review
+        upstream_hash: sha256:8618f330809c058ef7f0a2032830dc4bf790220a7c15d1959ba4c07bcb310d38
+        artifacts:
+            - id: skill
+              kind: skill
+              mode: tree
+              src: .
+              dest: .agents/skills/structural-code-review
+              installed_hash: sha256:8618f330809c058ef7f0a2032830dc4bf790220a7c15d1959ba4c07bcb310d38
     ui-styling:
         hub_path: frontend/design/ui-styling
         upstream_hash: sha256:0f5f1dfb5b62c2eb5e14046583e703f453a516f66f7d0f5620bb70f6e38e64b1
