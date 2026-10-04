@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { getAppVersion, openExternalUrl } from "../api";
 import { useI18n } from "../i18n";
@@ -84,7 +84,7 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
       subtitle={t.about_subtitle}
       onClose={onClose}
       footer={footer}
-      initialFocusRef={closeRef}
+      initialFocusRef={closeRef as RefObject<HTMLElement | null>}
       panelClassName="about-modal"
     >
       <div className="about-dialog">
