@@ -124,7 +124,7 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
   footer: ReactNode;
-  initialFocusRef?: RefObject<HTMLElement>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   panelClassName?: string;
   closeOnOverlayClick?: boolean;
   closeOnEscape?: boolean;

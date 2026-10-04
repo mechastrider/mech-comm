@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { getCommandCatalog } from "../api";
 import { useI18n, type Dict } from "../i18n";
@@ -333,7 +333,7 @@ export function CommandReferenceModal({ onClose }: { onClose: () => void }) {
       subtitle={catalog?.profile_title ?? t.ref_subtitle_fallback}
       onClose={onClose}
       footer={footer}
-      initialFocusRef={searchRef}
+      initialFocusRef={searchRef as RefObject<HTMLElement | null>}
     >
       <div className="command-reference">
         <div className="command-search-bar">
