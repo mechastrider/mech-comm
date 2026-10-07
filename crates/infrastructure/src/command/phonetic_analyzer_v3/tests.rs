@@ -44,7 +44,7 @@ fn language_switch_rebuilds_index_with_new_encoder() {
         .index
         .expanded_phrases
         .iter()
-        .any(|p| p.phoneme_key == "atakmytarget"));
+        .any(|p| p.phoneme_key.as_ref() == "atakmytarget"));
 }
 
 #[test]
@@ -77,7 +77,8 @@ fn expand_and_build_index_for_sequence() {
     assert!(index
         .expanded_phrases
         .iter()
-        .any(|p| p.phrase == "отряд атакуй"));
+        .enumerate()
+        .any(|(i, _)| index.expanded_phrase(i).phrase == "отряд атакуй"));
 }
 
 #[test]
@@ -170,7 +171,12 @@ fn retrieve_top_candidates_prefers_higher_similarity_then_priority() {
         2,
     );
     assert_eq!(top.len(), 2);
-    assert_eq!(index.expanded_phrases[top[0].expanded_idx].leaf_ids[0], "b");
+    assert_eq!(
+        index
+            .phrase_storage
+            .leaf_ids(&index.expanded_phrases[top[0].expanded_idx])[0],
+        "b"
+    );
 }
 
 #[test]
@@ -246,11 +252,21 @@ fn optimized_retrieval_matches_bruteforce_order() {
 
     let optimized_ids: Vec<&str> = optimized
         .iter()
-        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .map(|candidate| {
+            index
+                .phrase_storage
+                .leaf_ids(&index.expanded_phrases[candidate.expanded_idx])[0]
+                .as_str()
+        })
         .collect();
     let brute_ids: Vec<&str> = brute
         .iter()
-        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .map(|candidate| {
+            index
+                .phrase_storage
+                .leaf_ids(&index.expanded_phrases[candidate.expanded_idx])[0]
+                .as_str()
+        })
         .collect();
 
     assert_eq!(optimized_ids, brute_ids);

@@ -42,7 +42,7 @@ impl PhoneticCommandAnalyzerV3 {
                         .cmp(&right_expanded.root_priority)
                 })
                 .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
-                .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
+                .then_with(|| left_expanded.phrase_len.cmp(&right_expanded.phrase_len))
                 == Ordering::Greater
         }
 
@@ -131,7 +131,7 @@ impl PhoneticCommandAnalyzerV3 {
                         .cmp(&right_expanded.root_priority)
                 })
                 .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
-                .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
+                .then_with(|| left_expanded.phrase_len.cmp(&right_expanded.phrase_len))
                 == Ordering::Greater
         }
 
@@ -409,7 +409,7 @@ impl PhoneticCommandAnalyzerV3 {
                     .cmp(&right_expanded.root_priority)
             })
             .then_with(|| left_expanded.word_count.cmp(&right_expanded.word_count))
-            .then_with(|| left_expanded.phrase.len().cmp(&right_expanded.phrase.len()))
+            .then_with(|| left_expanded.phrase_len.cmp(&right_expanded.phrase_len))
             == Ordering::Greater
     }
 
@@ -464,10 +464,10 @@ impl PhoneticCommandAnalyzerV3 {
                 retrieved
             };
             for candidate in retrieved {
-                let expanded = &index.expanded_phrases[candidate.expanded_idx];
+                let expanded = index.expanded_phrase(candidate.expanded_idx);
                 let score = Self::score_candidate(
                     variation,
-                    expanded,
+                    &expanded,
                     candidate.phoneme_similarity,
                     encoder,
                 );
@@ -590,7 +590,7 @@ impl PhoneticCommandAnalyzerV3 {
             };
         };
 
-        let expanded = &index.expanded_phrases[best.expanded_idx];
+        let expanded = index.expanded_phrase(best.expanded_idx);
         let confidence = best.score.final_score.clamp(0.0, 1.0);
 
         if expanded.leaf_ids.len() > 1 {
@@ -662,10 +662,10 @@ impl PhoneticCommandAnalyzerV3 {
                 variation.segment_count,
                 top_n,
             ) {
-                let expanded = &index.expanded_phrases[candidate.expanded_idx];
+                let expanded = index.expanded_phrase(candidate.expanded_idx);
                 let score = Self::score_candidate(
                     variation,
-                    expanded,
+                    &expanded,
                     candidate.phoneme_similarity,
                     encoder,
                 );
@@ -687,7 +687,7 @@ impl PhoneticCommandAnalyzerV3 {
         });
 
         for candidate in scored.into_iter().take(12) {
-            let expanded = &index.expanded_phrases[candidate.expanded_idx];
+            let expanded = index.expanded_phrase(candidate.expanded_idx);
             tracing::info!(
                 root = %expanded.root_id,
                 leaves = ?expanded.leaf_ids,

@@ -45,7 +45,8 @@
           "phrase_variations": [
             "alpha",
             "first",
-            "runic"
+            "runic",
+            "runik"
           ],
           "groups": [
             "lancemate"
@@ -64,7 +65,8 @@
           "phrase_variations": [
             "bravo",
             "second",
-            "valister"
+            "valister",
+            "walister"
           ],
           "groups": [
             "lancemate"
@@ -83,7 +85,9 @@
           "phrase_variations": [
             "charlie",
             "third",
-            "gronnigal"
+            "gronnigal",
+            "gron",
+            "gronny"
           ],
           "groups": [
             "lancemate"

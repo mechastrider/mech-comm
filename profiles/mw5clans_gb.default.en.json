@@ -1,0 +1,327 @@
+{
+  "title": "MechWarrior 5 Clans (Ghost Bear: Flash Storm)",
+  "commands": [
+    {
+      "name": "order",
+      "title": "Star orders",
+      "description": "Select one or more warriors and issue an order.",
+      "category": "Star orders",
+      "type": "subjectDirective",
+      "max_subjects": 5,
+      "subject_noise_words": [
+        "and"
+      ],
+      "subjects": [
+        {
+          "name": "to_all_star",
+          "title": "Whole star",
+          "description": "Address the order to the entire star.",
+          "phrase_variations": [
+            "everyone",
+            "all star",
+            "whole star",
+            "command everyone",
+            "command all star",
+            "star",
+            "command",
+            "squad",
+            "all",
+            "all units"
+          ],
+          "groups": [
+            "star"
+          ],
+          "can_combine": false,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
+        },
+        {
+          "name": "to_first_lancemate",
+          "title": "First warrior",
+          "description": "Address the order to the first warrior in the star.",
+          "phrase_variations": [
+            "alpha",
+            "first",
+            "sam",
+            "samuel"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f2"
+          }
+        },
+        {
+          "name": "to_second_lancemate",
+          "title": "Second warrior",
+          "description": "Address the order to the second warrior in the star.",
+          "phrase_variations": [
+            "bravo",
+            "second",
+            "tara"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "to_third_lancemate",
+          "title": "Third warrior",
+          "description": "Address the order to the third warrior in the star.",
+          "phrase_variations": [
+            "charlie",
+            "third",
+            "rik",
+            "rick",
+            "bekker"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        },
+        {
+          "name": "to_fourth_lancemate",
+          "title": "Fourth warrior",
+          "description": "Address the order to the fourth warrior in the star.",
+          "phrase_variations": [
+            "delta",
+            "fourth",
+            "jon",
+            "john",
+            "jonathan"
+          ],
+          "groups": [
+            "lancemate"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f5"
+          }
+        },
+        {
+          "name": "to_elementals",
+          "title": "Elementals",
+          "description": "Address the order to the elemental squad.",
+          "phrase_variations": [
+            "elementals"
+          ],
+          "groups": [
+            "elementals"
+          ],
+          "can_combine": true,
+          "priority": 1,
+          "action": {
+            "type": "key_press",
+            "key": "f6"
+          }
+        }
+      ],
+      "directives": [
+        {
+          "name": "attack",
+          "title": "Attack target",
+          "description": "Order selected warriors to attack the current target.",
+          "phrase_variations": [
+            "attack my target",
+            "attack your target",
+            "attack target",
+            "attack",
+            "engage my target",
+            "engage target",
+            "engage",
+            "open fire",
+            "fire on enemy",
+            "take him on",
+            "shoot him",
+            "engage enemy",
+            "engage the enemy",
+            "engage this",
+            "engage him",
+            "engage the target"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f1"
+          }
+        },
+        {
+          "name": "follow_me",
+          "title": "Follow me",
+          "description": "Order selected warriors to follow your mech.",
+          "phrase_variations": [
+            "follow me",
+            "form up on me",
+            "follow behind me",
+            "behind me",
+            "to me"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f4"
+          }
+        },
+        {
+          "name": "go_there",
+          "title": "Hold position",
+          "description": "Send selected warriors to the marked position.",
+          "phrase_variations": [
+            "hold position",
+            "go to marked position",
+            "go to position",
+            "go to point",
+            "take position",
+            "hold your position",
+            "move to position",
+            "occupy position",
+            "go there",
+            "stand here",
+            "to position"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f3"
+          }
+        },
+        {
+          "name": "cease_fire",
+          "title": "Cease fire",
+          "description": "Order selected warriors to cease fire.",
+          "phrase_variations": [
+            "cease fire",
+            "toggle fire mode"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f5"
+          }
+        },
+        {
+          "name": "repair",
+          "title": "Go to repair",
+          "description": "Order selected warriors to use the repair bay.",
+          "phrase_variations": [
+            "go to repair",
+            "repair yourself"
+          ],
+          "allowed_subject_groups": [
+            "star",
+            "lancemate",
+            "elementals"
+          ],
+          "priority": 2,
+          "action": {
+            "type": "key_press",
+            "key": "f6"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cancel_order",
+      "title": "Cancel order",
+      "description": "Cancel the current star order.",
+      "category": "Star orders",
+      "phrase_variations": [
+        "cancel order",
+        "belay that",
+        "cancel command",
+        "cancel",
+        "stand down"
+      ],
+      "priority": 2,
+      "action": {
+        "type": "key_press",
+        "key": "f8"
+      }
+    },
+    {
+      "name": "overheat",
+      "title": "Override shutdown",
+      "description": "Toggle automatic shutdown on overheating.",
+      "category": "Mech systems",
+      "phrase_variations": [
+        "toggle override",
+        "override shutdown"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "o"
+      }
+    },
+    {
+      "name": "night_vision",
+      "title": "Night vision",
+      "description": "Toggle night vision on or off.",
+      "category": "Mech systems",
+      "phrase_variations": [
+        "toggle night vision"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "n"
+      }
+    },
+    {
+      "name": "artillery_mode",
+      "title": "Artillery mode",
+      "description": "Toggle artillery strike targeting mode.",
+      "category": "Mech systems",
+      "phrase_variations": [
+        "air strike mode",
+        "artillery mode"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "h"
+      }
+    }
+  ]
+}

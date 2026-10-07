@@ -1,0 +1,317 @@
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, RwLock};
+
+use mech_comm_application::dto::{AppConfig, Language, LanguageHandle, PipelineEvent};
+use mech_comm_application::ports::{
+    EventSink, GatedCommandAnalyzer, KeyboardController, NoopSystemCommandEffects,
+    ProfileRepository,
+};
+use mech_comm_application::use_cases::{ExecuteCommandOptions, ExecuteCommandUseCase};
+use mech_comm_domain::AppResult;
+use mech_comm_infrastructure::command::{
+    merge_nodes_with_system, JsonProfileRepository, PhoneticCommandAnalyzerV3,
+};
+
+#[derive(Default)]
+struct RecordingKeyboard(Mutex<Vec<String>>);
+
+impl KeyboardController for RecordingKeyboard {
+    fn tap(&self, key: &str) -> AppResult<()> {
+        self.0.lock().unwrap().push(key.to_owned());
+        Ok(())
+    }
+
+    fn press(&self, _: &str) -> AppResult<()> {
+        panic!("profiles must use taps")
+    }
+    fn release(&self, _: &str) -> AppResult<()> {
+        panic!("profiles must use taps")
+    }
+    fn combo(&self, _: &[String]) -> AppResult<()> {
+        panic!("profiles must use taps")
+    }
+    fn hold(&self, _: &str, _: u64) -> AppResult<()> {
+        panic!("profiles must use taps")
+    }
+}
+
+struct SilentSink;
+impl EventSink for SilentSink {
+    fn emit(&self, _: PipelineEvent) {}
+}
+
+fn pipeline(profile: &str, language: Language) -> (ExecuteCommandUseCase, Arc<RecordingKeyboard>) {
+    let handle = LanguageHandle::new(language);
+    let repo = JsonProfileRepository::with_language(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("profiles"),
+        handle.clone(),
+    );
+    let nodes = merge_nodes_with_system(repo.load_profile_nodes(profile).unwrap(), language);
+    let config = AppConfig::default().command_analyzer;
+    let raw = Arc::new(PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(nodes)),
+        handle,
+        config.max_ngram_length,
+        config.min_confidence,
+        config.v3.early_gate_max_words,
+        config.v3.top_n,
+        config.v3.short_word_max_len,
+    ));
+    let keyboard = Arc::new(RecordingKeyboard::default());
+    let executor = ExecuteCommandUseCase::new(
+        keyboard.clone(),
+        Arc::new(GatedCommandAnalyzer::new(raw, config.execution_gate)),
+        Arc::new(SilentSink),
+        Arc::new(RwLock::new(repo.load_profile(profile).unwrap())),
+        ExecuteCommandOptions::new(config.min_confidence),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
+    );
+    (executor, keyboard)
+}
+
+fn assert_keys(
+    executor: &ExecuteCommandUseCase,
+    keyboard: &RecordingKeyboard,
+    text: &str,
+    expected: &[&str],
+) {
+    keyboard.0.lock().unwrap().clear();
+    executor.execute(text).unwrap();
+    assert_eq!(
+        *keyboard.0.lock().unwrap(),
+        expected,
+        "recognized text: {text}"
+    );
+}
+
+#[test]
+fn campaign_names_and_universal_addresses_execute_the_same_slot() {
+    let cases = [
+        (
+            "mw5clans.default",
+            Language::Ru,
+            [
+                "мия миа амелия саманта сэм",
+                "эзра лэнс ланс",
+                "лиам юичи юити сато",
+                "наоми насир",
+            ],
+        ),
+        (
+            "mw5clans.default",
+            Language::En,
+            [
+                "mia amelia samantha sam",
+                "ezra lance",
+                "liam yuichi sato",
+                "naomi nasir",
+            ],
+        ),
+        (
+            "mw5clans_gb.default",
+            Language::Ru,
+            ["сэм сэмюэл сэмюэль", "тара", "рик беккер", "джон джонатан"],
+        ),
+        (
+            "mw5clans_gb.default",
+            Language::En,
+            ["sam samuel", "tara", "rik rick bekker", "jon john jonathan"],
+        ),
+        (
+            "mw5clans_wot.default",
+            Language::Ru,
+            [
+                "руник",
+                "валистер уолистер",
+                "гроннигал грон гронни",
+                "листан",
+            ],
+        ),
+        (
+            "mw5clans_wot.default",
+            Language::En,
+            [
+                "runic runik",
+                "valister walister",
+                "gronnigal gron gronny",
+                "listan",
+            ],
+        ),
+    ];
+    for (profile, language, slots) in cases {
+        let (executor, keyboard) = pipeline(profile, language);
+        let (attack, universal) = match language {
+            Language::Ru => (
+                "атакуй",
+                [
+                    "первый альфа",
+                    "второй браво",
+                    "третий чарли",
+                    "четвертый дельта",
+                ],
+            ),
+            Language::En => (
+                "attack",
+                [
+                    "first alpha",
+                    "second bravo",
+                    "third charlie",
+                    "fourth delta",
+                ],
+            ),
+        };
+        let first = slots[0].split_whitespace().next().unwrap();
+        let second = slots[1].split_whitespace().next().unwrap();
+        let conjunction = if language == Language::Ru {
+            "и"
+        } else {
+            "and"
+        };
+        assert_keys(
+            &executor,
+            &keyboard,
+            &format!("{first} {conjunction} {second} {attack}"),
+            &["f2", "f1", "f3", "f1"],
+        );
+        let group = slots
+            .iter()
+            .map(|names| names.split_whitespace().next().unwrap())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_keys(
+            &executor,
+            &keyboard,
+            &format!("{group} {attack}"),
+            &["f2", "f1", "f3", "f1", "f4", "f1", "f5", "f1"],
+        );
+        let excluded = if language == Language::Ru {
+            "александр"
+        } else {
+            "alexander"
+        };
+        assert_keys(&executor, &keyboard, &format!("{excluded} {attack}"), &[]);
+        let foreign = match (profile, language) {
+            ("mw5clans.default", Language::Ru) => "руник",
+            ("mw5clans.default", Language::En) => "runik",
+            (_, Language::Ru) => "юичи",
+            (_, Language::En) => "yuichi",
+        };
+        assert_keys(&executor, &keyboard, &format!("{foreign} {attack}"), &[]);
+        for (index, aliases) in slots.iter().enumerate() {
+            let key = format!("f{}", index + 2);
+            for alias in aliases
+                .split_whitespace()
+                .chain(universal[index].split_whitespace())
+            {
+                assert_keys(
+                    &executor,
+                    &keyboard,
+                    &format!("{alias} {attack}"),
+                    &[&key, "f1"],
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn coyote_aircraft_aliases_select_distinct_support_keys() {
+    for (language, aircraft) in [
+        (
+            Language::Ru,
+            [
+                vec!["истребитель", "перехватчик"],
+                vec!["универсал", "мульти", "многоцелевой"],
+                vec!["штурмовик", "страйкер", "бомбардировщик", "бомбер"],
+            ],
+        ),
+        (
+            Language::En,
+            [
+                vec!["fighter", "interceptor"],
+                vec!["multi role", "multirole"],
+                vec!["striker", "bomber"],
+            ],
+        ),
+    ] {
+        let (executor, keyboard) = pipeline("mw5mercs_modded.default", language);
+        let verbs = match language {
+            Language::Ru => vec!["вызвать", "вызываю", "запрашиваю"],
+            Language::En => vec!["call", "request"],
+        };
+        for (index, aliases) in aircraft.iter().enumerate() {
+            let key = format!("numpad{}", index + 3);
+            for alias in aliases {
+                for verb in &verbs {
+                    assert_keys(&executor, &keyboard, &format!("{verb} {alias}"), &[&key]);
+                }
+                let recalls = match language {
+                    Language::Ru => vec![
+                        format!("отозвать {alias}"),
+                        format!("{alias} на базу"),
+                        format!("{alias} возвращайся на базу"),
+                    ],
+                    Language::En => vec![
+                        format!("recall {alias}"),
+                        format!("{alias} return to base"),
+                        format!("{alias} return to the base"),
+                    ],
+                };
+                for text in recalls {
+                    assert_keys(&executor, &keyboard, &text, &[&key]);
+                }
+            }
+        }
+        let (attack, addresses) = match language {
+            Language::Ru => ("атакуй", ["первый альфа", "второй браво", "третий чарли"]),
+            Language::En => ("attack", ["first alpha", "second bravo", "third charlie"]),
+        };
+        for (slot, aliases) in addresses.iter().enumerate() {
+            let key = format!("f{}", slot + 2);
+            for alias in aliases.split_whitespace() {
+                assert_keys(
+                    &executor,
+                    &keyboard,
+                    &format!("{alias} {attack}"),
+                    &[&key, "f1"],
+                );
+            }
+        }
+        assert_keys(&executor, &keyboard, "сегодня хорошая погода", &[]);
+        assert_keys(&executor, &keyboard, "the weather is pleasant today", &[]);
+    }
+}
+
+#[test]
+fn bundled_profile_languages_have_matching_actions() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("crates/bootstrap/tauri.conf.json")).unwrap(),
+    )
+    .unwrap();
+    let resources = manifest["bundle"]["resources"].as_object().unwrap();
+    for profile in [
+        "mw5clans.default",
+        "mw5clans_gb.default",
+        "mw5clans_wot.default",
+        "mw5mercs_modded.default",
+    ] {
+        let actions = [Language::Ru, Language::En].map(|language| {
+            let suffix = if language == Language::Ru { "ru" } else { "en" };
+            let path = format!("profiles/{profile}.{suffix}.json");
+            assert_eq!(resources[&format!("../../{path}")], path);
+            let repo = JsonProfileRepository::with_language(
+                root.join("profiles"),
+                LanguageHandle::new(language),
+            );
+            repo.load_profile(profile)
+                .unwrap()
+                .into_iter()
+                .map(|command| (command.id, command.action))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        });
+        assert_eq!(actions[0], actions[1], "profile {profile}");
+    }
+}

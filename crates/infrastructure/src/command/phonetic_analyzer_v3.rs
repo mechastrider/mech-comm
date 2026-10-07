@@ -14,6 +14,7 @@ use super::phonetic_encoder::{
 mod config;
 mod confusion;
 mod index;
+mod index_storage;
 mod input;
 mod scoring;
 mod slots;
@@ -24,6 +25,7 @@ mod tests;
 use config::*;
 use confusion::SttConfusionPattern;
 use index::{build_index, fingerprint_nodes};
+use index_storage::{IndexedPhrase, PhraseStorage};
 
 /// RU and EN filler lists coexist safely: their alphabets never overlap
 /// within one utterance's tokens.
@@ -109,10 +111,7 @@ struct SlotPhrase {
 struct ExpandedPhrase {
     phrase: String,
     phrase_no_spaces: String,
-    phoneme_key: String,
-    phoneme_len: usize,
     root_id: String,
-    root_priority: u32,
     leaf_ids: Vec<String>,
     leaf_phrases: Vec<Vec<String>>,
     word_count: usize,
@@ -120,7 +119,8 @@ struct ExpandedPhrase {
 }
 
 struct CommandIndex {
-    expanded_phrases: Vec<ExpandedPhrase>,
+    expanded_phrases: Vec<IndexedPhrase>,
+    phrase_storage: PhraseStorage,
     expanded_by_word_count: HashMap<usize, Vec<usize>>,
     subject_directive_context_tokens: HashSet<String>,
     subject_directive_context_alias_tokens: HashSet<String>,
