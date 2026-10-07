@@ -9,4 +9,12 @@
 ## 2. Release verification and review
 
 - [x] 2.1 Run formatting, workspace tests including mw5_integration_v3, and strict OpenSpec validation; record any platform limitations.
-- [ ] 2.2 Review the diff, commit the bounded change and open a pull request with validation evidence.
+- [x] 2.2 Review the diff, commit the bounded change and open a pull request with validation evidence.
+
+## Validation evidence
+
+- Workspace tests: 405 passed, 0 failed, 8 pre-existing ignored tests. The memory probe was subsequently marked manual-only (`--ignored`).
+- Release-critical mw5_integration_v3: 11 passed, 0 failed, 1 pre-existing diagnostic ignored; EN suite: 6 passed.
+- Formatting and strict OpenSpec validation passed. Strict clippy remains blocked by existing Linux Windows-keyboard warnings; non-strict clippy reports only existing warnings, including pipeline_e2e chunks_exact.
+- Debug Smoke Jaguar RU peak: 3,805 MiB before vs 429 MiB after. Release measurements and limitations: docs/COMMAND_INDEX_MEMORY.md.
+- Pull request: https://github.com/mechastrider/mech-comm/pull/52
