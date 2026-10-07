@@ -1,6 +1,40 @@
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+
+#[derive(Clone)]
+pub struct EventSession {
+    current: Arc<AtomicU64>,
+    generation: u64,
+}
+
+impl EventSession {
+    pub fn new(current: Arc<AtomicU64>, generation: u64) -> Self {
+        Self {
+            current,
+            generation,
+        }
+    }
+    pub fn is_current(&self) -> bool {
+        self.current.load(Ordering::SeqCst) == self.generation
+    }
+}
+
 use crate::dto::PipelineEvent;
 
 pub trait EventSink: Send + Sync {
+    fn emit_in_session(
+        &self,
+        event: PipelineEvent,
+        utterance_id: Option<u64>,
+        session: &EventSession,
+    ) {
+        if session.is_current() {
+            self.emit_traced(event, utterance_id);
+        }
+    }
+
     fn emit(&self, event: PipelineEvent);
 
     fn emit_traced(&self, event: PipelineEvent, _utterance_id: Option<u64>) {

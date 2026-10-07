@@ -197,6 +197,7 @@ pub struct AppViewState {
     pub selected_device_id: Option<String>,
     pub profiles: Vec<String>,
     pub selected_profile: Option<String>,
+    pub profile_load: crate::profile_loading::ProfileLoadState,
     pub advanced_settings_open: bool,
     pub first_run_wizard_open: bool,
     /// Edited only while Advanced Settings modal is open (see TD-GUI-003).
@@ -231,6 +232,7 @@ impl Default for AppViewState {
             selected_device_id: None,
             profiles: Vec::new(),
             selected_profile: None,
+            profile_load: Default::default(),
             advanced_settings_open: false,
             first_run_wizard_open: false,
             advanced_settings_draft: None,

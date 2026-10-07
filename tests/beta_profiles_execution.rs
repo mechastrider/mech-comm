@@ -315,3 +315,112 @@ fn bundled_profile_languages_have_matching_actions() {
         assert_eq!(actions[0], actions[1], "profile {profile}");
     }
 }
+
+#[test]
+fn prepared_profile_switch_keeps_gate_actions_and_stale_text_consistent() {
+    use mech_comm_application::ports::{CommandAnalyzer, IdentityProfileComposition, SttEngine};
+    use mech_comm_application::use_cases::{LoadProfileUseCase, ProfileBuffers};
+    use mech_comm_domain::{AudioChunk, RecognitionResult};
+    use std::time::Instant;
+    struct SilentStt;
+    impl SttEngine for SilentStt {
+        fn start_streaming(
+            &mut self,
+            _: Box<dyn FnMut(RecognitionResult) + Send + 'static>,
+        ) -> AppResult<()> {
+            Ok(())
+        }
+        fn process_audio(&mut self, _: AudioChunk) -> AppResult<()> {
+            Ok(())
+        }
+        fn finalize_utterance(&mut self) -> AppResult<()> {
+            Ok(())
+        }
+        fn stop_streaming(&mut self) -> AppResult<()> {
+            Ok(())
+        }
+        fn is_streaming(&self) -> bool {
+            false
+        }
+    }
+    let temp = tempfile::tempdir().unwrap();
+    for (name, key) in [("old", "f1"), ("new", "f2")] {
+        let json = serde_json::json!({"commands": [{"name": "attack", "phrase_variations": ["attack"], "priority": 1, "action": {"type": "key_press", "key": key}}]});
+        std::fs::write(
+            temp.path().join(format!("{name}.default.en.json")),
+            json.to_string(),
+        )
+        .unwrap();
+    }
+    let lang = LanguageHandle::new(Language::En);
+    let nodes = Arc::new(RwLock::new(Vec::new()));
+    let schemas = Arc::new(RwLock::new(Vec::new()));
+    let loader = LoadProfileUseCase::new(
+        Arc::new(JsonProfileRepository::with_language(
+            temp.path(),
+            lang.clone(),
+        )),
+        Arc::new(IdentityProfileComposition),
+        ProfileBuffers {
+            schemas: schemas.clone(),
+            command_nodes: nodes.clone(),
+        },
+        Arc::new(Mutex::new(Box::new(SilentStt))),
+    );
+    let config = AppConfig::default().command_analyzer;
+    let raw = Arc::new(PhoneticCommandAnalyzerV3::new(
+        nodes,
+        lang,
+        config.max_ngram_length,
+        config.min_confidence,
+        config.v3.early_gate_max_words,
+        config.v3.top_n,
+        config.v3.short_word_max_len,
+    ));
+    let keyboard = Arc::new(RecordingKeyboard::default());
+    let executor = ExecuteCommandUseCase::new(
+        keyboard.clone(),
+        Arc::new(GatedCommandAnalyzer::new(
+            raw.clone(),
+            config.execution_gate,
+        )),
+        Arc::new(SilentSink),
+        schemas,
+        ExecuteCommandOptions::new(config.min_confidence),
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(NoopSystemCommandEffects),
+    );
+    for (name, key) in [("old", "f1"), ("new", "f2")] {
+        let queued = Instant::now();
+        executor.pause_for_profile();
+        let prepared = loader.prepare(&format!("{name}.default")).unwrap();
+        let index = executor
+            .prepare_profile(&prepared.snapshot.command_nodes)
+            .unwrap();
+        assert_keys(&executor, &keyboard, "attack", &[]);
+        if name == "new" {
+            assert_eq!(
+                loader.loaded_profile_snapshot().unwrap().name,
+                "old.default"
+            );
+            assert_eq!(raw.analyze(&["attack".into()])[0].schema_id, "attack");
+        }
+        executor
+            .commit_profile(|| {
+                loader.commit(prepared)?;
+                index.activate();
+                Ok(())
+            })
+            .unwrap();
+        executor.finish_profile_load(true);
+        assert!(executor
+            .execute_traced("attack", Some(1), Some(queued))
+            .unwrap()
+            .is_empty());
+        assert_keys(&executor, &keyboard, "attack", &[key]);
+    }
+    executor.pause_for_profile();
+    assert!(loader.prepare("missing.default").is_err());
+    executor.finish_profile_load(true);
+    assert_keys(&executor, &keyboard, "attack", &["f2"]);
+}

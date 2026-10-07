@@ -22,6 +22,9 @@ pub struct ExecuteCommandUseCase {
     voice_input_enabled: Arc<AtomicBool>,
     system_effects: Arc<dyn SystemCommandEffects>,
     diagnostics: Arc<dyn RuntimeDiagnostics>,
+    profile_suspended: AtomicBool,
+    profile_access: RwLock<()>,
+    accept_finals_after: RwLock<Option<Instant>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -62,12 +65,42 @@ impl ExecuteCommandUseCase {
             voice_input_enabled,
             system_effects,
             diagnostics: Arc::new(NoopRuntimeDiagnostics),
+            profile_suspended: AtomicBool::new(false),
+            profile_access: RwLock::new(()),
+            accept_finals_after: RwLock::new(None),
         }
     }
 
     pub fn with_diagnostics(mut self, diagnostics: Arc<dyn RuntimeDiagnostics>) -> Self {
         self.diagnostics = diagnostics;
         self
+    }
+
+    pub fn pause_for_profile(&self) {
+        self.profile_suspended.store(true, Ordering::SeqCst);
+    }
+
+    pub fn finish_profile_load(&self, ready: bool) {
+        *self
+            .accept_finals_after
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        self.profile_suspended.store(!ready, Ordering::SeqCst);
+    }
+
+    pub fn prepare_profile(
+        &self,
+        nodes: &[mech_comm_domain::CommandNode],
+    ) -> AppResult<Box<dyn crate::ports::command_analyzer::PreparedCommandIndex>> {
+        self.analyzer.prepare_profile(nodes)
+    }
+
+    pub fn commit_profile(&self, commit: impl FnOnce() -> AppResult<()>) -> AppResult<()> {
+        let _access = self
+            .profile_access
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        commit()
     }
 
     pub fn execute(&self, text: &str) -> AppResult<Vec<CommandExecution>> {
@@ -80,6 +113,25 @@ impl ExecuteCommandUseCase {
         utterance_id: Option<u64>,
         final_enqueued_at: Option<Instant>,
     ) -> AppResult<Vec<CommandExecution>> {
+        if self.profile_suspended.load(Ordering::SeqCst) {
+            return Ok(Vec::new());
+        }
+        let _access = self
+            .profile_access
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        if self.profile_suspended.load(Ordering::SeqCst)
+            || final_enqueued_at
+                .zip(
+                    *self
+                        .accept_finals_after
+                        .read()
+                        .unwrap_or_else(|e| e.into_inner()),
+                )
+                .is_some_and(|(queued, cutoff)| queued <= cutoff)
+        {
+            return Ok(Vec::new());
+        }
         let total_started = Instant::now();
         let final_to_analysis_ms = final_enqueued_at.map(|at| at.elapsed().as_millis() as u64);
         let words: Vec<String> = text.split_whitespace().map(String::from).collect();
@@ -220,7 +272,7 @@ impl ExecuteCommandUseCase {
         utterance_id: Option<u64>,
         final_enqueued_at: Option<Instant>,
     ) {
-        if cmd.confidence < self.min_confidence {
+        if self.profile_suspended.load(Ordering::SeqCst) || cmd.confidence < self.min_confidence {
             return;
         }
 
@@ -558,6 +610,31 @@ mod tests {
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         )
+    }
+
+    #[test]
+    fn profile_pause_drops_queued_text_and_preserves_mute() {
+        let keyboard = make_keyboard();
+        let uc = make_uc(
+            keyboard.clone(),
+            make_analyzer(vec![RecognizedCommand::new("fire", 1.0, "огонь").unwrap()]),
+            test_schemas(),
+        );
+        let stale = Instant::now();
+        uc.pause_for_profile();
+        assert!(uc.execute("огонь").unwrap().is_empty());
+        uc.finish_profile_load(true);
+        assert!(uc
+            .execute_traced("огонь", Some(1), Some(stale))
+            .unwrap()
+            .is_empty());
+        uc.execute("огонь").unwrap();
+        assert_eq!(keyboard.taps(), ["f"]);
+        uc.pause_for_profile();
+        uc.voice_input_enabled.store(false, Ordering::SeqCst);
+        uc.finish_profile_load(true);
+        uc.execute("огонь").unwrap();
+        assert_eq!(keyboard.taps(), ["f"]);
     }
 
     #[test]

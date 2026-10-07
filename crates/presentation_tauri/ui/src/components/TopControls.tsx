@@ -4,6 +4,7 @@ import { startListening, stopListening, toggleVoiceInput } from "../api";
 import { useI18n } from "../i18n";
 import {
   pipelineView,
+  profileIsLoading,
   stageHover,
   stageLight,
   statusIsIdle,
@@ -15,6 +16,9 @@ import { Indicator } from "./Lamp";
 export function TopControls({ snap }: { snap: UiSnapshot }) {
   const { t } = useI18n();
   const idle = statusIsIdle(snap.status);
+  const profileBusy = profileIsLoading(snap);
+  const canStop = !idle || snap.profile_resume_pending;
+  const startBlocked = profileBusy || !snap.selected_profile || snap.apply_running;
   const status = pipelineView(snap.status, t);
   const [commsPending, setCommsPending] = useState(false);
   const pendingStart = useRef(false);
@@ -28,11 +32,11 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
   }, [commsPending, idle, snap.status]);
 
   const toggleComms = async () => {
-    if (commsPending) return;
-    pendingStart.current = idle;
+    if (commsPending || (!canStop && startBlocked)) return;
+    pendingStart.current = !canStop;
     setCommsPending(true);
     try {
-      await (idle ? startListening() : stopListening());
+      await (canStop ? stopListening() : startListening());
     } catch (error) {
       console.error("toggle comms failed", error);
       setCommsPending(false);
@@ -40,12 +44,8 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
   };
 
   const commsAction = commsPending
-    ? idle
-      ? t.top_starting
-      : t.top_stopping
-    : idle
-      ? t.top_start
-      : t.top_stop;
+    ? pendingStart.current ? t.top_starting : t.top_stopping
+    : canStop ? t.top_stop : profileBusy ? t.profile_wait_start : t.top_start;
 
   return (
     <header className="top-bar" aria-label={t.top_aria}>
@@ -59,11 +59,11 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
 
       <div className="primary-actions">
         <button
-          aria-busy={commsPending}
+          aria-busy={commsPending || profileBusy}
           aria-pressed={!idle}
-          className={`btn-physical compound-control comms-control ${idle ? "btn-start" : "btn-stop"}`}
+          className={`btn-physical compound-control comms-control ${canStop ? "btn-stop" : "btn-start"}`}
           data-tour="start-comms"
-          disabled={commsPending}
+          disabled={commsPending || (!canStop && startBlocked)}
           type="button"
           title={commsPending ? t.top_pending_hover : status.hover}
           onClick={toggleComms}
@@ -72,9 +72,9 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           <span className="control-state">
             <span
               aria-hidden="true"
-              className={`light light-${commsPending ? "yellow" : status.light}`}
+              className={`light light-${commsPending || profileBusy ? "yellow" : status.light}`}
             />
-            {commsPending ? t.top_wait : status.label}
+            {profileBusy ? t.profile_wait_start : !snap.selected_profile ? t.profile_none : commsPending ? t.top_wait : status.label}
           </span>
         </button>
 
@@ -91,9 +91,9 @@ export function TopControls({ snap }: { snap: UiSnapshot }) {
           <span className="control-state">
             <span
               aria-hidden="true"
-              className={`light light-${snap.voice_input_enabled ? "green" : "yellow"}`}
+              className={`light light-${snap.voice_input_enabled && !profileBusy ? "green" : "yellow"}`}
             />
-            {snap.voice_input_enabled ? t.top_output_enabled : t.top_output_blocked}
+            {profileBusy ? t.profile_paused : snap.voice_input_enabled ? t.top_output_enabled : t.top_output_blocked}
           </span>
         </button>
       </div>

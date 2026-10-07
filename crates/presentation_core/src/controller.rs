@@ -7,6 +7,7 @@ use mech_comm_application::dto::{
     model_catalog, settings_policy, AppConfig, DiagnosticEvent, Language, ModelReadinessStatus,
     PipelineEvent, SettingsApplyState, SttConfig, SttEngineKind,
 };
+use mech_comm_application::ports::event_sink::EventSession;
 use mech_comm_application::ports::{
     AudioCapture, EventSink, ModelDownloadPhase, ModelDownloader, NoopRuntimeDiagnostics,
     RuntimeDiagnostics,
@@ -88,6 +89,7 @@ mod channel_tests {
 pub struct QueuedPipelineEvent {
     event: PipelineEvent,
     utterance_id: Option<u64>,
+    session: Option<EventSession>,
     channel_seq: u64,
     enqueued_at: Instant,
     depth: Arc<AtomicUsize>,
@@ -113,12 +115,18 @@ impl ChannelEventSink {
         )
     }
 
-    fn emit_inner(&self, event: PipelineEvent, utterance_id: Option<u64>) {
+    fn emit_inner(
+        &self,
+        event: PipelineEvent,
+        utterance_id: Option<u64>,
+        session: Option<EventSession>,
+    ) {
         let channel_seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
         let depth = self.depth.fetch_add(1, Ordering::Relaxed) + 1;
         let queued = QueuedPipelineEvent {
             event,
             utterance_id,
+            session,
             channel_seq,
             enqueued_at: Instant::now(),
             depth: self.depth.clone(),
@@ -137,12 +145,21 @@ impl ChannelEventSink {
 }
 
 impl EventSink for ChannelEventSink {
+    fn emit_in_session(
+        &self,
+        event: PipelineEvent,
+        utterance_id: Option<u64>,
+        session: &EventSession,
+    ) {
+        self.emit_inner(event, utterance_id, Some(session.clone()));
+    }
+
     fn emit(&self, event: PipelineEvent) {
-        self.emit_inner(event, None);
+        self.emit_inner(event, None, None);
     }
 
     fn emit_traced(&self, event: PipelineEvent, utterance_id: Option<u64>) {
-        self.emit_inner(event, utterance_id);
+        self.emit_inner(event, utterance_id, None);
     }
 }
 
@@ -163,17 +180,23 @@ pub struct UiDependencies {
 }
 
 pub struct UiController {
-    deps: UiDependencies,
+    pub(crate) deps: UiDependencies,
     download_cancel: Arc<AtomicBool>,
-    apply_submission: Mutex<()>,
+    pub(crate) apply_submission: Mutex<()>,
+    pub(crate) profile_job:
+        crate::background_job::BackgroundJob<Result<crate::profile_loading::ReadyProfile, String>>,
+    pub(crate) profile_resume: Arc<AtomicBool>,
 }
 
 impl UiController {
     pub fn new(deps: UiDependencies) -> Self {
+        deps.execute_uc.pause_for_profile();
         Self {
             deps,
             download_cancel: Arc::new(AtomicBool::new(false)),
             apply_submission: Mutex::new(()),
+            profile_job: crate::background_job::BackgroundJob::new(),
+            profile_resume: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -192,7 +215,7 @@ impl UiController {
     /// Read the shared view state, recovering from lock poisoning rather than
     /// panicking. A panic in one UI operation must not cascade into a crash on
     /// every subsequent snapshot/command (mirrors `BackgroundJob`'s tolerance).
-    fn read_view(&self) -> std::sync::RwLockReadGuard<'_, AppViewState> {
+    pub(crate) fn read_view(&self) -> std::sync::RwLockReadGuard<'_, AppViewState> {
         self.deps
             .view_state
             .read()
@@ -200,7 +223,7 @@ impl UiController {
     }
 
     /// Write the shared view state, recovering from lock poisoning.
-    fn write_view(&self) -> std::sync::RwLockWriteGuard<'_, AppViewState> {
+    pub(crate) fn write_view(&self) -> std::sync::RwLockWriteGuard<'_, AppViewState> {
         self.deps
             .view_state
             .write()
@@ -220,6 +243,7 @@ impl UiController {
             .voice_input_enabled
             .load(std::sync::atomic::Ordering::SeqCst);
         dto.apply_running = self.deps.apply_job.is_running();
+        dto.profile_resume_pending = self.profile_resume.load(Ordering::SeqCst);
         dto.settings_apply_status = self
             .deps
             .settings
@@ -354,7 +378,17 @@ impl UiController {
                     self.finish_language_switch();
                 }
             }
-            Some(msg) => apply_apply_job_failure(&mut s, msg),
+            Some(msg) => {
+                apply_apply_job_failure(&mut s, msg);
+                let ready = s.selected_profile.is_some();
+                drop(s);
+                if language_reload {
+                    self.deps.execute_uc.finish_profile_load(ready);
+                    if self.profile_resume.swap(false, Ordering::SeqCst) && ready {
+                        self.start_listening();
+                    }
+                }
+            }
         }
     }
 
@@ -366,7 +400,11 @@ impl UiController {
             .elapsed()
             .map(|d| d.as_secs_f64())
             .unwrap_or(0.0);
-        self.reload_selected_profile(now);
+        if self.read_view().selected_profile.is_some() {
+            self.reload_selected_profile(now);
+        } else {
+            self.profile_resume.store(false, Ordering::SeqCst);
+        }
         self.refresh_profiles();
         self.refresh_stt_model_status();
     }
@@ -391,10 +429,6 @@ impl UiController {
         // Only replace empty paths or stock suggested folders — keep custom dirs.
         if current.is_empty() || is_known_suggested_sherpa_dir(current) {
             draft.stt.sherpa.model_dir = suggested_path;
-        }
-        {
-            let mut s = self.write_view();
-            s.pending_language_reload = true;
         }
         drop(self.apply_risky_settings(draft));
     }
@@ -516,7 +550,13 @@ impl UiController {
         }
     }
 
-    fn start_listening(&self) {
+    pub(crate) fn start_listening(&self) {
+        if self.read_view().profile_load.is_loading()
+            || self.read_view().selected_profile.is_none()
+            || self.deps.apply_job.is_running()
+        {
+            return;
+        }
         match self.deps.start_uc.execute() {
             Ok(()) => {
                 let mut s = self.write_view();
@@ -533,6 +573,12 @@ impl UiController {
     }
 
     fn stop_listening(&self) {
+        self.profile_resume.store(false, Ordering::SeqCst);
+        self.deps.start_uc.invalidate_session();
+        if self.read_view().profile_load.is_loading() {
+            apply_stop(&mut self.write_view());
+            return;
+        }
         if let Err(e) = self.deps.stop_uc.execute() {
             tracing::error!(error = %e, "failed to stop pipeline");
         }
@@ -652,6 +698,11 @@ impl UiController {
             return Err(message);
         }
 
+        if self.read_view().profile_load.phase != crate::profile_loading::ProfileLoadPhase::Ready
+            || self.read_view().selected_profile != active.active_profile_id
+        {
+            return Err("game profile is not ready".into());
+        }
         let mut ui = active.ui.clone();
         ui.first_run_completed = true;
         self.deps
@@ -790,50 +841,6 @@ impl UiController {
         self.clear_recoverable_error();
     }
 
-    fn change_profile(&self, name: &str, now_secs: f64, log_switch: bool) {
-        let prev_profile = {
-            let s = self.read_view();
-            s.selected_profile.clone()
-        };
-        let selection_changed = prev_profile.as_deref() != Some(name);
-
-        let outcome = self.deps.load_profile_uc.execute(name);
-        if !outcome.profile_ready() {
-            let detail = outcome.error.unwrap_or_else(|| "unknown error".into());
-            self.report_error(RecoverableError::ProfileLoad {
-                name: name.to_string(),
-                detail,
-            });
-            return;
-        }
-
-        {
-            let mut s = self.write_view();
-            s.selected_profile = Some(name.to_string());
-        }
-
-        if let Ok(mut cfg) = self.deps.settings.active_snapshot() {
-            cfg.active_profile_id = Some(name.to_string());
-            if let Err(e) = self.deps.settings.apply_safe_from(&cfg, now_secs) {
-                tracing::error!(error = %e, "failed to persist profile selection");
-                let mut s = self.write_view();
-                s.selected_profile = prev_profile;
-                drop(s);
-                self.report_error(RecoverableError::ProfilePersist(e.to_string()));
-                return;
-            }
-        }
-
-        self.clear_recoverable_error();
-
-        if log_switch && selection_changed {
-            tracing::info!(profile = %name, "profile changed");
-            self.deps.event_sink.emit(PipelineEvent::ProfileChanged {
-                profile_id: name.to_string(),
-            });
-        }
-    }
-
     fn reload_selected_profile(&self, now_secs: f64) {
         let selected = {
             let s = self.read_view();
@@ -850,12 +857,19 @@ impl UiController {
             model_catalog::align_sherpa_config(&mut draft.stt.sherpa);
         }
 
+        if let Ok(active) = self.deps.settings.active_snapshot() {
+            draft.active_profile_id = active.active_profile_id;
+        }
+
         let _submission = self
             .apply_submission
             .lock()
             .map_err(|_| "settings apply submission lock poisoned".to_string())?;
 
-        if self.deps.apply_job.is_running() {
+        if self.deps.apply_job.is_running()
+            || self.read_view().profile_load.is_loading()
+            || self.read_view().pending_language_reload
+        {
             self.report_error(RecoverableError::ApplyBusy);
             return Err("settings apply is already running".to_string());
         }
@@ -865,10 +879,30 @@ impl UiController {
             if s.status == PipelineStatus::Running {
                 drop(s);
                 self.stop_listening();
+                self.profile_resume.store(true, Ordering::SeqCst);
             }
         }
 
+        let language_changed = self
+            .deps
+            .settings
+            .active_snapshot()
+            .is_ok_and(|active| active.command_language() != draft.command_language());
+        if !language_changed {
+            self.profile_resume.store(false, Ordering::SeqCst);
+        }
+        if language_changed {
+            self.deps.execute_uc.pause_for_profile();
+            self.deps.start_uc.invalidate_session();
+            self.write_view().pending_language_reload = true;
+        }
+
         let generation = self.deps.settings.queue_risky_draft(draft).map_err(|e| {
+            self.write_view().pending_language_reload = false;
+            self.profile_resume.store(false, Ordering::SeqCst);
+            self.deps
+                .execute_uc
+                .finish_profile_load(self.read_view().selected_profile.is_some());
             tracing::error!(error = %e, "failed to queue draft before apply");
             self.report_error(RecoverableError::ApplySettings(e.to_string()));
             e.to_string()
@@ -887,6 +921,11 @@ impl UiController {
                     .map(|e| e.to_string())
             }
         }) {
+            self.write_view().pending_language_reload = false;
+            self.profile_resume.store(false, Ordering::SeqCst);
+            self.deps
+                .execute_uc
+                .finish_profile_load(self.read_view().selected_profile.is_some());
             let message = "settings apply worker is busy".to_string();
             let _ = self.deps.settings.fail_current_apply(message.clone());
             self.report_error(RecoverableError::ApplyBusy);
@@ -1083,7 +1122,9 @@ pub fn spawn_event_processor_with_diagnostics(
                     let texts: Vec<(String, Option<u64>, Instant)> = batch
                         .iter()
                         .filter_map(|queued| match &queued.event {
-                            PipelineEvent::FinalText { text, .. } => {
+                            PipelineEvent::FinalText { text, .. }
+                                if queued.session.as_ref().is_none_or(EventSession::is_current) =>
+                            {
                                 Some((text.clone(), queued.utterance_id, queued.enqueued_at))
                             }
                             _ => None,
@@ -1548,6 +1589,9 @@ mod tests {
         controller.settings().queue_risky_draft(draft).unwrap();
         controller.settings().apply_risky_draft_sync(0.0).unwrap();
 
+        assert!(controller.complete_first_run(1.0).is_err());
+        controller.change_profile("mw5mercs.default", 1.0, false);
+        crate::profile_loading::tests::wait_for_profile(&controller);
         controller.complete_first_run(1.0).unwrap();
 
         assert!(!view_state.read().unwrap().first_run_wizard_open);

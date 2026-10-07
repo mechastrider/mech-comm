@@ -80,6 +80,13 @@ impl GatedCommandAnalyzer {
 }
 
 impl CommandAnalyzer for GatedCommandAnalyzer {
+    fn prepare_profile(
+        &self,
+        nodes: &[mech_comm_domain::CommandNode],
+    ) -> mech_comm_domain::AppResult<Box<dyn super::command_analyzer::PreparedCommandIndex>> {
+        self.inner.prepare_profile(nodes)
+    }
+
     fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand> {
         self.inner
             .analyze(words)

@@ -12,10 +12,12 @@ import { LANGUAGES, useI18n } from "../i18n";
 import { modeSupportsHotwords } from "../sherpaSetup";
 import {
   keyboardModeLabel,
+  profileIsLoading,
   type SidePanelSections,
   type SidePanelState,
   type UiSnapshot,
 } from "../types";
+import { ProfileLoadCard } from "./ProfileLoadCard";
 import { Gauge } from "./Gauge";
 import { AboutModal } from "./AboutModal";
 import { CommandReferenceModal } from "./CommandReferenceModal";
@@ -35,6 +37,7 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
 export function SidePanel({ snap }: { snap: UiSnapshot }) {
   const { t, lang } = useI18n();
+  const profileBusy = profileIsLoading(snap) || snap.apply_running;
   const [obsOpen, setObsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [commandReferenceOpen, setCommandReferenceOpen] = useState(false);
@@ -95,7 +98,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
             <button
               aria-pressed={lang === l.code}
               className={`filter-toggle ${lang === l.code ? "active" : ""}`}
-              disabled={snap.apply_running}
+              disabled={snap.apply_running || profileBusy}
               key={l.code}
               type="button"
               onClick={() => {
@@ -170,8 +173,10 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           <div className="row-label">{t.side_active_profile}</div>
           <WebViewSafeSelect
             className="selector"
+            aria-label={t.side_active_profile}
             value={snap.selected_profile ?? ""}
             onValueChange={changeProfile}
+            disabled={profileBusy}
           >
             {!snap.selected_profile && <option value="">{t.side_none}</option>}
             {snap.profiles.map((p) => (
@@ -180,9 +185,10 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
               </option>
             ))}
           </WebViewSafeSelect>
+          <ProfileLoadCard snap={snap} />
           <button
             className="btn-physical btn-amber reload-btn"
-            disabled={!snap.selected_profile}
+            disabled={!snap.selected_profile || profileBusy}
             type="button"
             onClick={() => reloadSelectedProfile()}
           >
@@ -190,7 +196,7 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           </button>
           <button
             className="btn-physical command-reference-btn"
-            disabled={!snap.selected_profile}
+            disabled={!snap.selected_profile || profileBusy}
             ref={commandReferenceButtonRef}
             type="button"
             onClick={() => setCommandReferenceOpen(true)}

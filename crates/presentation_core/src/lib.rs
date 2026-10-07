@@ -18,5 +18,6 @@ pub mod model_scan;
 pub mod muted_command_cue;
 pub mod obs_dock_snapshot;
 pub mod problem_report;
+pub mod profile_loading;
 pub mod recoverable_error;
 pub mod snapshot_dto;

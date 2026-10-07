@@ -2,6 +2,17 @@
 import type { Dict } from "./index";
 
 export const ru: Dict = {
+  profile_loading: "Загружаем профиль…",
+  profile_preparing: "Подготавливаем голосовые команды…",
+  profile_ready: "Профиль готов",
+  profile_failed: "Не удалось загрузить профиль",
+  profile_paused: "Голосовое управление временно приостановлено.",
+  profile_long_wait: "Большие профили могут загружаться дольше.",
+  profile_retry: "Повторить",
+  profile_details: "Подробнее",
+  profile_wait_start: "Подготовка профиля…",
+  profile_none: "Сначала выберите профиль",
+
   // App
   app_skip_link: "Перейти к журналу событий",
   app_boot: "ИНИЦИАЛИЗАЦИЯ ТАКТИЧЕСКОЙ КОНСОЛИ…",

@@ -132,6 +132,7 @@ struct CommandIndex {
 
 struct IndexCache {
     fingerprint: u64,
+    prepared_language: Option<Language>,
     index: CommandIndex,
     encoder: Box<dyn PhoneticEncoder>,
 }
@@ -254,7 +255,7 @@ struct ScoreBreakdown {
 
 pub struct PhoneticCommandAnalyzerV3 {
     command_nodes: Arc<RwLock<Vec<CommandNode>>>,
-    cache: RwLock<IndexCache>,
+    cache: Arc<RwLock<IndexCache>>,
     language: LanguageHandle,
     max_ngram_length: usize,
     min_confidence: f32,
@@ -287,11 +288,12 @@ impl PhoneticCommandAnalyzerV3 {
 
         Self {
             command_nodes,
-            cache: RwLock::new(IndexCache {
+            cache: Arc::new(RwLock::new(IndexCache {
                 fingerprint: fp,
+                prepared_language: None,
                 index,
                 encoder,
-            }),
+            })),
             language,
             max_ngram_length: if max_ngram_length == 0 {
                 DEFAULT_MAX_NGRAM
@@ -315,7 +317,12 @@ impl PhoneticCommandAnalyzerV3 {
 
     fn ensure_index_current(&self) {
         let snapshot = self.command_nodes.read().unwrap().clone();
-        let lang = self.language.get();
+        let lang = self
+            .cache
+            .read()
+            .unwrap()
+            .prepared_language
+            .unwrap_or_else(|| self.language.get());
         let fp = fingerprint_for(&snapshot, lang);
         {
             let r = self.cache.read().unwrap();
@@ -495,6 +502,26 @@ impl PhoneticCommandAnalyzerV3 {
 }
 
 impl CommandAnalyzer for PhoneticCommandAnalyzerV3 {
+    fn prepare_profile(
+        &self,
+        nodes: &[CommandNode],
+    ) -> mech_comm_domain::AppResult<
+        Box<dyn mech_comm_application::ports::command_analyzer::PreparedCommandIndex>,
+    > {
+        let lang = self.language.get();
+        let encoder = encoder_for(lang);
+        let index = build_index(nodes, &*encoder, lang);
+        Ok(Box::new(PreparedIndex {
+            target: self.cache.clone(),
+            cache: IndexCache {
+                fingerprint: fingerprint_for(nodes, lang),
+                prepared_language: Some(lang),
+                index,
+                encoder,
+            },
+        }))
+    }
+
     fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand> {
         let output = self.analyze_inner(words);
         if !output.compound.is_empty() {
@@ -514,5 +541,20 @@ impl CommandAnalyzer for PhoneticCommandAnalyzerV3 {
 
     fn analyze_compound(&self, words: &[String]) -> Vec<CompoundRecognizedCommand> {
         self.analyze_inner(words).compound
+    }
+}
+
+struct PreparedIndex {
+    target: Arc<RwLock<IndexCache>>,
+    cache: IndexCache,
+}
+
+impl mech_comm_application::ports::command_analyzer::PreparedCommandIndex for PreparedIndex {
+    fn activate(self: Box<Self>) {
+        let old = std::mem::replace(
+            &mut *self.target.write().unwrap_or_else(|e| e.into_inner()),
+            self.cache,
+        );
+        drop(old);
     }
 }

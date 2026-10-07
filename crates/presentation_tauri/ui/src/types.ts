@@ -151,6 +151,18 @@ export interface CommandCatalogDto {
 // only deeply typed where the settings modals need it (later phases).
 export type AppConfig = Record<string, any>;
 
+export interface ProfileLoadState {
+  generation: number;
+  phase: "idle" | "loading" | "preparing" | "ready" | "error";
+  profile_id: string | null;
+  title: string | null;
+  error: string | null;
+}
+
+export function profileIsLoading(snap: UiSnapshot): boolean {
+  return snap.profile_load?.phase === "loading" || snap.profile_load?.phase === "preparing";
+}
+
 export interface UiSnapshot {
   status: PipelineStatus;
   stages: StageStates;
@@ -161,6 +173,8 @@ export interface UiSnapshot {
   selected_device_id: string | null;
   profiles: string[];
   selected_profile: string | null;
+  profile_load: ProfileLoadState;
+  profile_resume_pending: boolean;
   advanced_settings_open: boolean;
   first_run_wizard_open: boolean;
   settings_draft: AppConfig;

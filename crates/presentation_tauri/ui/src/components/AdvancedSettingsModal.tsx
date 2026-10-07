@@ -4,7 +4,7 @@ import { applyRiskySettings, cancelAdvancedSettings, listModelDownloads, type Mo
 import { setIn, riskyDiffers, numOr, clampInt, clampNum } from "../draft";
 import { normalizeLang, useI18n } from "../i18n";
 import { applySherpaLanguageSetup, modeSupportsHotwords } from "../sherpaSetup";
-import { keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
+import { profileIsLoading, keyboardModeLabel, type AppConfig, type UiSnapshot } from "../types";
 import { Modal, Slider } from "./Modal";
 import { ModelCatalogPanel } from "./ModelCatalogPanel";
 
@@ -66,6 +66,7 @@ export function AdvancedSettingsModal({ snap }: { snap: UiSnapshot }) {
         className="btn-physical btn-start"
         type="button"
         onClick={() => applyRiskySettings(sanitize(draft))}
+        disabled={snap.apply_running || profileIsLoading(snap)}
       >
         {t.adv_apply}
       </button>

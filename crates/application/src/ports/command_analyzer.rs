@@ -1,6 +1,18 @@
-use mech_comm_domain::{CompoundRecognizedCommand, RecognizedCommand};
+use mech_comm_domain::{AppResult, CommandNode, CompoundRecognizedCommand, RecognizedCommand};
+
+pub trait PreparedCommandIndex: Send {
+    fn activate(self: Box<Self>);
+}
+
+impl PreparedCommandIndex for () {
+    fn activate(self: Box<Self>) {}
+}
 
 pub trait CommandAnalyzer: Send + Sync {
+    fn prepare_profile(&self, _nodes: &[CommandNode]) -> AppResult<Box<dyn PreparedCommandIndex>> {
+        Ok(Box::new(()))
+    }
+
     fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand>;
 
     fn analyze_compound(&self, _words: &[String]) -> Vec<CompoundRecognizedCommand> {
