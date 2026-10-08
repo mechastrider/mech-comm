@@ -30,6 +30,7 @@
 
 ## Прочее
 
+- [GAME_PROFILES.md](GAME_PROFILES.md) — короткие обращения, составы кампаний Clans и авиация Coyote
 - [PUBLIC_PREVIEW_RELEASE_CHECKLIST.md](PUBLIC_PREVIEW_RELEASE_CHECKLIST.md) — автоматические и ручные ворота public preview
 - [dev/OBS.md](dev/OBS.md) — OBS Custom Browser Dock (operator panel)
 - [dev/PERFORMANCE_DIAGNOSTICS.md](dev/PERFORMANCE_DIAGNOSTICS.md) — сбор и анализ задержек pipeline

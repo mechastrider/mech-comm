@@ -27,15 +27,15 @@ pub struct LoadedProfileSnapshot {
     pub command_nodes: Vec<CommandNode>,
 }
 
+pub struct PreparedProfile {
+    schemas: Vec<CommandSchema>,
+    pub snapshot: LoadedProfileSnapshot,
+    grammar_phrases: Vec<String>,
+}
+
 impl LoadProfileOutcome {
     pub fn profile_ready(&self) -> bool {
         self.schemas_loaded && self.nodes_loaded
-    }
-
-    fn record_error(&mut self, err: impl ToString) {
-        if self.error.is_none() {
-            self.error = Some(err.to_string());
-        }
     }
 }
 
@@ -73,60 +73,71 @@ impl LoadProfileUseCase {
         self.profile_repo.profile_summaries()
     }
 
-    pub fn execute(&self, name: &str) -> LoadProfileOutcome {
-        let mut outcome = LoadProfileOutcome::default();
-        let mut loaded_profile = None;
+    pub fn prepare(&self, name: &str) -> mech_comm_domain::AppResult<PreparedProfile> {
+        let schemas = self
+            .composition
+            .merge_schemas(self.profile_repo.load_profile(name)?);
+        let definition = self.profile_repo.load_profile_definition(name)?;
+        let nodes = self.composition.merge_nodes(definition.commands);
+        let grammar_phrases = self.composition.grammar_phrases(&nodes);
+        Ok(PreparedProfile {
+            schemas,
+            snapshot: LoadedProfileSnapshot {
+                name: name.into(),
+                title: definition.title,
+                command_nodes: nodes,
+            },
+            grammar_phrases,
+        })
+    }
 
-        match self.profile_repo.load_profile(name) {
-            Ok(schemas) => {
-                let merged = self.composition.merge_schemas(schemas);
-                if let Ok(mut guard) = self.buffers.schemas.write() {
-                    *guard = merged;
-                }
-                outcome.schemas_loaded = true;
+    pub fn commit(&self, prepared: PreparedProfile) -> mech_comm_domain::AppResult<()> {
+        let lock_error = |_| mech_comm_domain::AppError::Other {
+            message: "profile buffer lock poisoned".into(),
+        };
+        let mut schemas = self.buffers.schemas.write().map_err(lock_error)?;
+        let mut nodes =
+            self.buffers
+                .command_nodes
+                .write()
+                .map_err(|_| mech_comm_domain::AppError::Other {
+                    message: "profile tree lock poisoned".into(),
+                })?;
+        let mut snapshot =
+            self.loaded_profile
+                .write()
+                .map_err(|_| mech_comm_domain::AppError::Other {
+                    message: "profile snapshot lock poisoned".into(),
+                })?;
+        if let Ok(mut stt) = self.stt.lock() {
+            if let Err(e) = stt.set_command_grammar_phrases(prepared.grammar_phrases) {
+                warn!(error = %e, "failed to update STT command grammar");
             }
+        }
+        *schemas = prepared.schemas;
+        *nodes = prepared.snapshot.command_nodes.clone();
+        *snapshot = Some(prepared.snapshot);
+        Ok(())
+    }
+
+    pub fn execute(&self, name: &str) -> LoadProfileOutcome {
+        match self
+            .prepare(name)
+            .and_then(|prepared| self.commit(prepared))
+        {
+            Ok(()) => LoadProfileOutcome {
+                schemas_loaded: true,
+                nodes_loaded: true,
+                error: None,
+            },
             Err(e) => {
                 error!(error = %e, profile = %name, "failed to load profile");
-                outcome.record_error(e);
-            }
-        }
-
-        match self.profile_repo.load_profile_definition(name) {
-            Ok(definition) => {
-                let merged = self.composition.merge_nodes(definition.commands);
-                let grammar_phrases = self.composition.grammar_phrases(&merged);
-                if let Ok(mut stt) = self.stt.lock() {
-                    if let Err(e) = stt.set_command_grammar_phrases(grammar_phrases) {
-                        warn!(error = %e, profile = %name, "failed to update STT command grammar");
-                    }
-                }
-                if let Ok(mut guard) = self.buffers.command_nodes.write() {
-                    *guard = merged.clone();
-                }
-                loaded_profile = Some(LoadedProfileSnapshot {
-                    name: name.to_string(),
-                    title: definition.title,
-                    command_nodes: merged,
-                });
-                outcome.nodes_loaded = true;
-            }
-            Err(e) => {
-                error!(error = %e, profile = %name, "failed to load profile command tree");
-                outcome.record_error(e);
-                if let Ok(mut guard) = self.buffers.command_nodes.write() {
-                    guard.clear();
+                LoadProfileOutcome {
+                    error: Some(e.to_string()),
+                    ..Default::default()
                 }
             }
         }
-
-        if outcome.profile_ready() {
-            *self
-                .loaded_profile
-                .write()
-                .unwrap_or_else(|error| error.into_inner()) = loaded_profile;
-        }
-
-        outcome
     }
 
     pub fn loaded_profile_snapshot(&self) -> Option<LoadedProfileSnapshot> {
@@ -339,6 +350,11 @@ mod tests {
                 &self,
                 name: &str,
             ) -> AppResult<crate::ports::ProfileDefinition> {
+                if name == "broken" {
+                    return Err(mech_comm_domain::AppError::Other {
+                        message: "tree load failed after schemas succeeded".into(),
+                    });
+                }
                 Ok(crate::ports::ProfileDefinition {
                     title: Some(format!("Profile {name}")),
                     commands: vec![CommandNode::leaf(
@@ -376,6 +392,11 @@ mod tests {
         assert_eq!(reloaded.name, "second");
         assert_eq!(reloaded.title.as_deref(), Some("Profile second"));
         assert_eq!(reloaded.command_nodes[0].id(), "second");
+
+        assert!(!uc.execute("broken").profile_ready());
+        assert_eq!(uc.loaded_profile_snapshot().unwrap(), reloaded);
+        assert_eq!(uc.buffers.schemas.read().unwrap()[0].id, "second");
+        assert_eq!(uc.buffers.command_nodes.read().unwrap()[0].id(), "second");
     }
 
     #[test]

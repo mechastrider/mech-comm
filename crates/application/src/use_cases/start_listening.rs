@@ -26,6 +26,7 @@ pub struct StartListeningUseCase {
     clock: Arc<dyn Clock>,
     diagnostics: Arc<dyn RuntimeDiagnostics>,
     next_utterance_id: Arc<AtomicU64>,
+    session_generation: Arc<AtomicU64>,
 }
 
 impl StartListeningUseCase {
@@ -44,6 +45,7 @@ impl StartListeningUseCase {
             clock,
             diagnostics: Arc::new(NoopRuntimeDiagnostics),
             next_utterance_id: Arc::new(AtomicU64::new(1)),
+            session_generation: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -52,7 +54,12 @@ impl StartListeningUseCase {
         self
     }
 
+    pub fn invalidate_session(&self) {
+        self.session_generation.fetch_add(1, Ordering::SeqCst);
+    }
+
     pub fn execute(&self) -> AppResult<()> {
+        let session = self.session_generation.fetch_add(1, Ordering::SeqCst) + 1;
         {
             let mut vad = self
                 .vad
@@ -91,8 +98,13 @@ impl StartListeningUseCase {
                 .map_err(|e| mech_comm_domain::AppError::Other {
                     message: format!("stt lock poisoned: {e}"),
                 })?;
+            let generation = self.session_generation.clone();
+            let event_session = crate::ports::event_sink::EventSession::new(
+                self.session_generation.clone(),
+                session,
+            );
             stt.start_streaming(Box::new(move |result| {
-                if result.text.is_empty() {
+                if generation.load(Ordering::SeqCst) != session || result.text.is_empty() {
                     return;
                 }
                 let event = if result.is_final {
@@ -136,7 +148,7 @@ impl StartListeningUseCase {
                     });
                     PipelineEvent::PartialText { text: result.text }
                 };
-                sink_cb.emit_traced(event, result.utterance_id);
+                sink_cb.emit_in_session(event, result.utterance_id, &event_session);
             }))?;
         }
 
@@ -154,7 +166,11 @@ impl StartListeningUseCase {
             let utterance_sequence_cb = utterance_sequence.clone();
             let speech_end_instants_cb = speech_end_instants.clone();
             let clock_audio = clock.clone();
+            let generation = self.session_generation.clone();
             audio.start(Box::new(move |chunk| {
+                if generation.load(Ordering::SeqCst) != session {
+                    return;
+                }
                 let callback_started = Instant::now();
                 let offset = clock_audio.now_ms().saturating_sub(chunk.timestamp_ms);
                 let _ = audio_wall_offset_cb.compare_exchange(
@@ -578,6 +594,41 @@ mod tests {
             channels: 1,
             timestamp_ms,
         }
+    }
+
+    #[test]
+    fn old_recognition_callback_cannot_emit_after_profile_handover() {
+        let audio: Arc<Mutex<dyn AudioCapture>> = Arc::new(Mutex::new(FakeAudioCapture::new()));
+        let vad: Arc<Mutex<Box<dyn VoiceActivityDetector>>> =
+            Arc::new(Mutex::new(Box::new(FakeVad::new(vec![]))));
+        let fake_stt = FakeSttEngine::new();
+        let results = fake_stt.result_handle();
+        let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(fake_stt)));
+        let sink = Arc::new(FakeSink::new());
+        let uc =
+            StartListeningUseCase::new(audio, vad, stt, sink.clone(), Arc::new(FakeClock::new(0)));
+        uc.execute().unwrap();
+        let mut old_callback = results.lock().unwrap().take().unwrap();
+        uc.invalidate_session();
+        uc.execute().unwrap();
+        old_callback(RecognitionResult {
+            text: "stale fire".into(),
+            is_final: true,
+            utterance_id: None,
+            started_at_ms: 0,
+            ended_at_ms: 0,
+            latency_from_end_ms: 0,
+        });
+        emit_result(&results, "fresh fire", true);
+        let finals: Vec<_> = sink
+            .events()
+            .into_iter()
+            .filter_map(|event| match event {
+                PipelineEvent::FinalText { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(finals, ["fresh fire"]);
     }
 
     #[test]

@@ -44,7 +44,11 @@
           "description": "Address the order to the first warrior in the star.",
           "phrase_variations": [
             "alpha",
-            "first"
+            "first",
+            "mia",
+            "amelia",
+            "samantha",
+            "sam"
           ],
           "groups": [
             "lancemate"
@@ -62,7 +66,9 @@
           "description": "Address the order to the second warrior in the star.",
           "phrase_variations": [
             "bravo",
-            "second"
+            "second",
+            "ezra",
+            "lance"
           ],
           "groups": [
             "lancemate"
@@ -80,7 +86,10 @@
           "description": "Address the order to the third warrior in the star.",
           "phrase_variations": [
             "charlie",
-            "third"
+            "third",
+            "liam",
+            "yuichi",
+            "sato"
           ],
           "groups": [
             "lancemate"
@@ -98,7 +107,9 @@
           "description": "Address the order to the fourth warrior in the star.",
           "phrase_variations": [
             "delta",
-            "fourth"
+            "fourth",
+            "naomi",
+            "nasir"
           ],
           "groups": [
             "lancemate"

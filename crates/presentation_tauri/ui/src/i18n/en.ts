@@ -2,6 +2,17 @@
 // Note: intentionally NOT `as const`: `Dict = typeof en` must widen values to
 // `string` so other languages can provide different text for the same keys.
 export const en = {
+  profile_loading: "Loading profile…",
+  profile_preparing: "Preparing voice commands…",
+  profile_ready: "Profile ready",
+  profile_failed: "Could not load profile",
+  profile_paused: "Voice control is temporarily paused.",
+  profile_long_wait: "Large profiles can take longer to prepare.",
+  profile_retry: "Retry",
+  profile_details: "Details",
+  profile_wait_start: "Preparing profile…",
+  profile_none: "Select a profile first",
+
   // App
   app_skip_link: "Skip to event log",
   app_boot: "INITIALIZING TACTICAL CONSOLE…",

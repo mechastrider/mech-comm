@@ -14,6 +14,7 @@ use super::phonetic_encoder::{
 mod config;
 mod confusion;
 mod index;
+mod index_storage;
 mod input;
 mod prepared;
 mod scoring;
@@ -25,6 +26,7 @@ mod tests;
 use config::*;
 use confusion::ConfusionIndex;
 use index::{build_index, fingerprint_nodes};
+use index_storage::{IndexedPhrase, PhraseStorage};
 use prepared::{InputSegments, PreparedPhrase};
 
 /// RU and EN filler lists coexist safely: their alphabets never overlap
@@ -108,21 +110,19 @@ struct SlotPhrase {
     phonemes: String,
 }
 
-struct ExpandedPhrase {
+struct ExpandedPhrase<'a> {
     phrase: String,
     phrase_no_spaces: String,
-    phoneme_key: String,
-    phoneme_len: usize,
     root_id: String,
-    root_priority: u32,
     leaf_ids: Vec<String>,
-    leaf_phrases: Vec<PreparedPhrase>,
+    leaf_phrases: Vec<&'a PreparedPhrase>,
     word_count: usize,
     reject_subject_context_outside_span: bool,
 }
 
 struct CommandIndex {
-    expanded_phrases: Vec<ExpandedPhrase>,
+    expanded_phrases: Vec<IndexedPhrase>,
+    phrase_storage: PhraseStorage,
     expanded_by_word_count: HashMap<usize, Vec<usize>>,
     subject_directive_context_tokens: HashSet<String>,
     subject_directive_context_alias_tokens: HashSet<String>,
@@ -134,6 +134,7 @@ struct CommandIndex {
 
 struct IndexCache {
     fingerprint: u64,
+    prepared_language: Option<Language>,
     index: CommandIndex,
     encoder: Box<dyn PhoneticEncoder>,
 }
@@ -256,7 +257,7 @@ struct ScoreBreakdown {
 
 pub struct PhoneticCommandAnalyzerV3 {
     command_nodes: Arc<RwLock<Vec<CommandNode>>>,
-    cache: RwLock<IndexCache>,
+    cache: Arc<RwLock<IndexCache>>,
     language: LanguageHandle,
     max_ngram_length: usize,
     min_confidence: f32,
@@ -289,11 +290,12 @@ impl PhoneticCommandAnalyzerV3 {
 
         Self {
             command_nodes,
-            cache: RwLock::new(IndexCache {
+            cache: Arc::new(RwLock::new(IndexCache {
                 fingerprint: fp,
+                prepared_language: None,
                 index,
                 encoder,
-            }),
+            })),
             language,
             max_ngram_length: if max_ngram_length == 0 {
                 DEFAULT_MAX_NGRAM
@@ -317,7 +319,12 @@ impl PhoneticCommandAnalyzerV3 {
 
     fn ensure_index_current(&self) {
         let nodes = self.command_nodes.read().unwrap();
-        let lang = self.language.get();
+        let lang = self
+            .cache
+            .read()
+            .unwrap()
+            .prepared_language
+            .unwrap_or_else(|| self.language.get());
         let fp = fingerprint_for(&nodes, lang);
         {
             let r = self.cache.read().unwrap();
@@ -499,6 +506,26 @@ impl PhoneticCommandAnalyzerV3 {
 }
 
 impl CommandAnalyzer for PhoneticCommandAnalyzerV3 {
+    fn prepare_profile(
+        &self,
+        nodes: &[CommandNode],
+    ) -> mech_comm_domain::AppResult<
+        Box<dyn mech_comm_application::ports::command_analyzer::PreparedCommandIndex>,
+    > {
+        let lang = self.language.get();
+        let encoder = encoder_for(lang);
+        let index = build_index(nodes, &*encoder, lang);
+        Ok(Box::new(PreparedIndex {
+            target: self.cache.clone(),
+            cache: IndexCache {
+                fingerprint: fingerprint_for(nodes, lang),
+                prepared_language: Some(lang),
+                index,
+                encoder,
+            },
+        }))
+    }
+
     fn analyze_all(&self, words: &[String]) -> CommandAnalysis {
         let output = self.analyze_inner(words);
         let flat = if output.compound.is_empty() {
@@ -526,5 +553,20 @@ impl CommandAnalyzer for PhoneticCommandAnalyzerV3 {
 
     fn analyze_compound(&self, words: &[String]) -> Vec<CompoundRecognizedCommand> {
         self.analyze_inner(words).compound
+    }
+}
+
+struct PreparedIndex {
+    target: Arc<RwLock<IndexCache>>,
+    cache: IndexCache,
+}
+
+impl mech_comm_application::ports::command_analyzer::PreparedCommandIndex for PreparedIndex {
+    fn activate(self: Box<Self>) {
+        let old = std::mem::replace(
+            &mut *self.target.write().unwrap_or_else(|e| e.into_inner()),
+            self.cache,
+        );
+        drop(old);
     }
 }

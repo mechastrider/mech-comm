@@ -316,7 +316,8 @@ fn expand_subject_directive(
     subject_noise_words: &[String],
     subjects: &[SubjectDirectiveSubject],
     directives: &[SubjectDirectiveDirective],
-) -> Vec<NodeExpansion> {
+    emit: &mut dyn FnMut(NodeExpansion),
+) {
     let subject_variants: Vec<Vec<SubjectPhraseExpansion>> =
         subjects.iter().map(subject_phrase_expansions).collect();
     let directive_variants: Vec<DirectivePhraseExpansion> = directives
@@ -324,7 +325,6 @@ fn expand_subject_directive(
         .flat_map(directive_phrase_expansions)
         .collect();
     let separators = separator_options(subject_noise_words);
-    let mut result = Vec::new();
 
     for subject_count in 1..=max_subjects.min(subject_variants.len()) {
         for indices in subject_index_orders(subject_variants.len(), subject_count) {
@@ -347,87 +347,50 @@ fn expand_subject_directive(
                     {
                         continue;
                     }
-                    result.extend(build_subject_directive_expansion(
-                        &subject_combo,
-                        directive,
-                        &separators,
-                    ));
+                    for expansion in
+                        build_subject_directive_expansion(&subject_combo, directive, &separators)
+                    {
+                        emit(expansion);
+                    }
                 }
             }
         }
     }
-
-    result
 }
 
-fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
+fn visit_expansions(node: &CommandNode, emit: &mut dyn FnMut(NodeExpansion)) {
     match node {
         CommandNode::Leaf {
             id,
             phrase_variations,
             ..
         } => {
-            let id = id.clone();
-            phrase_variations
-                .iter()
-                .map(|phrase| {
-                    let words: Vec<String> = phrase.split_whitespace().map(String::from).collect();
-                    NodeExpansion {
-                        phrase_parts: words.clone(),
-                        leaf_ids: vec![id.clone()],
-                        leaf_phrases: vec![words],
-                        reject_subject_context_outside_span: false,
-                    }
-                })
-                .collect()
-        }
-        CommandNode::OneOf { children, .. } => {
-            let mut result = Vec::new();
-            for child in children {
-                result.extend(expand_node(child));
-            }
-            result
-        }
-        CommandNode::Sequence { children, .. } => {
-            let children_expansions: Vec<Vec<NodeExpansion>> =
-                children.iter().map(expand_node).collect();
-
-            let mut result = Vec::new();
-            let mut stacks: Vec<Vec<usize>> = vec![vec![]];
-            for expansions in &children_expansions {
-                let mut next = Vec::new();
-                for prefix in &stacks {
-                    for i in 0..expansions.len() {
-                        let mut combined = prefix.clone();
-                        combined.push(i);
-                        next.push(combined);
-                    }
-                }
-                stacks = next;
-            }
-
-            for indices in stacks {
-                let mut phrases = Vec::new();
-                let mut leaves = Vec::new();
-                let mut leaf_phrases = Vec::new();
-                let mut reject_subject_context_outside_span = false;
-                for (child_idx, expansion_idx) in indices.iter().enumerate() {
-                    let expansion = &children_expansions[child_idx][*expansion_idx];
-                    phrases.extend(expansion.phrase_parts.clone());
-                    leaves.extend(expansion.leaf_ids.clone());
-                    leaf_phrases.extend(expansion.leaf_phrases.clone());
-                    reject_subject_context_outside_span |=
-                        expansion.reject_subject_context_outside_span;
-                }
-                result.push(NodeExpansion {
-                    phrase_parts: phrases,
-                    leaf_ids: leaves,
-                    leaf_phrases,
-                    reject_subject_context_outside_span,
+            for phrase in phrase_variations {
+                let words: Vec<String> = phrase.split_whitespace().map(String::from).collect();
+                emit(NodeExpansion {
+                    phrase_parts: words.clone(),
+                    leaf_ids: vec![id.clone()],
+                    leaf_phrases: vec![words],
+                    reject_subject_context_outside_span: false,
                 });
             }
-
-            result
+        }
+        CommandNode::OneOf { children, .. } => {
+            for child in children {
+                visit_expansions(child, emit);
+            }
+        }
+        CommandNode::Sequence { children, .. } => {
+            visit_sequence(
+                children,
+                &NodeExpansion {
+                    phrase_parts: Vec::new(),
+                    leaf_ids: Vec::new(),
+                    leaf_phrases: Vec::new(),
+                    reject_subject_context_outside_span: false,
+                },
+                emit,
+            );
         }
         CommandNode::SubjectDirective {
             max_subjects,
@@ -435,8 +398,36 @@ fn expand_node(node: &CommandNode) -> Vec<NodeExpansion> {
             subjects,
             directives,
             ..
-        } => expand_subject_directive(*max_subjects, subject_noise_words, subjects, directives),
+        } => {
+            expand_subject_directive(
+                *max_subjects,
+                subject_noise_words,
+                subjects,
+                directives,
+                emit,
+            );
+        }
     }
+}
+
+fn visit_sequence(
+    children: &[CommandNode],
+    prefix: &NodeExpansion,
+    emit: &mut dyn FnMut(NodeExpansion),
+) {
+    let Some((child, rest)) = children.split_first() else {
+        emit(prefix.clone());
+        return;
+    };
+    visit_expansions(child, &mut |expansion| {
+        let mut combined = prefix.clone();
+        combined.phrase_parts.extend(expansion.phrase_parts);
+        combined.leaf_ids.extend(expansion.leaf_ids);
+        combined.leaf_phrases.extend(expansion.leaf_phrases);
+        combined.reject_subject_context_outside_span |=
+            expansion.reject_subject_context_outside_span;
+        visit_sequence(rest, &combined, emit);
+    });
 }
 
 fn collect_subject_directive_context_tokens(node: &CommandNode, out: &mut HashSet<String>) {
@@ -528,6 +519,7 @@ pub(super) fn build_index(
     lang: Language,
 ) -> CommandIndex {
     let mut expanded_phrases = Vec::new();
+    let mut phrase_storage = PhraseStorage::default();
     let mut expanded_by_word_count: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut subject_directive_context_tokens = HashSet::new();
     let mut subject_slot_phrases = Vec::new();
@@ -545,38 +537,22 @@ pub(super) fn build_index(
             &mut seen_directive_slots,
             encoder,
         );
-        let expansions = expand_node(node);
         let (root_id, root_priority) = node_id_and_priority(node);
-        for expansion in expansions {
-            let phrase_parts = expansion.phrase_parts;
-            let phrase = phrase_parts.join(" ");
-            let phrase_no_spaces: String = phrase_parts.join("");
-            let phoneme_key = encoder.encode(&phrase_no_spaces);
-            let phoneme_len = phoneme_key.chars().count();
-            let word_count = phrase_parts.len();
+        visit_expansions(node, &mut |expansion| {
             let expanded_idx = expanded_phrases.len();
             expanded_by_word_count
-                .entry(word_count)
+                .entry(expansion.phrase_parts.len())
                 .or_default()
                 .push(expanded_idx);
-            expanded_phrases.push(ExpandedPhrase {
-                phrase,
-                phrase_no_spaces,
-                phoneme_key,
-                phoneme_len,
-                root_id: root_id.clone(),
+            expanded_phrases.push(phrase_storage.insert(
+                &root_id,
                 root_priority,
-                leaf_ids: expansion.leaf_ids,
-                leaf_phrases: expansion
-                    .leaf_phrases
-                    .iter()
-                    .map(|tokens| PreparedPhrase::new(tokens.join(" "), tokens.len(), encoder))
-                    .collect(),
-                word_count,
-                reject_subject_context_outside_span: expansion.reject_subject_context_outside_span,
-            });
-        }
+                expansion,
+                encoder,
+            ));
+        });
     }
+
     // Short "address everyone" aliases that the greedy expansion cannot
     // derive from the profile itself; Russian-specific.
     if lang == Language::Ru {
@@ -585,6 +561,7 @@ pub(super) fn build_index(
         add_exact_compound_alias(
             &mut expanded_phrases,
             &mut expanded_by_word_count,
+            &mut phrase_storage,
             encoder,
             ExactCompoundAlias {
                 phrase_parts: &["все", "за", "мной"],
@@ -598,6 +575,7 @@ pub(super) fn build_index(
         add_exact_compound_alias(
             &mut expanded_phrases,
             &mut expanded_by_word_count,
+            &mut phrase_storage,
             encoder,
             ExactCompoundAlias {
                 phrase_parts: &["все", "ко", "мне"],
@@ -620,6 +598,7 @@ pub(super) fn build_index(
 
     CommandIndex {
         expanded_phrases,
+        phrase_storage,
         expanded_by_word_count,
         subject_directive_context_tokens,
         subject_directive_context_alias_tokens,
@@ -640,16 +619,20 @@ struct ExactCompoundAlias {
 }
 
 fn add_exact_compound_alias(
-    expanded_phrases: &mut Vec<ExpandedPhrase>,
+    expanded_phrases: &mut Vec<IndexedPhrase>,
     expanded_by_word_count: &mut HashMap<usize, Vec<usize>>,
+    phrase_storage: &mut PhraseStorage,
     encoder: &dyn PhoneticEncoder,
     alias: ExactCompoundAlias,
 ) {
     if alias.leaf_ids.is_empty()
         || !alias.leaf_ids.iter().all(|leaf_id| {
-            expanded_phrases
-                .iter()
-                .any(|phrase| phrase.leaf_ids.iter().any(|id| id == leaf_id))
+            expanded_phrases.iter().any(|phrase| {
+                phrase_storage
+                    .leaf_ids(phrase)
+                    .iter()
+                    .any(|id| id == leaf_id)
+            })
         })
     {
         return;
@@ -660,43 +643,34 @@ fn add_exact_compound_alias(
         .iter()
         .map(|part| (*part).to_string())
         .collect();
-    let phrase = phrase_parts.join(" ");
     if expanded_phrases
         .iter()
-        .any(|expanded| expanded.root_id == alias.root_id && expanded.phrase == phrase)
+        .any(|phrase| phrase_storage.matches(phrase, alias.root_id, &phrase_parts))
     {
         return;
     }
 
-    let phrase_no_spaces = phrase_parts.join("");
-    let phoneme_key = encoder.encode(&phrase_no_spaces);
-    let phoneme_len = phoneme_key.chars().count();
-    let word_count = phrase_parts.len();
     let expanded_idx = expanded_phrases.len();
     expanded_by_word_count
-        .entry(word_count)
+        .entry(phrase_parts.len())
         .or_default()
         .push(expanded_idx);
-    expanded_phrases.push(ExpandedPhrase {
-        phrase,
-        phrase_no_spaces: phrase_no_spaces.clone(),
-        phoneme_key,
-        phoneme_len,
-        root_id: alias.root_id.to_string(),
-        root_priority: alias.root_priority,
-        leaf_ids: alias
-            .leaf_ids
-            .iter()
-            .map(|leaf_id| (*leaf_id).to_string())
-            .collect(),
+    let expansion = NodeExpansion {
+        phrase_parts,
+        leaf_ids: alias.leaf_ids.iter().map(|id| (*id).to_string()).collect(),
         leaf_phrases: alias
             .leaf_phrases
             .iter()
-            .map(|tokens| PreparedPhrase::new(tokens.join(" "), tokens.len(), encoder))
+            .map(|parts| parts.iter().map(|part| (*part).to_string()).collect())
             .collect(),
-        word_count,
         reject_subject_context_outside_span: alias.reject_subject_context_outside_span,
-    });
+    };
+    expanded_phrases.push(phrase_storage.insert(
+        alias.root_id,
+        alias.root_priority,
+        expansion,
+        encoder,
+    ));
 }
 
 #[cfg(test)]

@@ -80,6 +80,13 @@ impl GatedCommandAnalyzer {
 }
 
 impl CommandAnalyzer for GatedCommandAnalyzer {
+    fn prepare_profile(
+        &self,
+        nodes: &[mech_comm_domain::CommandNode],
+    ) -> mech_comm_domain::AppResult<Box<dyn super::command_analyzer::PreparedCommandIndex>> {
+        self.inner.prepare_profile(nodes)
+    }
+
     fn analyze_all(&self, words: &[String]) -> CommandAnalysis {
         let mut result = self.inner.analyze_all(words);
         result.compound.retain(|cmd| {

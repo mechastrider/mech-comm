@@ -296,7 +296,9 @@
       "category": "Mod commands",
       "phrase_variations": [
         "call fighter",
-        "request fighter"
+        "request fighter",
+        "call interceptor",
+        "request interceptor"
       ],
       "priority": 0,
       "action": {
@@ -312,12 +314,87 @@
       "phrase_variations": [
         "recall fighter",
         "fighter return to base",
-        "fighter return to the base"
+        "fighter return to the base",
+        "recall interceptor",
+        "interceptor return to base",
+        "interceptor return to the base"
       ],
       "priority": 0,
       "action": {
         "type": "key_press",
         "key": "numpad3"
+      }
+    },
+    {
+      "name": "call_multi_role",
+      "title": "Call multi role",
+      "description": "Call Multi-Role support (Coyote’s Mission Pack).",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "call multi role",
+        "request multi role",
+        "call multirole",
+        "request multirole"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad4"
+      }
+    },
+    {
+      "name": "recall_multi_role",
+      "title": "Recall multi role",
+      "description": "Recall aircraft support by pressing its call key again.",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "recall multi role",
+        "multi role return to base",
+        "multi role return to the base",
+        "recall multirole",
+        "multirole return to base",
+        "multirole return to the base"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad4"
+      }
+    },
+    {
+      "name": "call_striker",
+      "title": "Call striker",
+      "description": "Call Striker support (Coyote’s Mission Pack).",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "call striker",
+        "request striker",
+        "call bomber",
+        "request bomber"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad5"
+      }
+    },
+    {
+      "name": "recall_striker",
+      "title": "Recall striker",
+      "description": "Recall aircraft support by pressing its call key again.",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "recall striker",
+        "striker return to base",
+        "striker return to the base",
+        "recall bomber",
+        "bomber return to base",
+        "bomber return to the base"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad5"
       }
     },
     {

@@ -1,3 +1,5 @@
+import { ProfileLoadCard } from "./ProfileLoadCard";
+import { profileIsLoading } from "../types";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -135,6 +137,7 @@ function WizardBody({
   pickLanguage: (code: LangCode) => void;
 }) {
   const { t } = useI18n();
+  const [pendingProfile, setPendingProfile] = useState<{ id: string; generation: number } | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [profileId, setProfileId] = useState<string | null>(
     snap.selected_profile,
@@ -165,22 +168,14 @@ function WizardBody({
     const apply = snap.settings_apply_status;
     if (apply.generation !== pendingApplyGeneration) return;
     if (apply.state === "Applied") {
-      if (!profileId) return;
-      let active = true;
-      changeProfile(profileId)
-        .then(() => {
-          if (!active) return;
-          setPendingApplyGeneration(null);
-          setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
-        })
-        .catch((e) => {
-          if (!active) return;
-          setPendingApplyGeneration(null);
-          console.error("change_profile after apply failed", e);
-        });
-      return () => {
-        active = false;
-      };
+      if (!profileId || profileIsLoading(snap)) return;
+      const generation = snap.profile_load.generation + 1;
+      setPendingApplyGeneration(null);
+      setPendingProfile({ id: profileId, generation });
+      changeProfile(profileId).catch((e) => {
+        setPendingProfile(null);
+        console.error("change_profile after apply failed", e);
+      });
     } else if (typeof apply.state === "object" && "Failed" in apply.state) {
       setPendingApplyGeneration(null);
     }
@@ -190,6 +185,7 @@ function WizardBody({
     setStepIdx,
     snap.settings_apply_status.generation,
     snap.settings_apply_status.state,
+    snap.profile_load.phase,
     step,
   ]);
 
@@ -276,6 +272,16 @@ function WizardBody({
     setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
   };
 
+  useEffect(() => {
+    if (!pendingProfile || profileIsLoading(snap) || snap.profile_load.generation < pendingProfile.generation) return;
+    if (snap.profile_load.phase === "ready" && snap.selected_profile === pendingProfile.id) {
+      setPendingProfile(null);
+      setStepIdx((i) => Math.min(i + 1, STEPS.length - 1));
+    } else if (snap.profile_load.phase === "error") {
+      setPendingProfile(null);
+    }
+  }, [pendingProfile, snap.profile_load.phase, snap.profile_load.generation, snap.selected_profile]);
+
   const goBack = () => {
     if (step === "voice") teardownVoice();
     setStepIdx((i) => Math.max(i - 1, 0));
@@ -285,7 +291,7 @@ function WizardBody({
   const modelsReady =
     snap.stt_model_status === "Ready" && snap.vad_model_status === "Ready";
   const applyReady = snap.settings_apply_status.state === "Applied";
-  const profileReady = profileId !== null && snap.selected_profile === profileId;
+  const profileReady = profileId !== null && snap.selected_profile === profileId && !profileIsLoading(snap) && snap.profile_load.phase === "ready";
   const finishDisabled =
     isLast && (!modelsReady || !applyReady || !profileReady || snap.apply_running);
   const nextDisabled =
@@ -294,6 +300,7 @@ function WizardBody({
       (!modelsReady ||
         !profileId ||
         pendingApplyGeneration !== null ||
+        pendingProfile !== null || profileIsLoading(snap) ||
         snap.apply_running));
   const blockedHint = wizardBlockedHint(t, {
     step,
@@ -368,11 +375,15 @@ function WizardBody({
         />
       )}
       {step === "profile" && (
+        <>
+        <ProfileLoadCard snap={snap} />
         <ProfileStep
           profiles={profiles}
           profileId={profileId}
           setProfileId={setProfileId}
+          disabled={snap.apply_running || profileIsLoading(snap) || pendingProfile !== null || pendingApplyGeneration !== null}
         />
+        </>
       )}
       {step === "voice" && (
         <VoiceStep snap={snap} lang={lang} watermark={watermark.current} />
@@ -456,7 +467,9 @@ function ProfileStep({
   profiles,
   profileId,
   setProfileId,
+  disabled,
 }: {
+  disabled: boolean;
   profiles: ProfileSummary[];
   profileId: string | null;
   setProfileId: (id: string) => void;
@@ -473,6 +486,7 @@ function ProfileStep({
             <input
               type="radio"
               name="wizard-profile"
+              disabled={disabled}
               checked={profileId === p.id}
               onChange={() => setProfileId(p.id)}
             />

@@ -44,7 +44,51 @@ fn language_switch_rebuilds_index_with_new_encoder() {
         .index
         .expanded_phrases
         .iter()
-        .any(|p| p.phoneme_key == "atakmytarget"));
+        .any(|p| p.phoneme_key.as_ref() == "atakmytarget"));
+}
+
+#[test]
+fn combined_analysis_preserves_prepared_language_until_next_activation() {
+    use mech_comm_application::dto::CommandExecutionGateConfig;
+    use mech_comm_application::ports::GatedCommandAnalyzer;
+
+    let nodes = vec![CommandNode::leaf(
+        "attack",
+        vec!["attack my target".into()],
+        CommandAction::key_press("f1"),
+        1,
+        "",
+    )
+    .unwrap()];
+    let language = LanguageHandle::new(Language::En);
+    let analyzer = Arc::new(PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(nodes.clone())),
+        language.clone(),
+        4,
+        0.70,
+        8,
+        5,
+        3,
+    ));
+    let gate = GatedCommandAnalyzer::new(analyzer.clone(), CommandExecutionGateConfig::default());
+    gate.prepare_profile(&nodes).unwrap().activate();
+    let words = vec!["attack".into(), "my".into(), "target".into()];
+    let expected = gate.analyze_all(&words);
+    assert_eq!(expected.flat[0].schema_id, "attack");
+
+    language.set(Language::Ru);
+    assert_eq!(gate.analyze_all(&words), expected);
+    assert_eq!(
+        analyzer.cache.read().unwrap().fingerprint,
+        fingerprint_for(&nodes, Language::En)
+    );
+
+    gate.prepare_profile(&nodes).unwrap().activate();
+    assert_eq!(gate.analyze_all(&words).flat[0].schema_id, "attack");
+    assert_eq!(
+        analyzer.cache.read().unwrap().fingerprint,
+        fingerprint_for(&nodes, Language::Ru)
+    );
 }
 
 #[test]
@@ -77,7 +121,8 @@ fn expand_and_build_index_for_sequence() {
     assert!(index
         .expanded_phrases
         .iter()
-        .any(|p| p.phrase == "отряд атакуй"));
+        .enumerate()
+        .any(|(i, _)| index.expanded_phrase(i).phrase == "отряд атакуй"));
 }
 
 #[test]
@@ -170,7 +215,12 @@ fn retrieve_top_candidates_prefers_higher_similarity_then_priority() {
         2,
     );
     assert_eq!(top.len(), 2);
-    assert_eq!(index.expanded_phrases[top[0].expanded_idx].leaf_ids[0], "b");
+    assert_eq!(
+        index
+            .phrase_storage
+            .leaf_ids(&index.expanded_phrases[top[0].expanded_idx])[0],
+        "b"
+    );
 }
 
 #[test]
@@ -246,11 +296,21 @@ fn optimized_retrieval_matches_bruteforce_order() {
 
     let optimized_ids: Vec<&str> = optimized
         .iter()
-        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .map(|candidate| {
+            index
+                .phrase_storage
+                .leaf_ids(&index.expanded_phrases[candidate.expanded_idx])[0]
+                .as_str()
+        })
         .collect();
     let brute_ids: Vec<&str> = brute
         .iter()
-        .map(|candidate| index.expanded_phrases[candidate.expanded_idx].leaf_ids[0].as_str())
+        .map(|candidate| {
+            index
+                .phrase_storage
+                .leaf_ids(&index.expanded_phrases[candidate.expanded_idx])[0]
+                .as_str()
+        })
         .collect();
 
     assert_eq!(optimized_ids, brute_ids);
@@ -352,7 +412,8 @@ fn profile_edit_rebuilds_prepared_index() {
     assert!(analyzer.analyze(&["огонь".into()]).is_empty());
     assert_eq!(analyzer.analyze(&["маскировка".into()]).len(), 1);
     let cache = analyzer.cache.read().unwrap();
-    let leaf = &cache.index.expanded_phrases[0].leaf_phrases[0];
+    let expanded = cache.index.expanded_phrase(0);
+    let leaf = expanded.leaf_phrases[0];
     assert_eq!(leaf.text, "маскировка");
     assert_eq!(leaf.phonemes, RussianPhoneticEncoder.encode("маскировка"));
 }
@@ -457,6 +518,7 @@ fn prepared_partition_matches_uncached_reference() {
                 .iter()
                 .map(|leaf| PreparedPhrase::new(leaf.join(" "), leaf.len(), encoder))
                 .collect();
+            let prepared: Vec<_> = prepared.iter().collect();
             for text in [
                 phrases.join(" "),
                 phrases.join(""),

@@ -27,6 +27,8 @@
       "../../profiles/mw5mercs_modded.default.en.json": "profiles/mw5mercs_modded.default.en.json",
       "../../profiles/mw5clans.default.ru.json": "profiles/mw5clans.default.ru.json",
       "../../profiles/mw5clans.default.en.json": "profiles/mw5clans.default.en.json",
+      "../../profiles/mw5clans_gb.default.ru.json": "profiles/mw5clans_gb.default.ru.json",
+      "../../profiles/mw5clans_gb.default.en.json": "profiles/mw5clans_gb.default.en.json",
       "../../profiles/mw5clans_wot.default.ru.json": "profiles/mw5clans_wot.default.ru.json",
       "../../profiles/mw5clans_wot.default.en.json": "profiles/mw5clans_wot.default.en.json",
       "../../config.example.yaml": "config.example.yaml",

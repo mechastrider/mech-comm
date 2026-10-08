@@ -170,6 +170,27 @@ fn test_controller_with_parts(
     apply_job: ApplyJob,
     audio: Arc<Mutex<dyn AudioCapture>>,
 ) -> UiController {
+    test_controller_with_services(view_state, apply_job, audio, Arc::new(NoopAnalyzer))
+}
+
+pub(crate) fn test_controller_with_analyzer(
+    view_state: Arc<SharedViewState>,
+    analyzer: Arc<dyn CommandAnalyzer>,
+) -> UiController {
+    test_controller_with_services(
+        view_state,
+        ApplyJob::default(),
+        Arc::new(Mutex::new(IdleAudio)),
+        analyzer,
+    )
+}
+
+fn test_controller_with_services(
+    view_state: Arc<SharedViewState>,
+    apply_job: ApplyJob,
+    audio: Arc<Mutex<dyn AudioCapture>>,
+    analyzer: Arc<dyn CommandAnalyzer>,
+) -> UiController {
     let sink = Arc::new(RecordingSink);
     let stt: Arc<Mutex<Box<dyn SttEngine>>> = Arc::new(Mutex::new(Box::new(NoopStt)));
     let settings = Arc::new(SettingsUseCase::new(
@@ -189,7 +210,7 @@ fn test_controller_with_parts(
     let voice_input_enabled = Arc::new(AtomicBool::new(true));
     let execute_uc = Arc::new(ExecuteCommandUseCase::new(
         Arc::new(NoopKeyboard),
-        Arc::new(NoopAnalyzer),
+        analyzer,
         sink.clone(),
         Arc::new(RwLock::new(vec![])),
         ExecuteCommandOptions::default(),

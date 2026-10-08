@@ -188,6 +188,7 @@ pub fn refresh_initial(state: State<'_, AppState>) {
 pub fn tick(state: State<'_, AppState>) {
     state.controller.tick_settings_persist(now_secs());
     state.controller.poll_apply_job();
+    state.controller.poll_profile_job();
     state.controller.refresh_metrics();
 }
 
