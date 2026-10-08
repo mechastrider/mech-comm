@@ -48,6 +48,50 @@ fn language_switch_rebuilds_index_with_new_encoder() {
 }
 
 #[test]
+fn combined_analysis_preserves_prepared_language_until_next_activation() {
+    use mech_comm_application::dto::CommandExecutionGateConfig;
+    use mech_comm_application::ports::GatedCommandAnalyzer;
+
+    let nodes = vec![CommandNode::leaf(
+        "attack",
+        vec!["attack my target".into()],
+        CommandAction::key_press("f1"),
+        1,
+        "",
+    )
+    .unwrap()];
+    let language = LanguageHandle::new(Language::En);
+    let analyzer = Arc::new(PhoneticCommandAnalyzerV3::new(
+        Arc::new(RwLock::new(nodes.clone())),
+        language.clone(),
+        4,
+        0.70,
+        8,
+        5,
+        3,
+    ));
+    let gate = GatedCommandAnalyzer::new(analyzer.clone(), CommandExecutionGateConfig::default());
+    gate.prepare_profile(&nodes).unwrap().activate();
+    let words = vec!["attack".into(), "my".into(), "target".into()];
+    let expected = gate.analyze_all(&words);
+    assert_eq!(expected.flat[0].schema_id, "attack");
+
+    language.set(Language::Ru);
+    assert_eq!(gate.analyze_all(&words), expected);
+    assert_eq!(
+        analyzer.cache.read().unwrap().fingerprint,
+        fingerprint_for(&nodes, Language::En)
+    );
+
+    gate.prepare_profile(&nodes).unwrap().activate();
+    assert_eq!(gate.analyze_all(&words).flat[0].schema_id, "attack");
+    assert_eq!(
+        analyzer.cache.read().unwrap().fingerprint,
+        fingerprint_for(&nodes, Language::Ru)
+    );
+}
+
+#[test]
 fn expand_and_build_index_for_sequence() {
     let seq = CommandNode::sequence(
         "order",
@@ -339,4 +383,169 @@ fn normalize_folds_yo_to_e() {
     let b = PhoneticCommandAnalyzerV3::normalize_source_text("Черда дает копье");
     assert_eq!(a, b);
     assert!(!a.contains('ё'));
+}
+
+#[test]
+fn profile_edit_rebuilds_prepared_index() {
+    let node = |phrase: &str| {
+        CommandNode::leaf(
+            "action",
+            vec![phrase.into()],
+            CommandAction::key_press("f1"),
+            1,
+            "",
+        )
+        .unwrap()
+    };
+    let nodes = Arc::new(RwLock::new(vec![node("огонь")]));
+    let analyzer = PhoneticCommandAnalyzerV3::new(
+        nodes.clone(),
+        LanguageHandle::new(Language::Ru),
+        4,
+        0.70,
+        8,
+        5,
+        3,
+    );
+    assert_eq!(analyzer.analyze(&["огонь".into()]).len(), 1);
+    *nodes.write().unwrap() = vec![node("маскировка")];
+    assert!(analyzer.analyze(&["огонь".into()]).is_empty());
+    assert_eq!(analyzer.analyze(&["маскировка".into()]).len(), 1);
+    let cache = analyzer.cache.read().unwrap();
+    let expanded = cache.index.expanded_phrase(0);
+    let leaf = expanded.leaf_phrases[0];
+    assert_eq!(leaf.text, "маскировка");
+    assert_eq!(leaf.phonemes, RussianPhoneticEncoder.encode("маскировка"));
+}
+
+#[test]
+fn confusion_buckets_preserve_full_scan_match_order() {
+    use super::confusion::{confusion_patterns, slot_subject_confusion_patterns};
+    for lang in [Language::Ru, Language::En] {
+        for patterns in [
+            confusion_patterns(lang),
+            slot_subject_confusion_patterns(lang),
+        ] {
+            let indexed = ConfusionIndex::new(patterns);
+            for pattern in patterns {
+                let tokens: Vec<_> = pattern
+                    .from
+                    .iter()
+                    .chain(pattern.from.iter())
+                    .copied()
+                    .collect();
+                for start in 0..tokens.len() {
+                    let matches = |p: &&super::confusion::SttConfusionPattern| {
+                        tokens[start..].starts_with(p.from)
+                    };
+                    let reference: Vec<_> = patterns
+                        .iter()
+                        .filter(matches)
+                        .map(|p| (p.from, p.to))
+                        .collect();
+                    let actual: Vec<_> = indexed
+                        .starting_with(tokens[start])
+                        .iter()
+                        .copied()
+                        .filter(matches)
+                        .map(|p| (p.from, p.to))
+                        .collect();
+                    assert_eq!(actual, reference, "{tokens:?} at {start}");
+                }
+            }
+            assert!(indexed.starting_with("unknown").is_empty());
+        }
+    }
+}
+
+#[test]
+fn prepared_partition_matches_uncached_reference() {
+    fn reference(
+        tokens: &[&str],
+        leaves: &[Vec<String>],
+        encoder: &dyn PhoneticEncoder,
+    ) -> Option<LeafPartitionScore> {
+        if leaves.is_empty() {
+            return tokens.is_empty().then_some(LeafPartitionScore {
+                similarity_sum: 0.0,
+                min_similarity: 1.0,
+                completeness_sum: 0.0,
+            });
+        }
+        if tokens.len() < leaves.len() {
+            return None;
+        }
+        let leaf_len = leaves[0].len().max(1);
+        let max_len = (tokens.len() - leaves.len() + 1).min(leaf_len + 2);
+        let mut best: Option<LeafPartitionScore> = None;
+        for len in 1..=max_len {
+            let input = tokens[..len].join(" ");
+            let leaf = leaves[0].join(" ");
+            let similarity = levenshtein_similarity(&input, &leaf).max(levenshtein_similarity(
+                &encoder.encode(&input),
+                &encoder.encode(&leaf),
+            ));
+            let Some(rest) = reference(&tokens[len..], &leaves[1..], encoder) else {
+                continue;
+            };
+            let candidate = LeafPartitionScore {
+                similarity_sum: similarity + rest.similarity_sum,
+                min_similarity: similarity.min(rest.min_similarity),
+                completeness_sum: (len.min(leaf_len) as f32 / leaf_len as f32).clamp(0.0, 1.0)
+                    + rest.completeness_sum,
+            };
+            if best.is_none_or(|old| candidate.similarity_sum > old.similarity_sum) {
+                best = Some(candidate);
+            }
+        }
+        best
+    }
+    for encoder in [
+        &RussianPhoneticEncoder as &dyn PhoneticEncoder,
+        &EnglishPhoneticEncoder,
+    ] {
+        for phrases in [
+            vec!["весь отряд", "атакуй"],
+            vec!["альфа", "браво", "за мной"],
+            vec!["alpha", "attack knight"],
+            vec!["night watch", "follow me"],
+        ] {
+            let leaves: Vec<Vec<String>> = phrases
+                .iter()
+                .map(|text| text.split_whitespace().map(String::from).collect())
+                .collect();
+            let prepared: Vec<_> = leaves
+                .iter()
+                .map(|leaf| PreparedPhrase::new(leaf.join(" "), leaf.len(), encoder))
+                .collect();
+            let prepared: Vec<_> = prepared.iter().collect();
+            for text in [
+                phrases.join(" "),
+                phrases.join(""),
+                "весь ответ а такую".into(),
+                "alpha atack knight".into(),
+                "night watch follow me please".into(),
+                String::new(),
+            ] {
+                let tokens: Vec<_> = text.split_whitespace().collect();
+                let expected = reference(&tokens, &leaves, encoder);
+                let mut input = InputSegments::new(&text, encoder);
+                let actual = PhoneticCommandAnalyzerV3::leaf_partition_score(
+                    0,
+                    0,
+                    &mut input,
+                    &prepared,
+                    &mut HashMap::new(),
+                );
+                let bits = |score: LeafPartitionScore| {
+                    (
+                        score.similarity_sum.to_bits(),
+                        score.min_similarity.to_bits(),
+                        score.completeness_sum.to_bits(),
+                    )
+                };
+                assert_eq!(actual.map(bits), expected.map(bits), "{text} / {phrases:?}");
+            }
+        }
+    }
 }

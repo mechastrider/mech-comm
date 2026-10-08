@@ -604,8 +604,8 @@ pub(super) fn build_index(
         subject_directive_context_alias_tokens,
         subject_slot_phrases,
         directive_slot_phrases,
-        confusion_patterns: confusion,
-        slot_subject_confusion_patterns: slot_subject_confusion_patterns(lang),
+        confusion_patterns: ConfusionIndex::new(confusion),
+        slot_subject_confusion_patterns: ConfusionIndex::new(slot_subject_confusion_patterns(lang)),
     }
 }
 

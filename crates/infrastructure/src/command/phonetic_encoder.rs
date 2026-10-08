@@ -178,17 +178,14 @@ pub fn levenshtein_similarity(s1: &str, s2: &str) -> f32 {
     }
     let (long, short) = if len1 >= len2 { (&c1, &c2) } else { (&c2, &c1) };
     let mut prev: Vec<usize> = (0..=short.len()).collect();
+    let mut curr = vec![0; short.len() + 1];
     for (i, ch1) in long.iter().enumerate() {
-        let mut curr = Vec::with_capacity(short.len() + 1);
-        curr.push(i + 1);
-        for ch2 in short.iter() {
+        curr[0] = i + 1;
+        for (j, ch2) in short.iter().enumerate() {
             let cost = if ch1 == ch2 { 0 } else { 1 };
-            let val = (prev[curr.len()] + 1)
-                .min(curr[curr.len() - 1] + 1)
-                .min(prev[curr.len() - 1] + cost);
-            curr.push(val);
+            curr[j + 1] = (prev[j + 1] + 1).min(curr[j] + 1).min(prev[j] + cost);
         }
-        prev = curr;
+        std::mem::swap(&mut prev, &mut curr);
     }
     let dist = *prev.last().unwrap();
     1.0 - dist as f32 / max_len as f32
@@ -197,6 +194,42 @@ pub fn levenshtein_similarity(s1: &str, s2: &str) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference_similarity(left: &str, right: &str) -> f32 {
+        let left: Vec<char> = left.chars().collect();
+        let right: Vec<char> = right.chars().collect();
+        let max_len = left.len().max(right.len());
+        if max_len == 0 {
+            return 1.0;
+        }
+        let mut distances = vec![vec![0; right.len() + 1]; left.len() + 1];
+        for (i, row) in distances.iter_mut().enumerate() {
+            row[0] = i;
+        }
+        for (j, value) in distances[0].iter_mut().enumerate() {
+            *value = j;
+        }
+        for (i, a) in left.iter().enumerate() {
+            for (j, b) in right.iter().enumerate() {
+                distances[i + 1][j + 1] = (distances[i][j + 1] + 1)
+                    .min(distances[i + 1][j] + 1)
+                    .min(distances[i][j] + usize::from(a != b));
+            }
+        }
+        1.0 - distances[left.len()][right.len()] as f32 / max_len as f32
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn reused_rows_preserve_unicode_distance(
+            left in proptest::collection::vec(proptest::prelude::any::<char>(), 0..24),
+            right in proptest::collection::vec(proptest::prelude::any::<char>(), 0..24),
+        ) {
+            let left: String = left.into_iter().collect();
+            let right: String = right.into_iter().collect();
+            proptest::prop_assert_eq!(levenshtein_similarity(&left, &right).to_bits(), reference_similarity(&left, &right).to_bits());
+        }
+    }
 
     #[test]
     fn russian_encode_vowels() {

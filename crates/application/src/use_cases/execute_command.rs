@@ -136,20 +136,21 @@ impl ExecuteCommandUseCase {
         let final_to_analysis_ms = final_enqueued_at.map(|at| at.elapsed().as_millis() as u64);
         let words: Vec<String> = text.split_whitespace().map(String::from).collect();
         let compound_started = Instant::now();
-        let compounds = self.filter_overlapping_compounds(self.analyzer.analyze_compound(&words));
+        let analysis = self.analyzer.analyze_all(&words);
+        let compounds = self.filter_overlapping_compounds(analysis.compound);
         let compound_us = compound_started.elapsed().as_micros() as u64;
         let compound_spans: Vec<(usize, usize)> = compounds.iter().map(|c| c.word_span).collect();
 
         let flat_started = Instant::now();
-        let flat = self.analyzer.analyze(&words);
-        let flat_us = flat_started.elapsed().as_micros() as u64;
-        let flat_filtered: Vec<RecognizedCommand> = flat
+        let flat_filtered: Vec<RecognizedCommand> = analysis
+            .flat
             .into_iter()
             .filter(|r| match r.word_span {
                 None => true,
                 Some(span) => !compound_spans.iter().any(|cs| spans_overlap(span, *cs)),
             })
             .collect();
+        let flat_us = flat_started.elapsed().as_micros() as u64;
 
         #[derive(Clone)]
         enum RunKind {
