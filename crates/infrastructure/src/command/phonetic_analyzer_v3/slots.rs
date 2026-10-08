@@ -215,7 +215,10 @@ impl PhoneticCommandAnalyzerV3 {
                 continue;
             }
 
-            for pattern in index.slot_subject_confusion_patterns {
+            for pattern in index
+                .slot_subject_confusion_patterns
+                .starting_with(&tokens[start])
+            {
                 let end = start + pattern.from.len();
                 if end > tokens.len() {
                     continue;

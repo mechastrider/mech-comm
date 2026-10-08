@@ -17,7 +17,7 @@ pub mod vad;
 
 pub use audio_capture::AudioCapture;
 pub use clock::{Clock, SystemClock};
-pub use command_analyzer::CommandAnalyzer;
+pub use command_analyzer::{CommandAnalysis, CommandAnalyzer};
 pub use config_repository::ConfigRepository;
 pub use event_sink::EventSink;
 pub use gated_command_analyzer::GatedCommandAnalyzer;

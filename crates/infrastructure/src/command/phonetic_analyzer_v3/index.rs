@@ -567,7 +567,11 @@ pub(super) fn build_index(
                 root_id: root_id.clone(),
                 root_priority,
                 leaf_ids: expansion.leaf_ids,
-                leaf_phrases: expansion.leaf_phrases,
+                leaf_phrases: expansion
+                    .leaf_phrases
+                    .iter()
+                    .map(|tokens| PreparedPhrase::new(tokens.join(" "), tokens.len(), encoder))
+                    .collect(),
                 word_count,
                 reject_subject_context_outside_span: expansion.reject_subject_context_outside_span,
             });
@@ -621,8 +625,8 @@ pub(super) fn build_index(
         subject_directive_context_alias_tokens,
         subject_slot_phrases,
         directive_slot_phrases,
-        confusion_patterns: confusion,
-        slot_subject_confusion_patterns: slot_subject_confusion_patterns(lang),
+        confusion_patterns: ConfusionIndex::new(confusion),
+        slot_subject_confusion_patterns: ConfusionIndex::new(slot_subject_confusion_patterns(lang)),
     }
 }
 
@@ -688,7 +692,7 @@ fn add_exact_compound_alias(
         leaf_phrases: alias
             .leaf_phrases
             .iter()
-            .map(|phrase| phrase.iter().map(|part| (*part).to_string()).collect())
+            .map(|tokens| PreparedPhrase::new(tokens.join(" "), tokens.len(), encoder))
             .collect(),
         word_count,
         reject_subject_context_outside_span: alias.reject_subject_context_outside_span,
