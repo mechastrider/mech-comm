@@ -109,7 +109,9 @@ pub enum DiagnosticEvent {
     CommandAnalysis {
         utterance_id: Option<u64>,
         word_count: usize,
+        /// Combined analysis and compound overlap filtering (legacy field name).
         compound_us: u64,
+        /// Flat overlap filtering after the combined analysis.
         flat_us: u64,
         total_us: u64,
         matched_count: usize,

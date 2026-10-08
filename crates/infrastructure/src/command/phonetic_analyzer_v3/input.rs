@@ -192,7 +192,7 @@ impl PhoneticCommandAnalyzerV3 {
         let mut variants = Vec::new();
 
         for start in 0..tokens.len() {
-            for pattern in index.confusion_patterns {
+            for pattern in index.confusion_patterns.starting_with(&tokens[start]) {
                 let end = start + pattern.from.len();
                 if end > tokens.len() {
                     continue;

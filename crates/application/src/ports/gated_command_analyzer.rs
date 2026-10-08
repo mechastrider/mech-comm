@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::dto::CommandExecutionGateConfig;
 
-use super::CommandAnalyzer;
+use super::{CommandAnalysis, CommandAnalyzer};
 
 pub struct GatedCommandAnalyzer {
     inner: Arc<dyn CommandAnalyzer>,
@@ -80,6 +80,22 @@ impl GatedCommandAnalyzer {
 }
 
 impl CommandAnalyzer for GatedCommandAnalyzer {
+    fn analyze_all(&self, words: &[String]) -> CommandAnalysis {
+        let mut result = self.inner.analyze_all(words);
+        result.compound.retain(|cmd| {
+            let schema_ids: Vec<&str> = cmd
+                .matched_leaves
+                .iter()
+                .map(|leaf| leaf.schema_id.as_str())
+                .collect();
+            self.allows_span(words.len(), Some(cmd.word_span), &schema_ids)
+        });
+        result
+            .flat
+            .retain(|cmd| self.allows_span(words.len(), cmd.word_span, &[cmd.schema_id.as_str()]));
+        result
+    }
+
     fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand> {
         self.inner
             .analyze(words)
@@ -386,5 +402,47 @@ mod tests {
         let result = gated.analyze_compound(&words);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].root_id, "root");
+    }
+
+    #[test]
+    fn combined_gate_matches_independent_views_for_mixed_results() {
+        struct Mixed(CommandAnalysis);
+        impl CommandAnalyzer for Mixed {
+            fn analyze(&self, _: &[String]) -> Vec<RecognizedCommand> {
+                self.0.flat.clone()
+            }
+            fn analyze_compound(&self, _: &[String]) -> Vec<CompoundRecognizedCommand> {
+                self.0.compound.clone()
+            }
+        }
+        for enabled in [true, false] {
+            for min_words in [2, 8] {
+                let inner = Arc::new(Mixed(CommandAnalysis {
+                    flat: vec![
+                        RecognizedCommand::new_with_word_span("covered", 0.9, "a", Some((0, 3)))
+                            .unwrap(),
+                        RecognizedCommand::new_with_word_span("short", 0.9, "b", Some((3, 4)))
+                            .unwrap(),
+                        RecognizedCommand::new("missing_span", 0.9, "c").unwrap(),
+                    ],
+                    compound: vec![compound_with_span((0, 3)), compound_with_span((3, 4))],
+                }));
+                let gate = GatedCommandAnalyzer::new(
+                    inner,
+                    CommandExecutionGateConfig {
+                        enabled,
+                        long_utterance_min_words: min_words,
+                        min_coverage_ratio: 0.65,
+                        max_extra_words: 3,
+                    },
+                );
+                let words = make_words("one two three four");
+                let expected = CommandAnalysis {
+                    compound: gate.analyze_compound(&words),
+                    flat: gate.analyze(&words),
+                };
+                assert_eq!(gate.analyze_all(&words), expected);
+            }
+        }
     }
 }

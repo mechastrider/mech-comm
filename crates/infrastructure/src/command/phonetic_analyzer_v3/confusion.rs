@@ -1,6 +1,31 @@
+use std::collections::HashMap;
+
 pub(super) struct SttConfusionPattern {
     pub(super) from: &'static [&'static str],
     pub(super) to: &'static [&'static str],
+}
+
+pub(super) struct ConfusionIndex {
+    by_first_token: HashMap<&'static str, Vec<&'static SttConfusionPattern>>,
+}
+
+impl ConfusionIndex {
+    pub(super) fn new(patterns: &'static [SttConfusionPattern]) -> Self {
+        let mut by_first_token: HashMap<_, Vec<_>> = HashMap::new();
+        for pattern in patterns {
+            if let Some(&first) = pattern.from.first() {
+                by_first_token.entry(first).or_default().push(pattern);
+            }
+        }
+        Self { by_first_token }
+    }
+
+    pub(super) fn starting_with(&self, token: &str) -> &[&'static SttConfusionPattern] {
+        self.by_first_token
+            .get(token)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
 }
 
 pub(super) const STT_CONFUSION_PATTERNS: &[SttConfusionPattern] = &[

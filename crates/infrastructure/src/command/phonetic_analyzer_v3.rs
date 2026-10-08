@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
 
 use mech_comm_application::dto::{Language, LanguageHandle};
-use mech_comm_application::ports::CommandAnalyzer;
+use mech_comm_application::ports::{CommandAnalysis, CommandAnalyzer};
 use mech_comm_domain::{CommandNode, CompoundRecognizedCommand, RecognizedCommand};
 
 use super::phonetic_encoder::{
@@ -15,6 +15,7 @@ mod config;
 mod confusion;
 mod index;
 mod input;
+mod prepared;
 mod scoring;
 mod slots;
 
@@ -22,8 +23,9 @@ mod slots;
 mod tests;
 
 use config::*;
-use confusion::SttConfusionPattern;
+use confusion::ConfusionIndex;
 use index::{build_index, fingerprint_nodes};
+use prepared::{InputSegments, PreparedPhrase};
 
 /// RU and EN filler lists coexist safely: their alphabets never overlap
 /// within one utterance's tokens.
@@ -114,7 +116,7 @@ struct ExpandedPhrase {
     root_id: String,
     root_priority: u32,
     leaf_ids: Vec<String>,
-    leaf_phrases: Vec<Vec<String>>,
+    leaf_phrases: Vec<PreparedPhrase>,
     word_count: usize,
     reject_subject_context_outside_span: bool,
 }
@@ -126,8 +128,8 @@ struct CommandIndex {
     subject_directive_context_alias_tokens: HashSet<String>,
     subject_slot_phrases: Vec<SlotPhrase>,
     directive_slot_phrases: Vec<SlotPhrase>,
-    confusion_patterns: &'static [SttConfusionPattern],
-    slot_subject_confusion_patterns: &'static [SttConfusionPattern],
+    confusion_patterns: ConfusionIndex,
+    slot_subject_confusion_patterns: ConfusionIndex,
 }
 
 struct IndexCache {
@@ -314,15 +316,17 @@ impl PhoneticCommandAnalyzerV3 {
     }
 
     fn ensure_index_current(&self) {
-        let snapshot = self.command_nodes.read().unwrap().clone();
+        let nodes = self.command_nodes.read().unwrap();
         let lang = self.language.get();
-        let fp = fingerprint_for(&snapshot, lang);
+        let fp = fingerprint_for(&nodes, lang);
         {
             let r = self.cache.read().unwrap();
             if r.fingerprint == fp {
                 return;
             }
         }
+        let snapshot = nodes.clone();
+        drop(nodes);
         let mut w = self.cache.write().unwrap();
         if w.fingerprint == fp {
             return;
@@ -495,21 +499,29 @@ impl PhoneticCommandAnalyzerV3 {
 }
 
 impl CommandAnalyzer for PhoneticCommandAnalyzerV3 {
-    fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand> {
+    fn analyze_all(&self, words: &[String]) -> CommandAnalysis {
         let output = self.analyze_inner(words);
-        if !output.compound.is_empty() {
-            return output
-                .compound
+        let flat = if output.compound.is_empty() {
+            output
+                .flat
                 .into_iter()
-                .flat_map(|c| c.matched_leaves)
-                .collect();
+                .filter(|c| c.confidence >= self.min_confidence)
+                .collect()
+        } else {
+            output
+                .compound
+                .iter()
+                .flat_map(|c| c.matched_leaves.iter().cloned())
+                .collect()
+        };
+        CommandAnalysis {
+            compound: output.compound,
+            flat,
         }
+    }
 
-        output
-            .flat
-            .into_iter()
-            .filter(|c| c.confidence >= self.min_confidence)
-            .collect()
+    fn analyze(&self, words: &[String]) -> Vec<RecognizedCommand> {
+        self.analyze_all(words).flat
     }
 
     fn analyze_compound(&self, words: &[String]) -> Vec<CompoundRecognizedCommand> {

@@ -170,22 +170,13 @@ impl PhoneticCommandAnalyzerV3 {
         scored
     }
 
-    pub(super) fn leaf_segment_similarity(
-        input_tokens: &[&str],
-        leaf_phrase: &[String],
-        encoder: &dyn PhoneticEncoder,
-    ) -> f32 {
-        if input_tokens.is_empty() || leaf_phrase.is_empty() {
+    pub(super) fn leaf_segment_similarity(input: &PreparedPhrase, leaf: &PreparedPhrase) -> f32 {
+        if input.word_count == 0 || leaf.word_count == 0 {
             return 0.0;
         }
 
-        let input_phrase = input_tokens.join(" ");
-        let leaf_phrase = leaf_phrase.join(" ");
-        let text_sim = levenshtein_similarity(&input_phrase, &leaf_phrase);
-        let phoneme_sim = levenshtein_similarity(
-            &encoder.encode(&input_phrase),
-            &encoder.encode(&leaf_phrase),
-        );
+        let text_sim = levenshtein_similarity(&input.text, &leaf.text);
+        let phoneme_sim = levenshtein_similarity(&input.phonemes, &leaf.phonemes);
         text_sim.max(phoneme_sim)
     }
 
@@ -200,13 +191,12 @@ impl PhoneticCommandAnalyzerV3 {
     pub(super) fn leaf_partition_score(
         leaf_idx: usize,
         token_idx: usize,
-        input_tokens: &[&str],
-        leaf_phrases: &[Vec<String>],
-        encoder: &dyn PhoneticEncoder,
+        input: &mut InputSegments<'_>,
+        leaf_phrases: &[PreparedPhrase],
         memo: &mut HashMap<(usize, usize), Option<LeafPartitionScore>>,
     ) -> Option<LeafPartitionScore> {
         if leaf_idx == leaf_phrases.len() {
-            return (token_idx == input_tokens.len()).then_some(LeafPartitionScore {
+            return (token_idx == input.len()).then_some(LeafPartitionScore {
                 similarity_sum: 0.0,
                 min_similarity: 1.0,
                 completeness_sum: 0.0,
@@ -218,33 +208,27 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         let leaves_after = leaf_phrases.len() - leaf_idx - 1;
-        if input_tokens.len().saturating_sub(token_idx) < leaves_after + 1 {
+        if input.len().saturating_sub(token_idx) < leaves_after + 1 {
             memo.insert((leaf_idx, token_idx), None);
             return None;
         }
 
-        let leaf_len = leaf_phrases[leaf_idx].len().max(1);
-        let remaining_limit = input_tokens.len() - token_idx - leaves_after;
+        let leaf_len = leaf_phrases[leaf_idx].word_count.max(1);
+        let remaining_limit = input.len() - token_idx - leaves_after;
         let max_segment_len = remaining_limit.min(leaf_len + 2);
         let mut best: Option<LeafPartitionScore> = None;
 
         for segment_len in 1..=max_segment_len {
             let segment_end = token_idx + segment_len;
             let segment_similarity = Self::leaf_segment_similarity(
-                &input_tokens[token_idx..segment_end],
+                input.get(token_idx, segment_end),
                 &leaf_phrases[leaf_idx],
-                encoder,
             );
             let segment_completeness = Self::leaf_segment_completeness(segment_len, leaf_len);
 
-            let Some(rest) = Self::leaf_partition_score(
-                leaf_idx + 1,
-                segment_end,
-                input_tokens,
-                leaf_phrases,
-                encoder,
-                memo,
-            ) else {
+            let Some(rest) =
+                Self::leaf_partition_score(leaf_idx + 1, segment_end, input, leaf_phrases, memo)
+            else {
                 continue;
             };
 
@@ -264,9 +248,8 @@ impl PhoneticCommandAnalyzerV3 {
     }
 
     pub(super) fn compound_leaf_support(
-        variation: &Variation,
         expanded: &ExpandedPhrase,
-        encoder: &dyn PhoneticEncoder,
+        input: &mut InputSegments<'_>,
     ) -> LeafSupport {
         if expanded.leaf_phrases.len() <= 1 {
             return LeafSupport {
@@ -276,8 +259,7 @@ impl PhoneticCommandAnalyzerV3 {
             };
         }
 
-        let input_tokens: Vec<&str> = variation.text.split_whitespace().collect();
-        if input_tokens.is_empty() || expanded.leaf_phrases.is_empty() {
+        if input.len() == 0 || expanded.leaf_phrases.is_empty() {
             return LeafSupport {
                 average_similarity: 0.0,
                 min_similarity: 0.0,
@@ -286,14 +268,9 @@ impl PhoneticCommandAnalyzerV3 {
         }
 
         let mut memo = HashMap::new();
-        let Some(partition_score) = Self::leaf_partition_score(
-            0,
-            0,
-            &input_tokens,
-            &expanded.leaf_phrases,
-            encoder,
-            &mut memo,
-        ) else {
+        let Some(partition_score) =
+            Self::leaf_partition_score(0, 0, input, &expanded.leaf_phrases, &mut memo)
+        else {
             return LeafSupport {
                 average_similarity: 0.0,
                 min_similarity: 0.0,
@@ -314,6 +291,7 @@ impl PhoneticCommandAnalyzerV3 {
         expanded: &ExpandedPhrase,
         phoneme_sim: f32,
         encoder: &dyn PhoneticEncoder,
+        input: &mut InputSegments<'_>,
     ) -> ScoreBreakdown {
         let text_sim =
             levenshtein_similarity(&variation.text_no_spaces, &expanded.phrase_no_spaces);
@@ -322,7 +300,7 @@ impl PhoneticCommandAnalyzerV3 {
         let max_words = var_words.max(cmd_words) as f32;
         let len_gap = var_words.abs_diff(cmd_words) as f32;
         let len_sim = (1.0 - len_gap / max_words).clamp(0.0, 1.0);
-        let leaf_support = Self::compound_leaf_support(variation, expanded, encoder);
+        let leaf_support = Self::compound_leaf_support(expanded, input);
         let has_structural_parts = expanded.leaf_phrases.len() > 1;
 
         let mut final_score = if has_structural_parts {
@@ -447,6 +425,7 @@ impl PhoneticCommandAnalyzerV3 {
         let mut retrieved_cache: HashMap<(String, usize), Vec<RetrievedCandidate>> = HashMap::new();
 
         for variation in variations {
+            let mut input = InputSegments::new(&variation.text, encoder);
             let cache_key = (variation.phonemes.clone(), variation.segment_count);
             let retrieved = if let Some(cached) = retrieved_cache.get(&cache_key) {
                 metrics.cache_hits += 1;
@@ -470,6 +449,7 @@ impl PhoneticCommandAnalyzerV3 {
                     expanded,
                     candidate.phoneme_similarity,
                     encoder,
+                    &mut input,
                 );
                 let scored = ScoredCandidate {
                     expanded_idx: candidate.expanded_idx,
@@ -656,6 +636,7 @@ impl PhoneticCommandAnalyzerV3 {
         let mut scored = Vec::new();
 
         for variation in variations {
+            let mut input = InputSegments::new(&variation.text, encoder);
             for candidate in Self::retrieve_top_candidates(
                 index,
                 &variation.phonemes,
@@ -668,6 +649,7 @@ impl PhoneticCommandAnalyzerV3 {
                     expanded,
                     candidate.phoneme_similarity,
                     encoder,
+                    &mut input,
                 );
                 scored.push(ScoredCandidate {
                     expanded_idx: candidate.expanded_idx,
