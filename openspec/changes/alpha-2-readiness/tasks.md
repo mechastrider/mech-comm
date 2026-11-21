@@ -1,0 +1,4 @@
+- [x] Isolate wizard execution, including system commands and queued finals.
+- [x] Stage model replacements and test cancellation, rollback and successful replacement.
+- [x] Pin and verify the Windows SDK and link production on desktop pull requests.
+- [x] Synchronize alpha.2 metadata and update operator acceptance checks.

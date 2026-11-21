@@ -36,6 +36,52 @@ impl HttpModelDownloader {
         Self::err("download cancelled")
     }
 
+    fn remove_model(path: &Path) -> std::io::Result<()> {
+        if path.is_dir() {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        }
+    }
+
+    fn recover_backup(target: &Path, backup: &Path) -> AppResult<()> {
+        if backup.exists() {
+            if target.exists() {
+                Self::remove_model(backup)
+            } else {
+                fs::rename(backup, target)
+            }
+            .map_err(|e| Self::err(format!("failed to recover previous model: {e}")))?;
+        }
+        Ok(())
+    }
+
+    fn install_prepared(
+        prepared: &Path,
+        target: &Path,
+        backup: &Path,
+        cancel: &AtomicBool,
+    ) -> AppResult<()> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Self::cancelled());
+        }
+        let replacing = target.exists();
+        if replacing {
+            fs::rename(target, backup)
+                .map_err(|e| Self::err(format!("failed to back up existing model: {e}")))?;
+        }
+        if let Err(err) = fs::rename(prepared, target) {
+            Self::recover_backup(target, backup)?;
+            return Err(Self::err(format!("failed to install model: {err}")));
+        }
+        if replacing {
+            if let Err(err) = Self::remove_model(backup) {
+                tracing::warn!(%err, "could not remove previous model backup");
+            }
+        }
+        Ok(())
+    }
+
     fn fetch_to_file(
         spec: &ModelDownloadSpec,
         part_path: &Path,
@@ -240,6 +286,18 @@ impl ModelDownloader for HttpModelDownloader {
         fs::create_dir_all(&downloads_dir)
             .map_err(|e| Self::err(format!("failed to create downloads dir: {e}")))?;
 
+        // Each application instance shares the same staging and rollback paths.
+        let lock = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(downloads_dir.join(format!("{}.lock", spec.id)))
+            .map_err(|e| Self::err(format!("failed to open model download lock: {e}")))?;
+        lock.try_lock()
+            .map_err(|e| Self::err(format!("cannot lock model download: {e}")))?;
+        let target = models_dir.join(spec.target_name);
+        let backup = downloads_dir.join(format!("{}.previous", spec.id));
+        Self::recover_backup(&target, &backup)?;
         let part_path = downloads_dir.join(format!("{}.part", spec.id));
         let staging_dir = downloads_dir.join(format!("{}.staging", spec.id));
         let cleanup = |part: &Path, staging: &Path| {
@@ -251,38 +309,20 @@ impl ModelDownloader for HttpModelDownloader {
         let result = (|| -> AppResult<PathBuf> {
             Self::fetch_to_file(spec, &part_path, &on_progress, &cancel)?;
 
-            let target = models_dir.join(spec.target_name);
-            if target.exists() {
-                if target.is_dir() {
-                    fs::remove_dir_all(&target)
-                } else {
-                    fs::remove_file(&target)
-                }
-                .map_err(|e| Self::err(format!("failed to replace existing model: {e}")))?;
-            }
-
-            match spec.archive {
-                ArchiveKind::None => {
-                    fs::rename(&part_path, &target)
-                        .map_err(|e| Self::err(format!("failed to install model file: {e}")))?;
-                }
-                ArchiveKind::Zip => {
+            let prepared = match spec.archive {
+                ArchiveKind::None => part_path.clone(),
+                kind => {
                     fs::create_dir_all(&staging_dir)
                         .map_err(|e| Self::err(format!("failed to create staging dir: {e}")))?;
-                    Self::extract_zip(&part_path, &staging_dir, &on_progress, &cancel)?;
-                    let root = Self::extracted_model_root(&staging_dir)?;
-                    fs::rename(&root, &target)
-                        .map_err(|e| Self::err(format!("failed to install model dir: {e}")))?;
+                    if kind == ArchiveKind::Zip {
+                        Self::extract_zip(&part_path, &staging_dir, &on_progress, &cancel)?;
+                    } else {
+                        Self::extract_tar_bz2(&part_path, &staging_dir, &on_progress, &cancel)?;
+                    }
+                    Self::extracted_model_root(&staging_dir)?
                 }
-                ArchiveKind::TarBz2 => {
-                    fs::create_dir_all(&staging_dir)
-                        .map_err(|e| Self::err(format!("failed to create staging dir: {e}")))?;
-                    Self::extract_tar_bz2(&part_path, &staging_dir, &on_progress, &cancel)?;
-                    let root = Self::extracted_model_root(&staging_dir)?;
-                    fs::rename(&root, &target)
-                        .map_err(|e| Self::err(format!("failed to install model dir: {e}")))?;
-                }
-            }
+            };
+            Self::install_prepared(&prepared, &target, &backup, &cancel)?;
             Ok(target)
         })();
 
@@ -314,6 +354,32 @@ mod tests {
 
     fn noop_progress() -> ProgressCallback {
         Box::new(|_| {})
+    }
+
+    #[test]
+    fn replacement_preserves_old_model_on_cancel_and_failed_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("sherpa");
+        let backup = dir.path().join("previous");
+        let staged = dir.path().join("staged");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("model"), b"working").unwrap();
+        for cancelled in [true, false] {
+            assert!(HttpModelDownloader::install_prepared(
+                &staged,
+                &target,
+                &backup,
+                &AtomicBool::new(cancelled)
+            )
+            .is_err());
+            assert_eq!(fs::read(target.join("model")).unwrap(), b"working");
+        }
+        fs::create_dir(&staged).unwrap();
+        fs::write(staged.join("model"), b"replacement").unwrap();
+        HttpModelDownloader::install_prepared(&staged, &target, &backup, &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(fs::read(target.join("model")).unwrap(), b"replacement");
+        assert!(!backup.exists());
     }
 
     #[test]

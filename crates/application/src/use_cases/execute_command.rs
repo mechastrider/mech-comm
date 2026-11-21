@@ -24,6 +24,7 @@ pub struct ExecuteCommandUseCase {
     diagnostics: Arc<dyn RuntimeDiagnostics>,
     profile_suspended: AtomicBool,
     profile_access: RwLock<()>,
+    preview_only: AtomicBool,
     accept_finals_after: RwLock<Option<Instant>>,
 }
 
@@ -67,6 +68,7 @@ impl ExecuteCommandUseCase {
             diagnostics: Arc::new(NoopRuntimeDiagnostics),
             profile_suspended: AtomicBool::new(false),
             profile_access: RwLock::new(()),
+            preview_only: AtomicBool::new(false),
             accept_finals_after: RwLock::new(None),
         }
     }
@@ -86,6 +88,20 @@ impl ExecuteCommandUseCase {
             .write()
             .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         self.profile_suspended.store(!ready, Ordering::SeqCst);
+    }
+
+    /// Serialize mode changes with complete utterances, including compound actions.
+    pub fn set_preview_only(&self, enabled: bool) {
+        let _access = self
+            .profile_access
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        if self.preview_only.swap(enabled, Ordering::SeqCst) && !enabled {
+            *self
+                .accept_finals_after
+                .write()
+                .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
     }
 
     pub fn prepare_profile(
@@ -291,8 +307,9 @@ impl ExecuteCommandUseCase {
 
         let is_system = matches!(schema.action, CommandAction::SystemAction { .. });
         let voice_on = self.voice_input_enabled.load(Ordering::Relaxed);
-        if !leaf_should_run(is_system, compound_contains_any_system, voice_on) {
-            if is_blocked_by_mute(is_system, compound_contains_any_system, voice_on) {
+        let preview = self.preview_only.load(Ordering::SeqCst);
+        if preview || !leaf_should_run(is_system, compound_contains_any_system, voice_on) {
+            if preview || is_blocked_by_mute(is_system, compound_contains_any_system, voice_on) {
                 self.event_sink.emit_traced(
                     PipelineEvent::CommandBlocked {
                         schema_id: cmd.schema_id.clone(),
@@ -611,6 +628,44 @@ mod tests {
             Arc::new(AtomicBool::new(true)),
             Arc::new(NoopSystemCommandEffects),
         )
+    }
+
+    #[test]
+    fn preview_reports_matches_without_keyboard_or_system_effects() {
+        let keyboard = make_keyboard();
+        let effects = Arc::new(RecordingSystemEffects::default());
+        let sink = make_sink();
+        let voice = Arc::new(AtomicBool::new(true));
+        let uc = ExecuteCommandUseCase::new(
+            keyboard.clone(),
+            make_analyzer(vec![
+                RecognizedCommand::new("toggle", 1.0, "переключить").unwrap(),
+                RecognizedCommand::new("fire", 1.0, "огонь").unwrap(),
+            ]),
+            sink.clone(),
+            make_schemas(test_schemas()),
+            ExecuteCommandOptions::default(),
+            voice.clone(),
+            effects.clone(),
+        );
+        uc.set_preview_only(true);
+        let queued = Instant::now();
+        uc.execute("переключить огонь").unwrap();
+        assert_eq!(
+            sink.events()
+                .iter()
+                .filter(|e| matches!(e, PipelineEvent::CommandBlocked { .. }))
+                .count(),
+            2
+        );
+        uc.set_preview_only(false);
+        uc.execute_traced("огонь", None, Some(queued)).unwrap();
+        assert!(keyboard.taps().is_empty());
+        assert!(effects.names().is_empty());
+        assert!(voice.load(Ordering::SeqCst));
+        uc.execute("переключить огонь").unwrap();
+        assert_eq!(keyboard.taps(), ["f"]);
+        assert_eq!(effects.names(), ["toggle_listening"]);
     }
 
     #[test]

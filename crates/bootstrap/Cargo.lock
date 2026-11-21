@@ -2194,7 +2194,7 @@ dependencies = [
 
 [[package]]
 name = "mech-comm-bootstrap"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "clap",
  "mech-comm-application",
@@ -2257,7 +2257,7 @@ dependencies = [
 
 [[package]]
 name = "mech-comm-presentation-tauri"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "axum",
  "futures-util",

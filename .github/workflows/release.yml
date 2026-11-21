@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version, for example v0.1.0-alpha.1"
+        description: "Release version, for example v0.1.0-alpha.2"
         required: true
-        default: "v0.1.0-alpha.1"
+        default: "v0.1.0-alpha.2"
 
 permissions:
   contents: write
@@ -20,6 +20,8 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.1
 
     steps:
       - uses: actions/checkout@v4
@@ -36,8 +38,9 @@ jobs:
       - run: npm install -g npm@latest
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.98.1
           targets: x86_64-pc-windows-msvc
 
       - name: Cache Cargo
@@ -70,6 +73,10 @@ jobs:
       - name: Validate release version
         shell: pwsh
         run: ./scripts/check-release-version.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Prepare Windows Sherpa SDK
+        shell: pwsh
+        run: ./scripts/prepare-sherpa-sdk.ps1
 
       - name: Build portable release
         shell: pwsh
