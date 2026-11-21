@@ -20,6 +20,8 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.1
 
     steps:
       - uses: actions/checkout@v4
@@ -36,8 +38,9 @@ jobs:
       - run: npm install -g npm@latest
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.98.1
           targets: x86_64-pc-windows-msvc
 
       - name: Cache Cargo
