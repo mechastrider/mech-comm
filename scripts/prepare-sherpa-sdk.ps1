@@ -7,6 +7,13 @@ $Lock = Get-Content (Join-Path $PSScriptRoot "../crates/bootstrap/Cargo.lock") -
 if ($Lock -notmatch ('(?m)^name = "sherpa-onnx-sys"\r?\nversion = "' + [regex]::Escape($Version) + '"')) {
     throw "Update Windows SDK version and checksum to match bootstrap Cargo.lock"
 }
+# ort-sys copies DLLs into these locations before Cargo necessarily creates examples/.
+$Target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot "../crates/bootstrap/target" }
+foreach ($Profile in "debug", "release") {
+    foreach ($Subdir in "examples", "deps") {
+        New-Item -ItemType Directory -Force (Join-Path $Target "x86_64-pc-windows-msvc/$Profile/$Subdir") | Out-Null
+    }
+}
 $Archive = Join-Path $env:RUNNER_TEMP "$Name.tar.bz2"
 Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$Version/$Name.tar.bz2" -OutFile $Archive
 if ((Get-FileHash $Archive -Algorithm SHA256).Hash -ne $ExpectedHash) {

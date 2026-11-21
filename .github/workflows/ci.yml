@@ -144,6 +144,10 @@ jobs:
           cargo fmt --manifest-path crates/presentation_tauri/Cargo.toml --all --check
           cargo fmt --manifest-path crates/bootstrap/Cargo.toml --all --check
 
+      - name: Prepare Windows Sherpa SDK
+        shell: pwsh
+        run: ./scripts/prepare-sherpa-sdk.ps1
+
       - name: Test desktop crates
         run: |
           cargo test --manifest-path crates/presentation_tauri/Cargo.toml --target x86_64-pc-windows-msvc
@@ -153,10 +157,6 @@ jobs:
         run: |
           cargo clippy --manifest-path crates/presentation_tauri/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
           cargo clippy --manifest-path crates/bootstrap/Cargo.toml --all-targets --no-default-features --target x86_64-pc-windows-msvc -- -D warnings
-
-      - name: Prepare Windows Sherpa SDK
-        shell: pwsh
-        run: ./scripts/prepare-sherpa-sdk.ps1
 
       - name: Build production Sherpa binary
         run: cargo build --locked --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
