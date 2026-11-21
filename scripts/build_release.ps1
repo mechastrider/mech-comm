@@ -42,7 +42,7 @@ try {
     Write-Host "`n[2/5] Building release binary..." -ForegroundColor Yellow
     # bootstrap is excluded from the workspace, so build it by manifest path; its
     # artifacts land under crates/bootstrap/target (not the root target/).
-    cargo build --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
+    cargo build --locked --release --manifest-path crates/bootstrap/Cargo.toml --target x86_64-pc-windows-msvc
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
     $ExePath = Join-Path $RsDir "crates\bootstrap\target\x86_64-pc-windows-msvc\release\mech-comm.exe"
@@ -66,6 +66,13 @@ try {
     $ReleaseDir = Split-Path $ExePath -Parent
     Get-ChildItem $ReleaseDir -Filter "*.dll" -File | ForEach-Object {
         Copy-Item $_.FullName $DistPath
+    }
+
+    if ($env:SHERPA_ONNX_LIB_DIR) {
+        Get-ChildItem $env:SHERPA_ONNX_LIB_DIR -Filter "*.dll" -File | Copy-Item -Destination $DistPath
+    }
+    foreach ($Dll in "sherpa-onnx-c-api.dll", "onnxruntime.dll") {
+        if (-not (Test-Path (Join-Path $DistPath $Dll))) { throw "Missing runtime dependency: $Dll" }
     }
 
     Copy-Item (Join-Path $RsDir "config.example.yaml") $DistPath

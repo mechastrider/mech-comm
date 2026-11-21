@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version, for example v0.1.0-alpha.1"
+        description: "Release version, for example v0.1.0-alpha.2"
         required: true
-        default: "v0.1.0-alpha.1"
+        default: "v0.1.0-alpha.2"
 
 permissions:
   contents: write
@@ -70,6 +70,10 @@ jobs:
       - name: Validate release version
         shell: pwsh
         run: ./scripts/check-release-version.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Prepare Windows Sherpa SDK
+        shell: pwsh
+        run: ./scripts/prepare-sherpa-sdk.ps1
 
       - name: Build portable release
         shell: pwsh

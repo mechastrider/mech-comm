@@ -1,4 +1,4 @@
-Mech-Comm 0.1.0-alpha.1 — Public Preview
+Mech-Comm 0.1.0-alpha.2 — Public Preview
 ==========================================
 
 SUPPORTED PREVIEW CONFIGURATION
@@ -45,6 +45,9 @@ KNOWN LIMITATIONS
 - There is no automatic updater, installer, or code signing yet.
 - Real keyboard output is Windows-only and should first be tested in a safe
   target window.
+
+- In Wolves of Tukayyid, an unfamiliar pilot name can match a whole-star order.
+  Check commands in a safe window before playing.
 
 PROFILES AND LANGUAGE
 ---------------------

@@ -621,14 +621,24 @@ impl UiController {
         }
         let _ = self.deps.settings.sync_draft_from_active();
         if let Ok(d) = self.deps.settings.draft_snapshot() {
+            self.deps.execute_uc.set_preview_only(true);
             let mut s = self.write_view();
             apply_begin_first_run(&mut s, d);
         }
     }
 
     fn dismiss_first_run(&self) {
+        if !self.read_view().first_run_wizard_open {
+            return;
+        }
+        self.end_wizard_listening();
         let mut s = self.write_view();
         apply_dismiss_first_run(&mut s);
+    }
+
+    fn end_wizard_listening(&self) {
+        self.stop_listening();
+        self.deps.execute_uc.set_preview_only(false);
     }
 
     fn complete_onboarding_tour(&self, now_secs: f64) {
@@ -720,6 +730,7 @@ impl UiController {
             .settings
             .active_snapshot()
             .map_err(|e| e.to_string())?;
+        self.end_wizard_listening();
         let mut s = self.write_view();
         apply_finish_first_run(&mut s, finished);
         clear_last_error(&mut s);

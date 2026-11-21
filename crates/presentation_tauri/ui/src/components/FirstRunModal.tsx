@@ -12,7 +12,6 @@ import {
   listProfileSummaries,
   startListening,
   stopListening,
-  toggleVoiceInput,
   updateFirstRunDraft,
   type ModelDownloadOption,
   type ProfileSummary,
@@ -144,7 +143,6 @@ function WizardBody({
   );
   const [downloads, setDownloads] = useState<ModelDownloadOption[]>([]);
   const watermark = useRef<number | null>(null);
-  const mutedByWizard = useRef(false);
   const voiceStarted = useRef(false);
   const [pendingApplyGeneration, setPendingApplyGeneration] = useState<number | null>(null);
 
@@ -211,10 +209,6 @@ function WizardBody({
       return undefined;
     }
     voiceStarted.current = true;
-    if (snap.voice_input_enabled) {
-      mutedByWizard.current = true;
-      toggleVoiceInput();
-    }
     watermark.current = null;
     startListening();
     return undefined;
@@ -238,9 +232,7 @@ function WizardBody({
   const teardownVoice = () => {
     if (voiceStarted.current) {
       stopListening();
-      if (mutedByWizard.current) toggleVoiceInput();
       voiceStarted.current = false;
-      mutedByWizard.current = false;
     }
   };
 
