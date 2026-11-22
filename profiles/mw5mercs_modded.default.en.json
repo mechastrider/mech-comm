@@ -197,6 +197,40 @@
             "type": "key_press",
             "key": "f4"
           }
+        },
+        {
+          "name": "engage_at_will",
+          "title": "Engage at will",
+          "description": "Allow selected main-lance units to engage at will.",
+          "phrase_variations": [
+            "engage at will"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f7",
+            "type": "key_press"
+          }
+        },
+        {
+          "name": "search_and_destroy",
+          "title": "Search and destroy",
+          "description": "Order selected main-lance units to search for and destroy enemies.",
+          "phrase_variations": [
+            "search and destroy"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f8",
+            "type": "key_press"
+          }
         }
       ]
     },

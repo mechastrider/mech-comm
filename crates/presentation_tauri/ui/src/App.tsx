@@ -10,9 +10,10 @@ import { SidePanel } from "./components/SidePanel";
 import { StatusBar } from "./components/StatusBar";
 import { Titlebar } from "./components/Titlebar";
 import { TopControls } from "./components/TopControls";
+import { CommandReferenceScreen } from "./components/CommandReferenceScreen";
 import { I18nProvider, normalizeLang, useI18n, type LangCode } from "./i18n";
 import { useSnapshot } from "./store";
-import type { UiSnapshot } from "./types";
+import { profileIsLoading, type UiSnapshot } from "./types";
 
 const FUNCTION_KEYS = new Set(
   Array.from({ length: 24 }, (_, index) => `F${index + 1}`),
@@ -32,7 +33,15 @@ export function App() {
 }
 
 function AppContent({ snap }: { snap: UiSnapshot | null }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [referenceOpen, setReferenceOpen] = useState(false);
+  const [referenceVisited, setReferenceVisited] = useState(false);
+  const referenceOpener = useRef<HTMLButtonElement | null>(null);
+  const referenceBusy = snap ? profileIsLoading(snap) || snap.apply_running : false;
+  const closeReference = () => {
+    setReferenceOpen(false);
+    requestAnimationFrame(() => referenceOpener.current?.focus({ preventScroll: true }));
+  };
   const advancedOpen = snap?.advanced_settings_open ?? false;
   const firstRunOpen = snap?.first_run_wizard_open ?? false;
   const tourCompleted = Boolean(snap?.settings_draft?.ui?.onboarding_tour_completed);
@@ -96,23 +105,41 @@ function AppContent({ snap }: { snap: UiSnapshot | null }) {
       if (e.key !== "Escape") return;
       if (firstRunOpen || tourOpen) return;
       if (advancedOpen) cancelAdvancedSettings();
+      else if (referenceOpen && !document.querySelector('dialog[open], [role="dialog"]')) closeReference();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [advancedOpen, firstRunOpen, tourOpen]);
+  }, [advancedOpen, firstRunOpen, tourOpen, referenceOpen]);
 
   return (
     <div className="bezel">
-      <a className="skip-link" href="#main-console">{t.app_skip_link}</a>
+      <a className="skip-link" href={referenceOpen ? "#command-reference" : "#main-console"}>{t.app_skip_link}</a>
       <Titlebar />
       {snap ? (
         <>
-          <TopControls snap={snap} />
           {snap.last_error && <ErrorBanner message={snap.last_error} />}
-          <main className="main-area" id="main-console" tabIndex={-1}>
-            <EventLog snap={snap} />
-            <SidePanel snap={snap} />
-          </main>
+          <div className="console-view" hidden={referenceOpen}>
+            <TopControls snap={snap} />
+            <main className="main-area" id="main-console" tabIndex={-1}>
+              <EventLog snap={snap} />
+              <SidePanel snap={snap} onOpenReference={button => {
+                referenceOpener.current = button;
+                setReferenceVisited(true);
+                setReferenceOpen(true);
+              }} />
+            </main>
+          </div>
+          {referenceVisited && !referenceBusy && snap.selected_profile && (
+            <CommandReferenceScreen
+              key={JSON.stringify([snap.selected_profile, snap.profile_load?.generation, lang])}
+              active={referenceOpen} profileId={snap.selected_profile} onBack={closeReference} />
+          )}
+          {referenceOpen && (referenceBusy || !snap.selected_profile) && (
+            <main id="command-reference" className="reference-state" tabIndex={-1}>
+              <p role="status">{referenceBusy ? t.ref_loading : t.ref_unavailable}</p>
+              <button type="button" className="btn-physical" onClick={closeReference}>← {t.ref_back}</button>
+            </main>
+          )}
           <StatusBar snap={snap} />
           {advancedOpen && <AdvancedSettingsModal snap={snap} />}
           {firstRunOpen && <FirstRunModal snap={snap} />}

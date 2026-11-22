@@ -285,6 +285,52 @@ fn coyote_aircraft_aliases_select_distinct_support_keys() {
 }
 
 #[test]
+fn modded_lance_combat_orders_execute_selected_units_only() {
+    let (executor, keyboard) = pipeline("mw5mercs_modded.default", Language::Ru);
+    for (phrase, key) in [
+        ("вступай в бой", "f7"),
+        ("атакуй по готовности", "f7"),
+        ("огонь по усмотрению", "f7"),
+        ("найди и уничтожь", "f8"),
+        ("найди и уничтожить", "f8"),
+        ("зачисти район", "f8"),
+        ("зачистить район", "f8"),
+    ] {
+        for (address, selection) in [
+            ("весь отряд", "f1"),
+            ("первый", "f2"),
+            ("второй", "f3"),
+            ("третий", "f4"),
+        ] {
+            assert_keys(
+                &executor,
+                &keyboard,
+                &format!("{address} {phrase}"),
+                &[selection, key],
+            );
+        }
+        assert_keys(&executor, &keyboard, phrase, &[]);
+    }
+    for text in ["танки вступай в бой", "подкрепление зачисти район"]
+    {
+        assert_keys(&executor, &keyboard, text, &[]);
+    }
+    assert_keys(
+        &executor,
+        &keyboard,
+        "первый и второй найди и уничтожить",
+        &["f2", "f8", "f3", "f8"],
+    );
+    assert_keys(&executor, &keyboard, "первый атакуй", &["f2", "f1"]);
+    assert_keys(
+        &executor,
+        &keyboard,
+        "весь отряд уничтожить цель",
+        &["f1", "f1"],
+    );
+}
+
+#[test]
 fn bundled_profile_languages_have_matching_actions() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let manifest: serde_json::Value = serde_json::from_str(

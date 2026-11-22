@@ -217,6 +217,43 @@
             "type": "key_press",
             "key": "f4"
           }
+        },
+        {
+          "name": "engage_at_will",
+          "title": "Вступить в бой",
+          "description": "Разрешить выбранным бойцам основного ленса вступать в бой по своему усмотрению.",
+          "phrase_variations": [
+            "вступай в бой",
+            "атакуй по готовности",
+            "огонь по усмотрению"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f7",
+            "type": "key_press"
+          }
+        },
+        {
+          "name": "search_and_destroy",
+          "title": "Найти и уничтожить",
+          "description": "Приказать выбранным бойцам основного ленса искать и уничтожать противника.",
+          "phrase_variations": [
+            "найди и уничтожь",
+            "зачисти район"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f8",
+            "type": "key_press"
+          }
         }
       ]
     },
