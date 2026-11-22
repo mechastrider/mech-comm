@@ -722,12 +722,15 @@
   .dirty-warn { color: var(--yellow-bright); font-size: 11px; margin-left: auto; }
 
   /* ---- Phase 4: clickable STT problem reports (dev mode) ---- */
-  .stt-reportable {
+  .stt-reportable,
+  .stt-reported {
     width: fit-content;
     max-width: 100%;
-    cursor: pointer;
     border-left: 2px solid transparent;
     padding-left: 2px;
+  }
+  .stt-reportable {
+    cursor: pointer;
     transition: background 80ms ease, border-color 80ms ease;
   }
   .stt-reportable:hover,
