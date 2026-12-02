@@ -23,7 +23,7 @@ Non-goals: campaign detection, analyzer scoring changes, new UI, dependencies, S
 
 - Short names can collide phonetically → test every added alias and representative multi-subject commands.
 - Fixed slots cannot track player rearrangement or Alexander → document universal-address fallback.
-- Coyote keys are user-supplied and not verified in-game → document mappings and keep actions editable. The user confirmed repeat-key recall and Ghost Bear F2–F5 order Samuel/Tara/Rik/Jonathan, with in-game testing before release.
+- Coyote keys are user-supplied and not verified in-game → document mappings and keep actions editable. The user confirmed Numpad3 for both Interceptor calls and fleet-wide recall and Ghost Bear F2–F5 order Samuel/Tara/Rik/Jonathan, with in-game testing before release.
 
 ## Migration Plan
 

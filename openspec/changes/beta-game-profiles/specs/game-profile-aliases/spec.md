@@ -16,19 +16,19 @@ Clans profiles SHALL retain first through fourth and alpha through delta address
 - **THEN** no companion selection key SHALL be executed for that name
 
 ### Requirement: Coyote aircraft calls
-The modded profiles SHALL support calls to Interceptor, Multi-Role and Striker on Numpad3, Numpad4 and Numpad5 respectively. RU SHALL include истребитель/перехватчик, универсал/мульти/многоцелевой and штурмовик/страйкер/бомбардировщик/бомбер. Existing commands SHALL remain compatible.
+The modded profiles SHALL support calls to Interceptor, Multi-Role and Striker on Numpad3, Numpad2 and Numpad1 respectively. RU SHALL include истребитель/перехватчик, универсал/мульти/многоцелевой and штурмовик/страйкер/бомбардировщик/бомбер. Existing commands SHALL remain compatible.
 
 #### Scenario: Aircraft recall
-- **WHEN** recognized text requests recall of a supported aircraft alias
-- **THEN** the profile SHALL tap the same key as its call action, according to the user-confirmed toggle bindings
+- **WHEN** recognized text requests recall of all aircraft or uses an existing aircraft-specific recall phrase
+- **THEN** the profile SHALL tap Numpad3 once using the shared aircraft recall command
 
 #### Scenario: Multi-Role call
 - **WHEN** recognized text is «вызвать универсал» in the RU modded profile
-- **THEN** analysis and execution gating SHALL result in exactly one Numpad4 tap
+- **THEN** analysis and execution gating SHALL result in exactly one Numpad2 tap
 
 #### Scenario: Striker call
 - **WHEN** recognized text is «вызвать штурмовик» in the RU modded profile
-- **THEN** analysis and execution gating SHALL result in exactly one Numpad5 tap
+- **THEN** analysis and execution gating SHALL result in exactly one Numpad1 tap
 
 ### Requirement: Bounded duplication in the command index
 The analyzer SHALL share repeated phrase fragments and action layouts and stream expanded candidates into its index. This optimization SHALL preserve candidate ordering, scoring, universal addresses, aliases, and the supported number of subjects.
