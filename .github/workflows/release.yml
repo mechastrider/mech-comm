@@ -100,10 +100,10 @@ jobs:
           New-Item -ItemType Directory -Path $smoke -Force | Out-Null
           Expand-Archive "dist/mech-comm-$version-win-x64.zip" $smoke -Force
           $exe = Join-Path $smoke "mech-comm-$version-win-x64/mech-comm.exe"
-          & $exe --version
-          if ($LASTEXITCODE -ne 0) { throw "--version smoke test failed" }
-          & $exe --help
-          if ($LASTEXITCODE -ne 0) { throw "--help smoke test failed" }
+          foreach ($flag in '--version', '--help') {
+            $check = Start-Process -FilePath $exe -ArgumentList $flag -NoNewWindow -Wait -PassThru
+            if ($check.ExitCode -ne 0) { throw "$flag smoke test failed with exit code $($check.ExitCode)" }
+          }
           $process = Start-Process $exe -ArgumentList "--fake" -PassThru
           Start-Sleep -Seconds 10
           if ($process.HasExited) { throw "portable app exited during --fake smoke test with $($process.ExitCode)" }
