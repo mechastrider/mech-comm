@@ -931,10 +931,6 @@ body {
 .adv-section,
 .obs-preview-viewport { border-radius: 0; }
 
-.modal-panel:has(.command-reference) {
-  width: min(62rem, calc(100vw - 3rem));
-}
-
 .modal-panel:has(.wizard-footer-actions),
 .modal-panel.wizard-modal {
   width: min(44rem, calc(100vw - 2rem));
@@ -947,60 +943,6 @@ body {
 .modal-panel.settings-modal .modal-body {
   flex: 1 1 auto;
   max-height: min(36rem, 70vh);
-}
-
-.command-reference {
-  display: grid;
-  gap: 18px;
-}
-
-.command-search-bar {
-  position: sticky;
-  top: calc(-1 * var(--mc-space-6));
-  z-index: 4;
-  display: grid;
-  gap: 6px;
-  margin: calc(-1 * var(--mc-space-6)) calc(-1 * var(--mc-space-6)) 0;
-  padding: 13px var(--mc-space-6);
-  border-bottom: 1px solid var(--rb-steel);
-  background: rgb(20 22 24 / 0.96);
-  box-shadow: 0 8px 14px rgb(0 0 0 / 0.24);
-}
-
-.command-search-bar > label,
-.command-group > h3,
-.command-entry h5 {
-  color: var(--rb-heat-hi);
-  font-family: var(--mc-font-display);
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-.command-search-control {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 7px;
-}
-
-.command-search-control input { width: 100%; }
-
-.command-group {
-  display: grid;
-  gap: 8px;
-}
-
-.command-group > h3 {
-  padding: 0 0 7px 9px;
-  border-bottom: 1px solid var(--rb-heat-dim);
-  border-left: 4px solid var(--rb-heat);
-  font-size: 0.76rem;
-}
-
-.command-group-entries,
-.command-directives {
-  display: grid;
-  gap: 8px;
 }
 
 .command-entry {
@@ -1171,23 +1113,7 @@ body {
   letter-spacing: 0.1em;
 }
 
-.command-reference-state {
-  display: grid;
-  place-items: center;
-  min-height: 140px;
-  gap: 10px;
-  border: 1px dashed var(--rb-steel);
-  color: var(--rb-muted);
-  font-family: var(--mc-font-mono);
-  font-size: 0.72rem;
-  text-align: center;
-}
-
-.command-reference-state--error { color: var(--rb-danger); }
-.command-reference-count { margin-right: auto; color: var(--rb-muted); font-family: var(--mc-font-mono); font-size: 0.65rem; }
-
 @media (max-width: 620px) {
-  .modal-panel:has(.command-reference) { width: calc(100vw - 1rem); }
   .modal-panel:has(.wizard-footer-actions) { width: calc(100vw - 1rem); }
   .command-entry-head { grid-template-columns: 1fr; }
   .command-entry-head p { grid-column: 1; }

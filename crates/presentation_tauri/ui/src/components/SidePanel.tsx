@@ -20,7 +20,6 @@ import {
 import { ProfileLoadCard } from "./ProfileLoadCard";
 import { Gauge } from "./Gauge";
 import { AboutModal } from "./AboutModal";
-import { CommandReferenceModal } from "./CommandReferenceModal";
 import { ObsDockModal } from "./ObsDockModal";
 import { Row, Section } from "./Section";
 import { WebViewSafeSelect } from "./WebViewSafeSelect";
@@ -35,13 +34,14 @@ const DEFAULT_SECTIONS: SidePanelSections = {
 
 /// Right side panel: collapsible strip + Settings (device, profiles, read-only
 /// VAD/STT/Keyboard) and Metrics gauges. Mirrors egui `show_side_panel`.
-export function SidePanel({ snap }: { snap: UiSnapshot }) {
+export function SidePanel({ snap, onOpenReference }: {
+  snap: UiSnapshot;
+  onOpenReference: (button: HTMLButtonElement) => void;
+}) {
   const { t, lang } = useI18n();
   const profileBusy = profileIsLoading(snap) || snap.apply_running;
   const [obsOpen, setObsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [commandReferenceOpen, setCommandReferenceOpen] = useState(false);
-  const commandReferenceButtonRef = useRef<HTMLButtonElement>(null);
   const aboutButtonRef = useRef<HTMLButtonElement>(null);
 
   const cfg = snap.settings_draft ?? {};
@@ -197,9 +197,8 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           <button
             className="btn-physical command-reference-btn"
             disabled={!snap.selected_profile || profileBusy}
-            ref={commandReferenceButtonRef}
             type="button"
-            onClick={() => setCommandReferenceOpen(true)}
+            onClick={event => onOpenReference(event.currentTarget)}
           >
             <span>{t.side_reference}</span>
             <small>{t.side_reference_sub}</small>
@@ -283,14 +282,6 @@ export function SidePanel({ snap }: { snap: UiSnapshot }) {
           onClose={() => {
             setAboutOpen(false);
             queueMicrotask(() => aboutButtonRef.current?.focus());
-          }}
-        />
-      )}
-      {commandReferenceOpen && (
-        <CommandReferenceModal
-          onClose={() => {
-            setCommandReferenceOpen(false);
-            queueMicrotask(() => commandReferenceButtonRef.current?.focus());
           }}
         />
       )}

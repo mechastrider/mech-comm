@@ -8,7 +8,7 @@ The public beta needs short immersive voice aliases for MW5 Clans campaigns and 
 
 - Add RU/EN Smoke Jaguar roster aliases except Alexander, whose slot changes.
 - Add a bundled Ghost Bear: Flash Storm profile and extend Wolves of Tukayyid aliases.
-- Add Multi-Role and Striker calls on user-supplied Numpad4/5, with short localized names.
+- Add Multi-Role and Striker calls on Numpad2/1 and fleet-wide recall on Numpad3, with short localized names.
 - Reduce analyzer index memory through streaming construction and shared fragments without reducing supported commands.
 - Preserve universal aliases and cover gated text-to-key execution.
 

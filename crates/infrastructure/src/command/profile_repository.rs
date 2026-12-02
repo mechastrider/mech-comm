@@ -167,42 +167,48 @@ impl JsonProfileRepository {
 
     fn display_metadata(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> CommandDisplayMetadata {
-        CommandDisplayMetadata::new(
+        let mut display = CommandDisplayMetadata::new(
             node.title.clone(),
             node.description.clone(),
             node.category
                 .clone()
-                .or_else(|| inherited_category.map(str::to_string)),
-        )
+                .or_else(|| parent.and_then(|p| p.category.clone())),
+        );
+        display.mod_name = node
+            .mod_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .or_else(|| parent.and_then(|p| p.mod_name.clone()));
+        display
     }
 
     fn parse_command_node(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<CommandNode> {
         match Self::node_type_or_command(node) {
-            "sequence" => Self::parse_sequence(node, inherited_category),
-            "oneOf" => Self::parse_one_of(node, inherited_category),
-            "subjectDirective" | "subject_directive" => {
-                Self::parse_subject_directive(node, inherited_category)
-            }
-            "command" => Self::parse_leaf_node(node, inherited_category),
+            "sequence" => Self::parse_sequence(node, parent),
+            "oneOf" => Self::parse_one_of(node, parent),
+            "subjectDirective" | "subject_directive" => Self::parse_subject_directive(node, parent),
+            "command" => Self::parse_leaf_node(node, parent),
             other => {
                 tracing::warn!(
                     name = %node.name,
                     node_type = %other,
                     "unknown command node type, attempting leaf parse"
                 );
-                Self::parse_leaf_node(node, inherited_category)
+                Self::parse_leaf_node(node, parent)
             }
         }
     }
 
     fn parse_sequence(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<CommandNode> {
         if node.commands.is_empty() {
             return Err(AppError::Profile {
@@ -212,11 +218,10 @@ impl JsonProfileRepository {
                 ),
             });
         }
-        let display = Self::display_metadata(node, inherited_category);
-        let category = display.category.as_deref();
+        let display = Self::display_metadata(node, parent);
         let mut children = Vec::with_capacity(node.commands.len());
         for child in &node.commands {
-            children.push(Self::parse_command_node(child, category)?);
+            children.push(Self::parse_command_node(child, Some(&display))?);
         }
         CommandNode::sequence(&node.name, children)
             .map(|node| node.with_display(display))
@@ -225,7 +230,7 @@ impl JsonProfileRepository {
 
     fn parse_one_of(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<CommandNode> {
         if node.commands.is_empty() {
             return Err(AppError::Profile {
@@ -235,11 +240,10 @@ impl JsonProfileRepository {
                 ),
             });
         }
-        let display = Self::display_metadata(node, inherited_category);
-        let category = display.category.as_deref();
+        let display = Self::display_metadata(node, parent);
         let mut children = Vec::with_capacity(node.commands.len());
         for child in &node.commands {
-            children.push(Self::parse_command_node(child, category)?);
+            children.push(Self::parse_command_node(child, Some(&display))?);
         }
         CommandNode::one_of(&node.name, children)
             .map(|node| node.with_display(display))
@@ -248,7 +252,7 @@ impl JsonProfileRepository {
 
     fn parse_leaf_node(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<CommandNode> {
         let action = match &node.action {
             Some(a) => Self::json_action_to_domain(a)?,
@@ -265,25 +269,28 @@ impl JsonProfileRepository {
             node.priority.unwrap_or(0),
             node.description.clone().unwrap_or_default(),
         )
-        .map(|parsed| parsed.with_display(Self::display_metadata(node, inherited_category)))
+        .map(|parsed| parsed.with_display(Self::display_metadata(node, parent)))
         .map_err(Self::node_err)
     }
 
     fn parse_subject_directive(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<CommandNode> {
-        let display = Self::display_metadata(node, inherited_category);
-        let category = display.category.as_deref();
+        let display = Self::display_metadata(node, parent);
         let mut subjects = Vec::with_capacity(node.subjects.len());
         for subject in &node.subjects {
-            subjects.push(Self::parse_subject_directive_subject(subject, category)?);
+            subjects.push(Self::parse_subject_directive_subject(
+                subject,
+                Some(&display),
+            )?);
         }
 
         let mut directives = Vec::with_capacity(node.directives.len());
         for directive in &node.directives {
             directives.push(Self::parse_subject_directive_directive(
-                directive, category,
+                directive,
+                Some(&display),
             )?);
         }
 
@@ -300,7 +307,7 @@ impl JsonProfileRepository {
 
     fn parse_subject_directive_subject(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<SubjectDirectiveSubject> {
         let action = node
             .action
@@ -317,13 +324,13 @@ impl JsonProfileRepository {
             node.groups.clone(),
             node.can_combine.unwrap_or(false),
         )
-        .map(|parsed| parsed.with_display(Self::display_metadata(node, inherited_category)))
+        .map(|parsed| parsed.with_display(Self::display_metadata(node, parent)))
         .map_err(Self::node_err)
     }
 
     fn parse_subject_directive_directive(
         node: &RawCommandNode,
-        inherited_category: Option<&str>,
+        parent: Option<&CommandDisplayMetadata>,
     ) -> AppResult<SubjectDirectiveDirective> {
         let action = node.action.as_ref().ok_or_else(|| AppError::Profile {
             msg: format!(
@@ -340,7 +347,7 @@ impl JsonProfileRepository {
             node.description.clone().unwrap_or_default(),
             node.allowed_subject_groups.clone(),
         )
-        .map(|parsed| parsed.with_display(Self::display_metadata(node, inherited_category)))
+        .map(|parsed| parsed.with_display(Self::display_metadata(node, parent)))
         .map_err(Self::node_err)
     }
 
@@ -464,6 +471,7 @@ impl ProfileRepository for JsonProfileRepository {
                 title: None,
                 description: (!s.description.trim().is_empty()).then(|| s.description.clone()),
                 category: None,
+                mod_name: None,
                 phrase_variations: s.phrase_variations.clone(),
                 priority: Some(s.priority),
                 action: Some(s.action.clone().into()),
@@ -531,6 +539,8 @@ struct RawCommandNode {
     description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category: Option<String>,
+    #[serde(rename = "mod", default, skip_serializing_if = "Option::is_none")]
+    mod_name: Option<String>,
     #[serde(default)]
     phrase_variations: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -955,6 +965,7 @@ mod tests {
                     "title": "Приказы",
                     "description": "Отдать приказ.",
                     "category": "Команды отряду",
+                    "mod": "Fleet",
                     "type": "subjectDirective",
                     "max_subjects": 1,
                     "subjects": [
@@ -971,6 +982,7 @@ mod tests {
                             "name": "attack",
                             "title": "Атаковать",
                             "description": "Атаковать текущую цель.",
+                            "mod": "Combat",
                             "phrase_variations": ["атакуй"],
                             "allowed_subject_groups": ["lancemate"],
                             "action": { "type": "key_press", "key": "f1" }
@@ -995,6 +1007,8 @@ mod tests {
         else {
             panic!("subject directive expected");
         };
+        assert_eq!(subjects[0].display.mod_name.as_deref(), Some("Fleet"));
+        assert_eq!(directives[0].display.mod_name.as_deref(), Some("Combat"));
         assert_eq!(display.title.as_deref(), Some("Приказы"));
         assert_eq!(display.category.as_deref(), Some("Команды отряду"));
         assert_eq!(subjects[0].display.title.as_deref(), Some("Альфа"));

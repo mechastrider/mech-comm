@@ -131,7 +131,7 @@ fn modded_commands_are_only_in_modded_profile() {
         .collect();
     let modded_command_ids = [
         "call_fighter",
-        "recall_fighter",
+        "recall_aircraft",
         "request_reinforcements",
         "reinforcement_go_to_position",
         "reinforcement_attack_target",
@@ -169,7 +169,7 @@ fn analyze_modded_commands_through_execution_gate() {
         ("истребитель", vec![]),
         (
             "истребитель возвращайся на базу",
-            vec![ExpectedCommand::simple("recall_fighter")],
+            vec![ExpectedCommand::simple("recall_aircraft")],
         ),
         (
             "запрашиваю подкрепление",

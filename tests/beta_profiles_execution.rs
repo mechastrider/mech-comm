@@ -241,11 +241,10 @@ fn coyote_aircraft_aliases_select_distinct_support_keys() {
             Language::Ru => vec!["вызвать", "вызываю", "запрашиваю"],
             Language::En => vec!["call", "request"],
         };
-        for (index, aliases) in aircraft.iter().enumerate() {
-            let key = format!("numpad{}", index + 3);
+        for (aliases, key) in aircraft.iter().zip(["numpad3", "numpad2", "numpad1"]) {
             for alias in aliases {
                 for verb in &verbs {
-                    assert_keys(&executor, &keyboard, &format!("{verb} {alias}"), &[&key]);
+                    assert_keys(&executor, &keyboard, &format!("{verb} {alias}"), &[key]);
                 }
                 let recalls = match language {
                     Language::Ru => vec![
@@ -260,9 +259,16 @@ fn coyote_aircraft_aliases_select_distinct_support_keys() {
                     ],
                 };
                 for text in recalls {
-                    assert_keys(&executor, &keyboard, &text, &[&key]);
+                    assert_keys(&executor, &keyboard, &text, &["numpad3"]);
                 }
             }
+        }
+        let recall_all = match language {
+            Language::Ru => ["отозвать всю авиацию", "авиация на базу"],
+            Language::En => ["recall all aircraft", "all aircraft return to base"],
+        };
+        for text in recall_all {
+            assert_keys(&executor, &keyboard, text, &["numpad3"]);
         }
         let (attack, addresses) = match language {
             Language::Ru => ("атакуй", ["первый альфа", "второй браво", "третий чарли"]),
@@ -282,6 +288,72 @@ fn coyote_aircraft_aliases_select_distinct_support_keys() {
         assert_keys(&executor, &keyboard, "сегодня хорошая погода", &[]);
         assert_keys(&executor, &keyboard, "the weather is pleasant today", &[]);
     }
+}
+
+#[test]
+fn modded_russian_reinforcement_calls_execute_once() {
+    let (executor, keyboard) = pipeline("mw5mercs_modded.default", Language::Ru);
+    for phrase in [
+        "е мое вызываю подкрепление",
+        "вызывай подкрепление",
+        "вызывай второй отряд",
+    ] {
+        assert_keys(&executor, &keyboard, phrase, &["numpad9"]);
+    }
+    assert_keys(&executor, &keyboard, "вот и подкрепление", &[]);
+}
+
+#[test]
+fn modded_lance_combat_orders_execute_selected_units_only() {
+    let (executor, keyboard) = pipeline("mw5mercs_modded.default", Language::Ru);
+    for (phrase, key) in [
+        ("вступай в бой", "f7"),
+        ("атакуй по готовности", "f7"),
+        ("действуй по усмотрению", "f7"),
+        ("огонь по усмотрению", "f7"),
+        ("найди и уничтожь", "f8"),
+        ("найди и уничтожить", "f8"),
+        ("зачисти район", "f8"),
+        ("зачистить район", "f8"),
+    ] {
+        for (address, selection) in [
+            ("весь отряд", "f1"),
+            ("первый", "f2"),
+            ("второй", "f3"),
+            ("третий", "f4"),
+        ] {
+            assert_keys(
+                &executor,
+                &keyboard,
+                &format!("{address} {phrase}"),
+                &[selection, key],
+            );
+        }
+        assert_keys(&executor, &keyboard, phrase, &[]);
+    }
+    for text in ["танки вступай в бой", "подкрепление зачисти район"]
+    {
+        assert_keys(&executor, &keyboard, text, &[]);
+    }
+    assert_keys(
+        &executor,
+        &keyboard,
+        "первый и второй найди и уничтожить",
+        &["f2", "f8", "f3", "f8"],
+    );
+    assert_keys(&executor, &keyboard, "первый атакуй", &["f2", "f1"]);
+    assert_keys(
+        &executor,
+        &keyboard,
+        "браво чарли прочесывай",
+        &["f3", "f8", "f4", "f8"],
+    );
+    assert_keys(
+        &executor,
+        &keyboard,
+        "весь отряд уничтожить цель",
+        &["f1", "f1"],
+    );
 }
 
 #[test]

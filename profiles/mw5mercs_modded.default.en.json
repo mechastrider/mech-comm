@@ -197,6 +197,42 @@
             "type": "key_press",
             "key": "f4"
           }
+        },
+        {
+          "name": "engage_at_will",
+          "mod": "Engage at Will",
+          "title": "Engage at will",
+          "description": "Allow selected main-lance units to engage at will.",
+          "phrase_variations": [
+            "engage at will"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f7",
+            "type": "key_press"
+          }
+        },
+        {
+          "name": "search_and_destroy",
+          "mod": "Engage at Will",
+          "title": "Search and destroy",
+          "description": "Order selected main-lance units to search for and destroy enemies.",
+          "phrase_variations": [
+            "search and destroy"
+          ],
+          "allowed_subject_groups": [
+            "lance",
+            "lancemate"
+          ],
+          "priority": 2,
+          "action": {
+            "key": "f8",
+            "type": "key_press"
+          }
         }
       ]
     },
@@ -291,6 +327,7 @@
     },
     {
       "name": "call_fighter",
+      "mod": "Coyote’s Mission Pack",
       "title": "Call fighter",
       "description": "Call fighter support from the mod.",
       "category": "Mod commands",
@@ -307,83 +344,26 @@
       }
     },
     {
-      "name": "recall_fighter",
-      "title": "Recall fighter",
-      "description": "Recall a previously called fighter.",
+      "name": "recall_aircraft",
+      "mod": "Coyote’s Mission Pack",
+      "title": "Recall all aircraft",
+      "description": "Even when addressing one aircraft, all deployed aircraft return to base.",
       "category": "Mod commands",
       "phrase_variations": [
+        "recall all aircraft",
+        "all aircraft return to base",
         "recall fighter",
         "fighter return to base",
         "fighter return to the base",
         "recall interceptor",
         "interceptor return to base",
-        "interceptor return to the base"
-      ],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "numpad3"
-      }
-    },
-    {
-      "name": "call_multi_role",
-      "title": "Call multi role",
-      "description": "Call Multi-Role support (Coyote’s Mission Pack).",
-      "category": "Mod commands",
-      "phrase_variations": [
-        "call multi role",
-        "request multi role",
-        "call multirole",
-        "request multirole"
-      ],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "numpad4"
-      }
-    },
-    {
-      "name": "recall_multi_role",
-      "title": "Recall multi role",
-      "description": "Recall aircraft support by pressing its call key again.",
-      "category": "Mod commands",
-      "phrase_variations": [
+        "interceptor return to the base",
         "recall multi role",
         "multi role return to base",
         "multi role return to the base",
         "recall multirole",
         "multirole return to base",
-        "multirole return to the base"
-      ],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "numpad4"
-      }
-    },
-    {
-      "name": "call_striker",
-      "title": "Call striker",
-      "description": "Call Striker support (Coyote’s Mission Pack).",
-      "category": "Mod commands",
-      "phrase_variations": [
-        "call striker",
-        "request striker",
-        "call bomber",
-        "request bomber"
-      ],
-      "priority": 0,
-      "action": {
-        "type": "key_press",
-        "key": "numpad5"
-      }
-    },
-    {
-      "name": "recall_striker",
-      "title": "Recall striker",
-      "description": "Recall aircraft support by pressing its call key again.",
-      "category": "Mod commands",
-      "phrase_variations": [
+        "multirole return to the base",
         "recall striker",
         "striker return to base",
         "striker return to the base",
@@ -394,11 +374,48 @@
       "priority": 0,
       "action": {
         "type": "key_press",
-        "key": "numpad5"
+        "key": "numpad3"
+      }
+    },
+    {
+      "name": "call_multi_role",
+      "mod": "Coyote’s Mission Pack",
+      "title": "Call multi role",
+      "description": "Call Multi-Role support.",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "call multi role",
+        "request multi role",
+        "call multirole",
+        "request multirole"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad2"
+      }
+    },
+    {
+      "name": "call_striker",
+      "mod": "Coyote’s Mission Pack",
+      "title": "Call striker",
+      "description": "Call Striker support.",
+      "category": "Mod commands",
+      "phrase_variations": [
+        "call striker",
+        "request striker",
+        "call bomber",
+        "request bomber"
+      ],
+      "priority": 0,
+      "action": {
+        "type": "key_press",
+        "key": "numpad1"
       }
     },
     {
       "name": "request_reinforcements",
+      "mod": "Coyote’s Mission Pack",
       "title": "Request reinforcements",
       "description": "Open the available reinforcements request.",
       "category": "Mod commands",
@@ -418,6 +435,7 @@
     },
     {
       "name": "reinforcement_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Reinforcement orders",
       "description": "Issue an order to called reinforcement units.",
       "category": "Mod commands",
@@ -487,6 +505,7 @@
     },
     {
       "name": "tank_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Tank platoon orders",
       "description": "Issue an order to allied tank units.",
       "category": "Mod commands",
