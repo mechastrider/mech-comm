@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useI18n } from "../../i18n";
 import { ActionBadge, CommandTree, PhraseList } from "./CommandTree";
+import { ModAttribution } from "./ModAttribution";
 import { compatibleSubjects, normalized, type ReferenceItem } from "./catalog";
 
 export function CommandDetails({ item, query }: { item: ReferenceItem; query: string }) {
@@ -21,6 +22,7 @@ export function CommandDetails({ item, query }: { item: ReferenceItem; query: st
   return (
     <>
       <h2>{item.title}</h2>
+      {item.modName && <ModAttribution name={item.modName} />}
       {item.description && <p className="reference-description">{item.description}</p>}
       {command ? (
         <>
@@ -48,7 +50,7 @@ export function CommandDetails({ item, query }: { item: ReferenceItem; query: st
               <ActionBadge action={command.action} />
             </div>
           </section>
-          <details className="reference-alternatives" open={query ? true : undefined}>
+          <details className="reference-alternatives" open>
             <summary>{t.ref_variants(phrases.length)}</summary>
             <PhraseList phrases={phrases} query={query} />
           </details>

@@ -86,6 +86,7 @@ export interface CommandCatalogSubjectDto {
   id: string;
   title: string;
   description: string | null;
+  mod_name: string | null;
   phrases: string[];
   action: CommandActionDto | null;
   groups: string[];
@@ -96,6 +97,7 @@ export interface CommandCatalogDirectiveDto {
   id: string;
   title: string;
   description: string | null;
+  mod_name: string | null;
   phrases: string[];
   action: CommandActionDto;
   allowed_subject_groups: string[];
@@ -107,6 +109,7 @@ export type CommandCatalogEntryDto =
       id: string;
       title: string;
       description: string | null;
+      mod_name: string | null;
       phrases: string[];
       action: CommandActionDto;
     }
@@ -115,6 +118,7 @@ export type CommandCatalogEntryDto =
       id: string;
       title: string;
       description: string | null;
+      mod_name: string | null;
       children: CommandCatalogEntryDto[];
     }
   | {
@@ -122,6 +126,7 @@ export type CommandCatalogEntryDto =
       id: string;
       title: string;
       description: string | null;
+      mod_name: string | null;
       children: CommandCatalogEntryDto[];
     }
   | {
@@ -129,6 +134,7 @@ export type CommandCatalogEntryDto =
       id: string;
       title: string;
       description: string | null;
+      mod_name: string | null;
       max_subjects: number;
       subject_noise_words: string[];
       subjects: CommandCatalogSubjectDto[];

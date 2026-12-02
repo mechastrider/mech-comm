@@ -332,7 +332,7 @@ pub fn get_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-/// Open an allowlisted support/source URL in the system browser.
+/// Open a bundled project or mod link in the system browser.
 #[tauri::command]
 pub fn open_external_url(url: String) -> Result<(), String> {
     if !is_allowed_external_url(&url) {
@@ -345,7 +345,13 @@ fn is_allowed_external_url(url: &str) -> bool {
     matches!(
         url,
         "https://t.me/mechastrider_apps/5" | "https://github.com/mechastrider/mech-comm"
-    )
+    ) || serde_json::from_str::<Vec<ModLink>>(include_str!("../mod-links.json"))
+        .is_ok_and(|links| links.iter().any(|link| link.url == url))
+}
+
+#[derive(serde::Deserialize)]
+struct ModLink {
+    url: String,
 }
 
 fn open_url_in_browser(url: &str) -> Result<(), String> {
@@ -384,6 +390,12 @@ mod tests {
             "https://github.com/mechastrider/mech-comm"
         ));
         assert!(!is_allowed_external_url("https://evil.example/"));
+        assert!(is_allowed_external_url(
+            "https://steamcommunity.com/sharedfiles/filedetails/?id=3816622758"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://steamcommunity.com/sharedfiles/filedetails/?id=1"
+        ));
         assert!(!is_allowed_external_url(
             "https://github.com/mechastrider/mech-comm/issues"
         ));

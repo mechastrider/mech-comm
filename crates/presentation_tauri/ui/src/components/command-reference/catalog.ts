@@ -26,7 +26,7 @@ function actionSearchText(action: CommandActionDto | null): string {
 }
 
 export function normalized(value: string): string {
-  return value.toLocaleLowerCase().replace(/ё/g, "е");
+  return value.toLocaleLowerCase().replace(/ё/g, "е").replace(/’/g, "'");
 }
 
 function subjectText(subject: CommandCatalogSubjectDto): string {
@@ -43,6 +43,7 @@ function directiveText(directive: CommandCatalogDirectiveDto): string {
   return [
     directive.id,
     directive.title,
+    directive.mod_name,
     directive.description ?? "",
     ...directive.phrases,
     actionSearchText(directive.action),
@@ -50,7 +51,7 @@ function directiveText(directive: CommandCatalogDirectiveDto): string {
 }
 
 export function entryText(entry: CommandCatalogEntryDto): string {
-  const base = [entry.id, entry.title, entry.description ?? ""];
+  const base = [entry.id, entry.title, entry.description ?? "", entry.mod_name];
   switch (entry.kind) {
     case "leaf":
       return [...base, ...entry.phrases, actionSearchText(entry.action)].join(" ");
@@ -72,6 +73,7 @@ export interface ReferenceItem {
   key: string;
   groupId: string;
   groupTitle: string;
+  modName: string | null;
   title: string;
   description: string | null;
   entry: CommandCatalogEntryDto;
@@ -95,6 +97,7 @@ export function catalogItems(catalog: CommandCatalogDto): ReferenceItem[] {
       key: `${groupIndex}:${entryIndex}`,
       title: entry.title,
       description: entry.description,
+      modName: entry.mod_name,
     };
     if (entry.kind !== "subject_directive") {
       return [{ ...base, searchText: normalized(entryText(entry)) }];
@@ -104,6 +107,7 @@ export function catalogItems(catalog: CommandCatalogDto): ReferenceItem[] {
       key: `${base.key}:${index}`,
       title: directive.title,
       description: directive.description,
+      modName: directive.mod_name,
       directive,
       searchText: normalized([
         entry.id, entry.title, entry.description ?? "", directiveText(directive),

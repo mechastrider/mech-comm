@@ -220,6 +220,7 @@
         },
         {
           "name": "engage_at_will",
+          "mod": "Engage at Will",
           "title": "Вступить в бой",
           "description": "Разрешить выбранным бойцам основного ленса вступать в бой по своему усмотрению.",
           "phrase_variations": [
@@ -240,6 +241,7 @@
         },
         {
           "name": "search_and_destroy",
+          "mod": "Engage at Will",
           "title": "Найти и уничтожить",
           "description": "Приказать выбранным бойцам основного ленса искать и уничтожать противника.",
           "phrase_variations": [
@@ -348,6 +350,7 @@
     },
     {
       "name": "call_fighter",
+      "mod": "Coyote’s Mission Pack",
       "title": "Вызвать истребитель",
       "description": "Вызвать поддержку истребителя из модификации.",
       "category": "Команды модификаций",
@@ -367,8 +370,9 @@
     },
     {
       "name": "recall_aircraft",
+      "mod": "Coyote’s Mission Pack",
       "title": "Отозвать всю авиацию",
-      "description": "Вернуть всю вызванную авиацию на базу.",
+      "description": "Даже при обращении к одному самолёту на базу возвращается вся вызванная авиация.",
       "category": "Команды модификаций",
       "phrase_variations": [
         "отозвать всю авиацию",
@@ -409,8 +413,9 @@
     },
     {
       "name": "call_multi_role",
+      "mod": "Coyote’s Mission Pack",
       "title": "Вызвать универсал",
-      "description": "Вызвать авиационную поддержку Multi-Role (Coyote’s Mission Pack).",
+      "description": "Вызвать авиационную поддержку Multi-Role.",
       "category": "Команды модификаций",
       "phrase_variations": [
         "вызвать универсал",
@@ -431,8 +436,9 @@
     },
     {
       "name": "call_striker",
+      "mod": "Coyote’s Mission Pack",
       "title": "Вызвать штурмовик",
-      "description": "Вызвать авиационную поддержку Striker (Coyote’s Mission Pack).",
+      "description": "Вызвать авиационную поддержку Striker.",
       "category": "Команды модификаций",
       "phrase_variations": [
         "вызвать штурмовик",
@@ -456,6 +462,7 @@
     },
     {
       "name": "request_reinforcements",
+      "mod": "Coyote’s Mission Pack",
       "title": "Запросить подкрепление",
       "description": "Открыть запрос доступного подкрепления.",
       "category": "Команды модификаций",
@@ -478,6 +485,7 @@
     },
     {
       "name": "reinforcement_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Приказы подкреплению",
       "description": "Отдать приказ вызванному подразделению подкрепления.",
       "category": "Команды модификаций",
@@ -547,6 +555,7 @@
     },
     {
       "name": "tank_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Приказы танковому взводу",
       "description": "Отдать приказ союзному танковому подразделению.",
       "category": "Команды модификаций",

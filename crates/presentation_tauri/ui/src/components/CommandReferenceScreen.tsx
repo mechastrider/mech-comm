@@ -109,7 +109,7 @@ export function CommandReferenceScreen({ active, profileId, onBack }: {
                   setSelectedKey(item.key); setDetailOpen(true);
                   if (window.matchMedia("(max-width: 640px)").matches) requestAnimationFrame(() => detailRef.current?.focus({ preventScroll: true }));
                 }}>
-                <span><strong>{item.title}</strong><small>{needle ? item.groupTitle : item.directive ? t.ref_order_pattern : item.entry.kind === "leaf" ? item.entry.phrases[0] : t.ref_composite}</small></span>
+                <span><strong>{item.title}</strong><small>{needle ? item.groupTitle : item.directive ? t.ref_order_pattern : item.entry.kind === "leaf" ? item.entry.phrases[0] : t.ref_composite}{item.modName && <> · <span className="reference-list-mod">{item.modName}</span></>}</small></span>
                 <span aria-hidden="true">›</span>
               </button>
             ))}

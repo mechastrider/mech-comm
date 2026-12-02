@@ -47,6 +47,18 @@ Alexander Hoyt намеренно отсутствует: в Mountain Maze он 
 Профиль: `mw5clans_wot.default`. Прежние варианты Runic/Valister сохранены
 для совместимости. Короткие формы — удобные обращения, не канонические прозвища.
 
+## Подписи модов в справочнике
+
+В JSON профиля укажите поле `"mod": "Coyote’s Mission Pack"` рядом с `name` команды.
+Справочник покажет название в списке и карточке. Введите `Coyote` в поиске, чтобы найти команды этого мода.
+Вложенные команды и директивы наследуют название от родительского узла. Собственное непустое значение его заменяет.
+Описание действия хранится в `description`.
+
+В карточке команды рядом с названием мода отображаются иконки доступных площадок.
+Для Engage at Will доступны [Nexus Mods](https://www.nexusmods.com/mechwarrior5mercenaries/mods/1585)
+и [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3816622758).
+Адреса для обоих языков задаются в [mod-links.json](../crates/presentation_tauri/mod-links.json).
+
 ## Coyote’s Mission Pack
 
 Профиль: `mw5mercs_modded.default`.

@@ -46,3 +46,14 @@
 #### Scenario: Keyboard navigation
 - **WHEN** пользователь открывает справочник клавиатурой
 - **THEN** поиск получает фокус, команды доступны через Tab и Enter, а скрытая консоль не участвует в навигации
+
+### Requirement: Searchable mod attribution
+The reference SHALL show optional profile-authored mod names in command rows and details and include them in search. Nested commands and directives SHALL inherit the nearest nonempty mod name unless they specify their own.
+
+#### Scenario: Find commands by mod
+- **WHEN** a player searches for a mod name in either catalog language
+- **THEN** matching commands show their mod attribution and retain their existing phrases and actions
+
+#### Scenario: Open a mod page
+- **WHEN** a selected command's mod has bundled platform URLs
+- **THEN** its attribution shows a keyboard-accessible icon link named for each platform, opening the corresponding URL in the system browser

@@ -200,6 +200,7 @@
         },
         {
           "name": "engage_at_will",
+          "mod": "Engage at Will",
           "title": "Engage at will",
           "description": "Allow selected main-lance units to engage at will.",
           "phrase_variations": [
@@ -217,6 +218,7 @@
         },
         {
           "name": "search_and_destroy",
+          "mod": "Engage at Will",
           "title": "Search and destroy",
           "description": "Order selected main-lance units to search for and destroy enemies.",
           "phrase_variations": [
@@ -325,6 +327,7 @@
     },
     {
       "name": "call_fighter",
+      "mod": "Coyote’s Mission Pack",
       "title": "Call fighter",
       "description": "Call fighter support from the mod.",
       "category": "Mod commands",
@@ -342,8 +345,9 @@
     },
     {
       "name": "recall_aircraft",
+      "mod": "Coyote’s Mission Pack",
       "title": "Recall all aircraft",
-      "description": "Return all deployed aircraft to base.",
+      "description": "Even when addressing one aircraft, all deployed aircraft return to base.",
       "category": "Mod commands",
       "phrase_variations": [
         "recall all aircraft",
@@ -375,8 +379,9 @@
     },
     {
       "name": "call_multi_role",
+      "mod": "Coyote’s Mission Pack",
       "title": "Call multi role",
-      "description": "Call Multi-Role support (Coyote’s Mission Pack).",
+      "description": "Call Multi-Role support.",
       "category": "Mod commands",
       "phrase_variations": [
         "call multi role",
@@ -392,8 +397,9 @@
     },
     {
       "name": "call_striker",
+      "mod": "Coyote’s Mission Pack",
       "title": "Call striker",
-      "description": "Call Striker support (Coyote’s Mission Pack).",
+      "description": "Call Striker support.",
       "category": "Mod commands",
       "phrase_variations": [
         "call striker",
@@ -409,6 +415,7 @@
     },
     {
       "name": "request_reinforcements",
+      "mod": "Coyote’s Mission Pack",
       "title": "Request reinforcements",
       "description": "Open the available reinforcements request.",
       "category": "Mod commands",
@@ -428,6 +435,7 @@
     },
     {
       "name": "reinforcement_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Reinforcement orders",
       "description": "Issue an order to called reinforcement units.",
       "category": "Mod commands",
@@ -497,6 +505,7 @@
     },
     {
       "name": "tank_order",
+      "mod": "Coyote’s Mission Pack",
       "title": "Tank platoon orders",
       "description": "Issue an order to allied tank units.",
       "category": "Mod commands",

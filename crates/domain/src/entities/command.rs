@@ -54,6 +54,7 @@ pub struct CommandDisplayMetadata {
     pub title: Option<String>,
     pub description: Option<String>,
     pub category: Option<String>,
+    pub mod_name: Option<String>,
 }
 
 impl CommandDisplayMetadata {
@@ -73,6 +74,7 @@ impl CommandDisplayMetadata {
             title: non_empty(title),
             description: non_empty(description),
             category: non_empty(category),
+            mod_name: None,
         }
     }
 

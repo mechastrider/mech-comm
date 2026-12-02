@@ -45,17 +45,21 @@ function EntryHeading({
   id,
   title,
   description,
+  modName,
   action,
 }: {
   id: string;
   title: string;
   description: string | null;
+  modName?: string | null;
   action?: CommandActionDto | null;
 }) {
+  const { t } = useI18n();
   return (
     <header className="command-entry-head">
       <div>
         <h4>{title}</h4>
+        {modName && <small className="reference-mod">{t.ref_mod} · {modName}</small>}
         <span className="command-entry-id">{id}</span>
       </div>
       {action !== undefined && <ActionBadge action={action} />}
@@ -77,7 +81,7 @@ function CompositeEntry({
   const separator = entry.kind === "sequence" ? t.ref_then : t.ref_or;
   return (
     <article className={`command-entry command-entry--composite${nested ? " is-nested" : ""}`}>
-      <EntryHeading id={entry.id} title={entry.title} description={entry.description} />
+      <EntryHeading id={entry.id} title={entry.title} description={entry.description} modName={nested ? entry.mod_name : null} />
       <div className="command-composite" aria-label={t.ref_structure_aria(entry.title)}>
         {entry.children.map((child, index) => (
           <div className="command-composite-part" key={child.id}>
@@ -102,7 +106,7 @@ function SubjectDirectiveEntry({
   const { t } = useI18n();
   return (
     <article className={`command-entry command-entry--orders${nested ? " is-nested" : ""}`}>
-      <EntryHeading id={entry.id} title={entry.title} description={entry.description} />
+      <EntryHeading id={entry.id} title={entry.title} description={entry.description} modName={nested ? entry.mod_name : null} />
       <div className="command-rule-line">
         <span>{t.ref_address}</span>
         <b>→</b>
@@ -132,6 +136,7 @@ function SubjectDirectiveEntry({
               id={directive.id}
               title={directive.title}
               description={directive.description}
+              modName={directive.mod_name}
               action={directive.action}
             />
             <div className="command-action-chain" aria-label={t.ref_key_seq_aria}>
@@ -168,6 +173,7 @@ export function CommandTree({
         id={entry.id}
         title={entry.title}
         description={entry.description}
+        modName={entry.mod_name}
         action={entry.action}
       />
       <PhraseList phrases={entry.phrases} query={query} />
