@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mech-Comm — голосовые команды в MechWarrior 5</title>
+  <meta name="description" content="Командуй отрядом в MechWarrior 5 голосом. Локальное распознавание русских и английских приказов для Mercenaries и Clans. Портативная сборка для Windows 11 x64.">
+  <meta name="theme-color" content="#161816">
+  <meta property="og:title" content="Mech-Comm — голосовые команды в MechWarrior 5">
+  <meta property="og:description" content="«Альфа, Браво, за мной». Один приказ голосом для двух ведомых.">
+  <meta property="og:type" content="website">
+  <!-- Absolute URLs for this installation are inserted when packaging the site. -->
+  <meta property="og:image" content="./assets/patrol-975.webp">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="top wrap">
+    <a class="brand" href="#main" aria-label="Mech-Comm, к началу"><img src="assets/favicon.svg" width="32" height="32" alt=""><b class="wordmark">MECH-<span>COMM</span></b></a>
+    <nav aria-label="Навигация по странице"><a href="#commands">Команды</a><a href="#start">Первый запуск</a></nav>
+    <a class="repo" href="https://github.com/mechastrider/mech-comm">GitHub ↗</a>
+  </header>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="label"><i aria-hidden="true"></i> Голосовое управление / MW5</p>
+        <h1 id="headline">«Альфа, Браво,<br><em>за мной»</em></h1>
+        <p class="lead">Ты ведёшь мех. Mech-Comm распознаёт твой голос и нажимает игровые клавиши, чтобы передать приказ каждому ведомому.</p>
+        <a class="cta" href="https://github.com/mechastrider/mech-comm/releases"><span aria-hidden="true">↓</span> Скачать для Windows 11 x64</a>
+        <p class="fine">Портативный ZIP · Предварительная сборка</p>
+      </div>
+      <figure class="patrol">
+        <img src="assets/patrol-975.webp" srcset="assets/patrol-560.webp 560w, assets/patrol-975.webp 975w" sizes="(max-width: 760px) 100vw, 46vw" width="975" height="1080" alt="Мех ведёт отряд по каньону под десантным кораблём" fetchpriority="high">
+        <figcaption>MechWarrior 5 <span>Mercenaries / Clans</span></figcaption>
+      </figure>
+    </section>
+    <section class="block split wrap" aria-labelledby="log-title">
+      <div><p class="label">Журнал команд</p><h2 id="log-title">Одна фраза.<br>Два ведомых.</h2>
+      <p>Сначала Mech-Comm выбирает Альфу и передаёт «За мной». Затем выбирает Браво и повторяет приказ. Обе последовательности видны в журнале консоли.</p>
+      <a class="text-link" href="assets/console.webp">Открыть консоль целиком ↗</a></div>
+      <figure class="screen"><a href="assets/command-log.webp" aria-label="Увеличить журнал команд"><img src="assets/command-log.webp" width="1150" height="619" alt="Журнал: Альфа — F2, приказ «За мной» — F2. Браво — F3, приказ «За мной» — F2." loading="lazy"></a></figure>
+    </section>
+    <section class="light" id="commands"><div class="wrap block">
+      <p class="label">Игровые профили</p><h2>Кого вызвать?</h2>
+      <div class="profiles">
+        <article><p class="game">MW5 / Mercenaries</p><h3>«Альфа, Браво, за мной»</h3><p>Назови одного ведомого, нескольких по очереди или обратись ко всему отряду.</p></article>
+        <article><p class="game">MW5 / Clans · Smoke Jaguar</p><h3>«Мия, атакуй»</h3><p>Зови пилотов по имени. В профиле кампании имя Мии выбирает первый слот. Если пилоты поменялись местами, обращайся по номеру.</p></article>
+      </div>
+      <div class="split reference"><div><p class="label">Справочник приказов</p><h2>«Вызываю подкрепление»</h2><p>В Mercenaries с Coyote’s Mission Pack эта фраза вызывает подкрепление через Numpad 9. Открой справочник в консоли, чтобы посмотреть другие формулировки и назначенные клавиши.</p></div>
+        <figure class="screen"><a href="assets/reference.webp" aria-label="Увеличить карточку команды"><img src="assets/reference.webp" width="600" height="554" loading="lazy" alt="Справочник показывает фразу «вызываю подкрепление», привязку Numpad 9 и другие варианты приказа."></a></figure>
+      </div>
+    </div></section>
+    <section id="start" class="block split wrap">
+      <div><p class="label">Первый запуск</p><h2>До вылета</h2>
+      <ol><li>Распакуй ZIP целиком и запусти <code>mech-comm.exe</code>.</li><li>Выбери русский или английский язык и загрузи две предложенные модели.</li><li>Выбери профиль и микрофон. Произнеси пробный приказ в мастере. Когда будешь готов, нажми «Запуск связи» и переключись в игру.</li></ol></div>
+      <figure class="screen"><a href="assets/wizard.webp" aria-label="Увеличить мастер первого запуска"><img src="assets/wizard.webp" width="704" height="312" loading="lazy" alt="Мастер первоначальной настройки с выбором языка и шагами до проверки голоса."></a><figcaption>Во время пробы мастер показывает результат без отправки клавиш в игру.</figcaption></figure>
+    </section>
+    <aside class="obs wrap"><div><p class="label">Для стримеров</p><h2>«Заглушить связь»</h2></div>
+      <div><p>Приостанови выполнение приказов на время разговора с чатом. Панель OBS показывает тебе уровень микрофона и журнал. Чтобы зрители увидели команды, добавь отдельный оверлей на сцену.</p><a class="text-link" href="https://github.com/mechastrider/mech-comm/blob/main/docs/dev/OBS.md">Настроить OBS ↗</a></div>
+    </aside>
+    <section class="block split wrap faq"><div><p class="label">Перед скачиванием</p><h2>Готов к связи?</h2><a class="cta" href="https://github.com/mechastrider/mech-comm/releases"><span aria-hidden="true">↓</span> Скачать для Windows 11 x64</a></div>
+      <div><details open><summary>Когда можно играть офлайн?</summary><p>После загрузки моделей. Распознавание речи и отправка команд работают на твоём ПК. Голос остаётся на компьютере.</p></details>
+      <details><summary>Какая версия Windows нужна?</summary><p>Предварительная портативная сборка предназначена для Windows 11 x64. Распакуй архив в папку с правом записи.</p></details>
+      <details><summary>Почему SmartScreen показывает предупреждение?</summary><p>У предварительной сборки пока нет цифровой подписи. Контрольная сумма ZIP указана на странице релиза.</p></details></div>
+    </section>
+  </main>
+  <footer class="wrap"><b class="wordmark">MECH-<span>COMM</span></b><a href="https://github.com/mechastrider/mech-comm/blob/main/LICENSE">Лицензия GPL ↗</a></footer>
+</body>
+</html>
