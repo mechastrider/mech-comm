@@ -1,0 +1,29 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Command Beacon icon concept</title>
+  <desc>Minimal microphone with spreading command waves in the app retro color palette.</desc>
+  <defs>
+    <linearGradient id="tile" x1="32" y1="24" x2="224" y2="232" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1a1a1e"/>
+      <stop offset="1" stop-color="#0d0d10"/>
+    </linearGradient>
+    <linearGradient id="mic" x1="104" y1="64" x2="152" y2="156" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d4a017"/>
+      <stop offset="1" stop-color="#8a6a10"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="256" height="256" rx="56" fill="url(#tile)"/>
+  <rect x="34" y="34" width="188" height="188" rx="40" fill="#242428" stroke="#444444" stroke-width="5"/>
+
+  <path d="M56 128C56 95 75 70 101 58" stroke="#33cc66" stroke-width="11" stroke-linecap="round"/>
+  <path d="M200 128C200 95 181 70 155 58" stroke="#33cc66" stroke-width="11" stroke-linecap="round"/>
+  <path d="M77 132C77 108 91 90 109 82" stroke="#33cc66" stroke-width="8" stroke-linecap="round" opacity=".72"/>
+  <path d="M179 132C179 108 165 90 147 82" stroke="#33cc66" stroke-width="8" stroke-linecap="round" opacity=".72"/>
+
+  <rect x="101" y="56" width="54" height="98" rx="27" fill="url(#mic)" stroke="#c8c8cc" stroke-width="7"/>
+  <path d="M112 95H144M112 119H144" stroke="#0d0d10" stroke-width="7" stroke-linecap="round" opacity=".78"/>
+
+  <path d="M88 126C88 150 106 168 128 168C150 168 168 150 168 126" stroke="#c8c8cc" stroke-width="10" stroke-linecap="round"/>
+  <path d="M128 168V192" stroke="#c8c8cc" stroke-width="10" stroke-linecap="round"/>
+  <path d="M107 192H149" stroke="#c8c8cc" stroke-width="10" stroke-linecap="round"/>
+</svg>
