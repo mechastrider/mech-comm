@@ -12,6 +12,12 @@
 }
 * { box-sizing: border-box; }
 body, figure, h1, h2, h3, p { margin: 0; }
+body {
+  background:
+    radial-gradient(ellipse at 82% 32%, #60371f, #362820 31%, transparent 68%)
+      top center / 100% clamp(40rem, 61vw, 61rem) no-repeat,
+    var(--bg);
+}
 a { color: inherit; text-underline-offset: .26em; }
 a:hover, summary:hover { color: var(--accent); }
 :focus-visible { outline: 3px solid #489dff; outline-offset: 4px; }
@@ -22,9 +28,19 @@ a:hover, summary:hover { color: var(--accent); }
 .top, footer { padding-block: 20px; gap: 24px; }
 .top { border-bottom: 1px solid var(--line); }
 .top a, .cta { text-decoration: none; }
-.brand { font: bold 1.25rem var(--small); letter-spacing: -.06em; }
+.wordmark {
+  font-family: "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
+  font-stretch: condensed;
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+  font-weight: 900;
+  letter-spacing: .07em;
+  line-height: .95;
+  white-space: nowrap;
+}
+.wordmark span { color: #ff7627; }
+footer .wordmark { font-size: 1rem; }
 .brand img { margin-right: 10px; }
-.brand span, em { color: var(--accent); font-style: normal; }
+em { color: var(--accent); font-style: normal; }
 nav { margin-left: auto; gap: 24px; }
 .repo, .label, .fine, .game, footer, .patrol figcaption { font-family: var(--small); }
 .repo { margin-left: auto; }
@@ -64,7 +80,7 @@ img { max-width: 100%; }
 ol { padding-left: 1.65rem; }
 li { margin-block: 12px; padding-left: 6px; color: var(--muted); }
 li::marker { color: var(--accent); font-family: var(--small); }
-.obs { border: 1px solid var(--line); background: #222520; padding: clamp(24px, 4vw, 56px); }
+.obs { border: 1px solid var(--line); background: linear-gradient(120deg, #274443, #1a2e30 70%, #242d32); padding: clamp(24px, 4vw, 56px); }
 .obs h2 { margin: 0; }
 details { border-bottom: 1px solid var(--line); padding-block: 16px; }
 summary { cursor: pointer; font-weight: 650; }
