@@ -57,6 +57,14 @@ UI собран на React и встраивается в бинарь, поэт
 ./scripts/run.ps1 -- --fake
 ```
 
+Для повседневного запуска в Windows после первой сборки:
+
+```powershell
+./scripts/run.ps1 -SkipBuild -- --config config.yaml
+```
+
+Этот режим запускает готовый `crates/bootstrap/target/release/mech-comm.exe` из корня проекта. Он использует локальные конфиг, профили и модели и пропускает сборку и упаковку. После изменений кода или Cargo features запустите скрипт без `-SkipBuild`.
+
 Эквивалент вручную. Crate `bootstrap` исключён из workspace (ему нужны Node и встроенный фронтенд), поэтому запускается по пути к манифесту, а не через `-p`:
 
 ```powershell
