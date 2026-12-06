@@ -74,6 +74,18 @@ jobs:
         shell: pwsh
         run: ./scripts/check-release-version.ps1 -Version "${{ steps.version.outputs.version }}"
 
+      - name: Read changelog at build ref
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse --verify --quiet "refs/tags/$VERSION" >/dev/null &&
+             [ "$(git rev-list -1 "$VERSION")" != "$(git rev-parse HEAD)" ]; then
+            echo "Tag $VERSION already points to another commit." >&2
+            exit 1
+          fi
+          python scripts/prepare-changelog.py "$VERSION" release-notes.md
+
       - name: Prepare Windows Sherpa SDK
         shell: pwsh
         run: ./scripts/prepare-sherpa-sdk.ps1
@@ -118,6 +130,28 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
 
+      - name: Promote changelog on main
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD || {
+            echo "Merge the release commit into main before preparing the draft." >&2
+            exit 1
+          }
+          git worktree add --detach ../release-main FETCH_HEAD
+          python scripts/prepare-changelog.py "$VERSION" release-notes.md --promote ../release-main/CHANGELOG.md
+          if ! git -C ../release-main diff --quiet -- CHANGELOG.md; then
+            git -C ../release-main add CHANGELOG.md
+            git -C ../release-main commit -m "docs: prepare changelog for $VERSION"
+            git -C ../release-main push origin HEAD:main
+          fi
+
       - name: Create draft prerelease
         uses: softprops/action-gh-release@v2
         with:
@@ -126,7 +160,7 @@ jobs:
           name: Mech-Comm ${{ steps.version.outputs.version }}
           draft: true
           prerelease: true
-          generate_release_notes: true
+          body_path: release-notes.md
           files: |
             dist/*.zip
             dist/SHA256SUMS

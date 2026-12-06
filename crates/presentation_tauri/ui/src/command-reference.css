@@ -109,7 +109,7 @@
   .reference-toolbar > label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .reference-count { grid-column: auto; font-size: .6875rem; }
   .reference-search-control { grid-column: auto; }
-  .reference-groups { padding-block: 8px; max-height: 94px; }
+  .reference-groups { padding-block: 8px; }
   .reference-list, .reference-detail { padding-top: 16px; }
   .reference-detail > h2 { font-size: 1.125rem; }
   .reference-description { margin-top: 6px; font-size: .8125rem; }
@@ -118,4 +118,7 @@
   .reference-example > p { font-size: 1.125rem; margin: 8px 0; }
   .reference-binding, .reference-alternatives { margin-top: 16px; }
   .reference-footer { padding-block: 8px; }
+}
+@media (max-width: 1050px) and (max-height: 700px) {
+  .reference-groups { max-height: 94px; }
 }
