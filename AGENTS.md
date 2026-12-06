@@ -45,6 +45,7 @@ mech-comm/
 - Avoid narrative comments in code. Comments should explain only non-trivial "why".
 - Never commit secrets, `.env`, or keys.
 - Create PRs/branches only when explicitly requested by the user (unless stated otherwise).
+- For changes players or OBS operators will notice, update the Russian `[Unreleased]` section of `CHANGELOG.md` in the same PR. Follow the `changelog` skill.
 
 ## Agent Workflows
 
@@ -52,6 +53,8 @@ Managed skills live in `.agents/skills/`; read the relevant skill before acting.
 
 | Skill | Use when |
 |-------|----------|
+| `changelog` | Recording user-visible changes and preparing versioned release notes |
+| `release-announce` | Drafting Russian social posts about a release |
 | `work-intake` | Research-first entry point for an idea, symptom, question, or underspecified request |
 | `codex-orchestration` | Opt-in Codex-native workflow with Sol design/review, broad Terra slices, desktop QA, and OpenSpec closeout |
 | `change-orchestration` | Opt-in Codex/Claude + Cursor workflow with broad Composer slices, desktop QA, fresh review, and closeout |

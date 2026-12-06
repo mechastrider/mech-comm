@@ -4,7 +4,7 @@
 
 Скажи **«Браво, Чарли, за мной!»** — и оба ведомых получат приказ. Mech-Comm распознаёт речь на твоём ПК и нажимает игровые клавиши, пока твои руки заняты управлением мехом. В комплекте — русские и английские профили для **MechWarrior 5: Mercenaries** и **MechWarrior 5: Clans**.
 
-**[Скачать для Windows 11 x64](https://github.com/mechastrider/mech-comm/releases)** · Портативный ZIP · [Открытый исходный код (GPL)](LICENSE)
+**[Скачать для Windows 11 x64](https://github.com/mechastrider/mech-comm/releases)** · Портативный ZIP · [История изменений](CHANGELOG.md) · [Открытый исходный код (GPL)](LICENSE)
 
 ## Попробуй в кабине
 
