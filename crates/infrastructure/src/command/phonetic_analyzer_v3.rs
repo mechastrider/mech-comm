@@ -476,7 +476,7 @@ impl PhoneticCommandAnalyzerV3 {
             );
         }
 
-        Self::to_output(index, Some(best))
+        Self::to_output(index, best, &tokens)
     }
 
     fn log_metrics(

@@ -41,10 +41,14 @@ fn profiles_dir() -> PathBuf {
 }
 
 fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
+    analyzer_for_profile("mw5mercs.default")
+}
+
+fn analyzer_for_profile(profile: &str) -> PhoneticCommandAnalyzerV3 {
     let repo = JsonProfileRepository::new(profiles_dir());
     let profile_nodes = repo
-        .load_profile_nodes("mw5mercs.default")
-        .expect("load mw5mercs.default profile nodes");
+        .load_profile_nodes(profile)
+        .expect("load MW5 profile nodes");
 
     // Merge system commands like the desktop app does
     let all_nodes = merge_nodes_with_system(profile_nodes, Language::Ru);
@@ -59,6 +63,28 @@ fn mw5_analyzer_v3_raw() -> PhoneticCommandAnalyzerV3 {
         analyzer_config.v3.top_n,
         analyzer_config.v3.short_word_max_len,
     )
+}
+
+#[test]
+fn modded_recall_and_call_have_distinct_schema_ids() {
+    let gated = GatedCommandAnalyzer::new(
+        Arc::new(analyzer_for_profile("mw5mercs_modded.default")),
+        AppConfig::default().command_analyzer.execution_gate,
+    );
+    for (text, expected) in [
+        ("отзываю истребитель", "recall_aircraft"),
+        ("отзываю перехватчик", "recall_aircraft"),
+        ("вызываю истребитель", "call_fighter"),
+        ("вызывай истребитель", "call_fighter"),
+    ] {
+        let words = text
+            .split_whitespace()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let result = gated.analyze(&words);
+        assert_eq!(result.len(), 1, "{text}");
+        assert_eq!(result[0].schema_id, expected, "{text}");
+    }
 }
 
 fn mw5_analyzer_v3() -> Arc<dyn CommandAnalyzer> {
@@ -207,6 +233,9 @@ fn analyze_exact_phrases_from_profile() {
             vec![ExpectedCommand::simple("thermovision")],
         ),
         ("переключить фонари", vec![ExpectedCommand::simple("light")]),
+        ("а у меня получилось", vec![]),
+        ("равноценный обмен", vec![]),
+        ("это это такой", vec![]),
         ("отмена", vec![ExpectedCommand::simple("cancel_order")]),
         ("отбой", vec![ExpectedCommand::simple("cancel_order")]),
         (
