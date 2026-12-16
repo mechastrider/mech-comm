@@ -1,0 +1,2 @@
+# Desktop UI Contract
+Main console shows integration state and private dialogue results. Integrations opens a keyboard accessible CommRelay card with masked replacement key, server, activation, phrase, check and refresh. Display aliases, count, last sync, readiness and localized errors including wait. Keep controls usable offline, wrap text at high scaling. The dock has a separate mute and no credential access.

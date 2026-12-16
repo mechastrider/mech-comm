@@ -245,3 +245,54 @@ fn test_controller_with_services(
         model_downloader: None,
     })
 }
+
+#[test]
+fn dialogue_consumes_one_final_and_keeps_stt_private_even_after_disable() {
+    use crate::controller::{spawn_event_processor, ChannelEventSink};
+    use mech_comm_application::{dialogue::*, dto::PipelineEvent};
+    struct Offline;
+    impl Connection for Offline {
+        fn load(&self) -> Settings {
+            Settings {
+                enabled: true,
+                ..Default::default()
+            }
+        }
+        fn save(&self, _: &Settings, _: &str) -> Result<(), Failure> {
+            Ok(())
+        }
+        fn connect(&self, _: &Settings) -> Result<Box<dyn CommRelayClient>, Failure> {
+            Err("offline".into())
+        }
+    }
+    let view = Arc::new(SharedViewState::default());
+    let mut controller = test_controller(view.clone());
+    let execute = &mut controller.deps.execute_uc;
+    Arc::get_mut(execute).unwrap().dialogue = Some(Dialogue::start(
+        Arc::new(Offline),
+        Arc::new(AtomicBool::new(true)),
+    ));
+    execute.finish_profile_load(true);
+    let (rx, tx) = ChannelEventSink::create();
+    spawn_event_processor(rx, view.clone(), execute.clone());
+    let text = "Связь, Джейк, вопрос";
+    tx.emit_traced(PipelineEvent::PartialText { text: text.into() }, Some(1));
+    for _ in 0..2 {
+        tx.emit_traced(
+            PipelineEvent::FinalText {
+                text: text.into(),
+                latency_ms: 0,
+            },
+            Some(2),
+        );
+    }
+    let d = controller.dialogue().unwrap();
+    let start = std::time::Instant::now();
+    while d.snapshot().entries.is_empty() || view.read().unwrap().events.len() < 3 {
+        assert!(start.elapsed() < std::time::Duration::from_secs(2));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(d.snapshot().entries.len(), 1);
+    d.configure(Settings::default(), String::new()).unwrap();
+    assert!(controller.obs_dock_snapshot().events.is_empty());
+}

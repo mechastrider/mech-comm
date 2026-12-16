@@ -482,3 +482,6 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+#btn-relay[hidden] { display: none; }
+#btn-relay { grid-column: 1 / -1; width: 100%; padding: 6px; }

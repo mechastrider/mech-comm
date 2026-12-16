@@ -92,14 +92,21 @@ fn main() {
         "mech-comm bootstrap starting"
     );
 
+    let relay = Arc::new(mech_comm_infrastructure::dialogue::LocalConnection(
+        runtime_paths.config_path.with_file_name("comm-relay.json"),
+    ));
     if cli.fake {
-        run_with_fake(repo, initial);
+        run_with_fake(repo, initial, relay);
     } else {
-        run_with_real(repo, initial);
+        run_with_real(repo, initial, relay);
     }
 }
 
-fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
+fn run_with_fake(
+    repo: Arc<dyn ConfigRepository>,
+    initial: AppConfig,
+    relay: Arc<dyn mech_comm_application::dialogue::Connection>,
+) {
     let diagnostics_runtime = dev_diagnostics::start(&initial);
     let diagnostics = diagnostics_runtime.handle();
     let (rx, sink) = ChannelEventSink::create_with_diagnostics(diagnostics.clone());
@@ -144,6 +151,7 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
             voice_input_enabled.clone(),
             system_effects,
         )
+        .with_dialogue(relay)
         .with_diagnostics(diagnostics.clone()),
     );
 
@@ -185,7 +193,11 @@ fn run_with_fake(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
     mech_comm_presentation_tauri::run(controller);
 }
 
-fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
+fn run_with_real(
+    repo: Arc<dyn ConfigRepository>,
+    initial: AppConfig,
+    relay: Arc<dyn mech_comm_application::dialogue::Connection>,
+) {
     let diagnostics_runtime = dev_diagnostics::start(&initial);
     let diagnostics = diagnostics_runtime.handle();
     let (rx, sink) = ChannelEventSink::create_with_diagnostics(diagnostics.clone());
@@ -267,6 +279,7 @@ fn run_with_real(repo: Arc<dyn ConfigRepository>, initial: AppConfig) {
             voice_input_enabled.clone(),
             system_effects,
         )
+        .with_dialogue(relay)
         .with_diagnostics(diagnostics.clone()),
     );
 

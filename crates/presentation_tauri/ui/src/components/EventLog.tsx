@@ -1,3 +1,4 @@
+import { CommRelay } from "./CommRelay";
 import {
   useEffect,
   useRef,
@@ -240,6 +241,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
           onPointerUp={endWaveformResize}
         />
       </section>
+      <CommRelay />
       <div className="console-body" ref={bodyRef} tabIndex={0}>
         {snap.events
           .filter((e) => matches(filter, e.category))

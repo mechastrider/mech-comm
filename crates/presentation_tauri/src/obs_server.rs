@@ -288,6 +288,7 @@ async fn control_http_handler(
 }
 
 async fn push_loop(shared: Arc<ObsServerShared>) {
+    let mut last_relay = None;
     let mut last_revision = u64::MAX;
     loop {
         let snapshot = shared.controller.obs_dock_snapshot();
@@ -295,7 +296,8 @@ async fn push_loop(shared: Arc<ObsServerShared>) {
             snapshot.status == mech_comm_presentation_core::app_view_state::PipelineStatus::Running;
         let interval = if running { 33 } else { 250 };
 
-        if snapshot.revision != last_revision {
+        if snapshot.revision != last_revision || snapshot.relay != last_relay {
+            last_relay = snapshot.relay;
             broadcast_snapshot(&shared);
             last_revision = snapshot.revision;
         }
@@ -392,6 +394,11 @@ fn handle_control_message(shared: &ObsServerShared, text: &str) {
     match action.as_str() {
         "start_listening" => shared.controller.handle(AppUiCommand::StartListening),
         "stop_listening" => shared.controller.handle(AppUiCommand::StopListening),
+        "mute_dialogue" => {
+            if let Some(d) = shared.controller.dialogue() {
+                d.mute(true);
+            }
+        }
         "toggle_voice_input" => shared.controller.handle(AppUiCommand::ToggleVoiceInput),
         "persist_event_log_filter" => {
             if let Some(payload) = message.payload {

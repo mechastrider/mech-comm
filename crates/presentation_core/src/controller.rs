@@ -260,7 +260,16 @@ impl UiController {
             .deps
             .voice_input_enabled
             .load(std::sync::atomic::Ordering::SeqCst);
-        build_obs_dock_snapshot(&view, &obs_config, voice)
+        let mut dto = build_obs_dock_snapshot(&view, &obs_config, voice);
+        if let Some((true, connected, ready, muted)) = self.dialogue().map(|d| d.operator_state()) {
+            dto.relay = Some(crate::obs_dock_snapshot::DockRelay {
+                connected,
+                ready,
+                muted,
+                language: view.settings_draft.ui_language().code().into(),
+            });
+        }
+        dto
     }
 
     fn bump_dock_revision(&self) {
@@ -572,7 +581,11 @@ impl UiController {
         }
     }
 
+    pub fn dialogue(&self) -> Option<&mech_comm_application::dialogue::Dialogue> {
+        self.deps.execute_uc.dialogue.as_ref()
+    }
     fn stop_listening(&self) {
+        self.deps.execute_uc.cancel_dialogue();
         self.profile_resume.store(false, Ordering::SeqCst);
         self.deps.start_uc.invalidate_session();
         if self.read_view().profile_load.is_loading() {
@@ -592,6 +605,7 @@ impl UiController {
             .deps
             .voice_input_enabled
             .fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
+        self.deps.execute_uc.cancel_dialogue();
         tracing::info!(enabled = !was_enabled, "voice command channel toggled");
         self.bump_dock_revision();
     }
@@ -1128,6 +1142,18 @@ pub fn spawn_event_processor_with_diagnostics(
                         .any(|ev| matches!(ev.event, PipelineEvent::CommandBlocked { .. }));
                     for queued in &batch {
                         s.push_event(queued.event.clone());
+                        if matches!(
+                            queued.event,
+                            PipelineEvent::PartialText { .. } | PipelineEvent::FinalText { .. }
+                        ) && execute_uc
+                            .dialogue
+                            .as_ref()
+                            .is_some_and(|d| d.operator_state().0)
+                        {
+                            if let Some(entry) = s.events.last_mut() {
+                                entry.private = true;
+                            }
+                        }
                         apply_event_to_stages(&mut s, &queued.event);
                     }
                     let texts: Vec<(String, Option<u64>, Instant)> = batch

@@ -57,8 +57,11 @@ pub fn run(controller: Arc<UiController>) {
             disable_browser_accelerator_keys(app);
             Ok(())
         })
-        .manage(AppState::new(controller))
+        .manage(AppState::new(controller.clone()))
         .invoke_handler(tauri::generate_handler![
+            commands::relay_snapshot,
+            commands::relay_configure,
+            commands::relay_control,
             commands::start_listening,
             commands::stop_listening,
             commands::toggle_voice_input,
@@ -94,6 +97,13 @@ pub fn run(controller: Arc<UiController>) {
             commands::get_app_version,
             commands::open_external_url,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Mech-Comm Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Mech-Comm Tauri application")
+        .run(move |_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(dialogue) = controller.dialogue() {
+                    dialogue.shutdown();
+                }
+            }
+        });
 }

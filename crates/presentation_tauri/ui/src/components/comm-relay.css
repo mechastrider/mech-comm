@@ -1,0 +1,50 @@
+.relay-strip,
+.relay-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.relay-strip {
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 13px;
+}
+.relay-strip span {
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow-y: auto;
+}
+.relay-card {
+  display: grid;
+  gap: 12px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.relay-card h3,
+.relay-strip b,
+.relay-card b {
+  color: var(--amber);
+}
+.relay-card [role="alert"] {
+  color: var(--red-bright);
+}
+.relay-card input:not([type="checkbox"]),
+.relay-card select {
+  display: block;
+  margin-top: 5px;
+  padding: 8px;
+  width: 100%;
+  border: 1px solid var(--border-glow);
+  background: var(--panel-bg);
+  color: var(--text-primary);
+}
+.relay-card article {
+  border-left: 2px solid var(--amber);
+  padding-left: 10px;
+}
+.relay-actions button:disabled {
+  opacity: 0.6;
+}

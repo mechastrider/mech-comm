@@ -12,6 +12,7 @@
 
 ## Поведение и домен
 
+- [COMM_RELAY.md](COMM_RELAY.md) — настройка голосовых обращений к персонажам и проверка до эфира
 - [STT_FLOW.md](STT_FLOW.md) — поток распознавания речи
 - [SHERPA_ONNX.md](SHERPA_ONNX.md) — настройка и тонкости Sherpa-ONNX backend
 - [PHONETIC_ANALYZER_V3_CONCEPT.md](PHONETIC_ANALYZER_V3_CONCEPT.md) — актуальная концепция фонетического анализатора команд
