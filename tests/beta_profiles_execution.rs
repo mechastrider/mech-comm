@@ -42,6 +42,18 @@ impl EventSink for SilentSink {
 }
 
 fn pipeline(profile: &str, language: Language) -> (ExecuteCommandUseCase, Arc<RecordingKeyboard>) {
+    pipeline_with_limit(
+        profile,
+        language,
+        AppConfig::default().command_analyzer.max_ngram_length,
+    )
+}
+
+fn pipeline_with_limit(
+    profile: &str,
+    language: Language,
+    limit: usize,
+) -> (ExecuteCommandUseCase, Arc<RecordingKeyboard>) {
     let handle = LanguageHandle::new(language);
     let repo = JsonProfileRepository::with_language(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("profiles"),
@@ -52,7 +64,7 @@ fn pipeline(profile: &str, language: Language) -> (ExecuteCommandUseCase, Arc<Re
     let raw = Arc::new(PhoneticCommandAnalyzerV3::new(
         Arc::new(RwLock::new(nodes)),
         handle,
-        config.max_ngram_length,
+        limit,
         config.min_confidence,
         config.v3.early_gate_max_words,
         config.v3.top_n,
@@ -84,6 +96,80 @@ fn assert_keys(
         expected,
         "recognized text: {text}"
     );
+}
+
+#[test]
+fn modded_orders_preserve_address_and_directive() {
+    for limit in [4, 8] {
+        let (executor, keyboard) =
+            pipeline_with_limit("mw5mercs_modded.default", Language::Ru, limit);
+        for text in [
+            "второй ленс вступай в бой",
+            "второй лэнс действуй по усмотрению",
+            "второй ланс найди и уничтожь",
+            "второй ленс атакуй по готовности",
+            "подкрепление атакуй по готовности",
+            "танки атакуй по готовности",
+        ] {
+            assert_keys(&executor, &keyboard, text, &[]);
+        }
+        for (text, keys) in [
+            ("второй ленс атакуй", &["numpad7"][..]),
+            ("второй ленс на точку", &["numpad8"]),
+            ("второй вступай в бой", &["f3", "f7"]),
+            ("отряд атакуй по готовности", &["f1", "f7"]),
+            ("альфа браво атакуй", &["f2", "f1", "f3", "f1"]),
+        ] {
+            assert_keys(&executor, &keyboard, text, keys);
+        }
+        for text in [
+            "альфа браво атакуй по готовности",
+            "альфа браво действуй по усмотрению",
+        ] {
+            assert_keys(
+                &executor,
+                &keyboard,
+                text,
+                if limit == 4 {
+                    &[]
+                } else {
+                    &["f2", "f7", "f3", "f7"]
+                },
+            );
+        }
+        assert_keys(
+            &executor,
+            &keyboard,
+            "браво чарли действовать по усмотрению",
+            if limit == 4 {
+                &[]
+            } else {
+                &["f3", "f7", "f4", "f7"]
+            },
+        );
+    }
+}
+
+#[test]
+fn modded_session_speech_does_not_issue_orders() {
+    let (executor, keyboard) = pipeline("mw5mercs_modded.default", Language::Ru);
+    for text in [
+        "а у меня уже все места закончились",
+        "а у меня есть четвертого уровня",
+        "ну да видимо от меха еще зависит",
+        "а у меня получилось",
+        "кстати а у меня галстук то есть",
+        "а у меня закончились боеприпасы для пушки",
+        "равноценный обмен",
+        "это это такой",
+        "лэнс так давай мы тебя сразу начнем",
+    ] {
+        assert_keys(&executor, &keyboard, text, &[]);
+    }
+    for text in ["отмена", "отбой", "отмена приказа"] {
+        assert_keys(&executor, &keyboard, text, &["f5"]);
+    }
+    assert_keys(&executor, &keyboard, "отзываю истребитель", &["numpad3"]);
 }
 
 #[test]

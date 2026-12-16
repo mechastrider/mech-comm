@@ -562,15 +562,65 @@ impl PhoneticCommandAnalyzerV3 {
         })
     }
 
-    pub(super) fn to_output(index: &CommandIndex, best: Option<ScoredCandidate>) -> AnalyzeOutput {
-        let Some(best) = best else {
+    // Check the original utterance after ranking. Falling back to a runner-up
+    // can silently change the recipient or shorten the requested directive.
+    fn conflicts_with_order(
+        expanded: &ExpandedPhrase,
+        tokens: &[String],
+        best: &ScoredCandidate,
+    ) -> bool {
+        let matched = &tokens[best.original_start..best.original_end];
+        let Some(action) = expanded.leaf_ids.last().map(String::as_str) else {
+            return false;
+        };
+        if action == "cancel_order"
+            && matches!(
+                expanded.phrase.split_whitespace().next(),
+                Some("отмена" | "отбой")
+            )
+        {
+            return !matched
+                .iter()
+                .any(|word| matches!(word.as_str(), "отмена" | "отбой"));
+        }
+        if expanded.root_id == "order"
+            && tokens.windows(2).any(|pair| {
+                pair[0] == "второй"
+                    && matches!(pair[1].as_str(), "ленс" | "лэнс" | "ланс" | "отряд")
+            })
+        {
+            return true;
+        }
+        if action == "attack" || action.ends_with("_attack_target") {
+            if tokens
+                .windows(3)
+                .any(|words| words == ["атакуй", "по", "готовности"])
+            {
+                return true;
+            }
+            // Keep the supported «это такой» substitution unless the
+            // preceding word repeats the demonstrative.
+            return (matched == ["это", "такой"]
+                && tokens[..best.original_start]
+                    .last()
+                    .is_some_and(|word| word == "это"))
+                || matches!(matched, [.., a, b] if a == "так" && b == "давай");
+        }
+        false
+    }
+
+    pub(super) fn to_output(
+        index: &CommandIndex,
+        best: ScoredCandidate,
+        tokens: &[String],
+    ) -> AnalyzeOutput {
+        let expanded = index.expanded_phrase(best.expanded_idx);
+        if Self::conflicts_with_order(&expanded, tokens, &best) {
             return AnalyzeOutput {
                 flat: Vec::new(),
                 compound: Vec::new(),
             };
-        };
-
-        let expanded = index.expanded_phrase(best.expanded_idx);
+        }
         let confidence = best.score.final_score.clamp(0.0, 1.0);
 
         if expanded.leaf_ids.len() > 1 {
