@@ -40,7 +40,16 @@ pub struct ObsDockSnapshotDto {
     pub event_filter: EventFilter,
     pub dev_enabled: bool,
     pub voice_input_enabled: bool,
+    pub relay: Option<DockRelay>,
     pub revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DockRelay {
+    pub connected: bool,
+    pub ready: bool,
+    pub muted: bool,
+    pub language: String,
 }
 
 pub fn event_visible_for_dock(
@@ -70,7 +79,7 @@ pub fn build_obs_dock_snapshot(
     let events: Vec<LogLineDto> = view
         .events
         .iter()
-        .filter(|e| event_visible_for_dock(obs_config.log_mode, app_filter, &e.event))
+        .filter(|e| !e.private && event_visible_for_dock(obs_config.log_mode, app_filter, &e.event))
         .rev()
         .take(max_events)
         .map(LogLineDto::from)
@@ -87,6 +96,7 @@ pub fn build_obs_dock_snapshot(
         event_filter: view.event_filter.clone(),
         dev_enabled: view.settings_draft.dev.enabled,
         voice_input_enabled,
+        relay: None,
         revision: view.dock_revision,
     }
 }

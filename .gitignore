@@ -60,3 +60,4 @@ var/
 # Local run helpers
 run.local.ps1
 run.*.local.ps1
+/comm-relay.json*

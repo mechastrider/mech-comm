@@ -401,3 +401,40 @@ mod tests {
         ));
     }
 }
+
+use mech_comm_application::dialogue::{Failure, Settings, Snapshot};
+
+#[tauri::command]
+pub fn relay_snapshot(state: State<'_, AppState>) -> Option<Snapshot> {
+    state.controller.dialogue().map(|d| d.snapshot())
+}
+
+#[tauri::command]
+pub async fn relay_configure(
+    state: State<'_, AppState>,
+    settings: Settings,
+    token: String,
+) -> Result<(), Failure> {
+    let controller = state.controller.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        controller
+            .dialogue()
+            .ok_or("unavailable")?
+            .configure(settings, token)
+    })
+    .await
+    .map_err(|_| Failure::from("storage"))?
+}
+
+#[tauri::command]
+pub fn relay_control(state: State<'_, AppState>, action: String) {
+    if let Some(d) = state.controller.dialogue() {
+        match action.as_str() {
+            "resume" => d.mute(false),
+            "mute" => d.mute(true),
+            "check" => d.check(false),
+            "refresh" => d.check(true),
+            _ => {}
+        }
+    }
+}

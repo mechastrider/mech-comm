@@ -35,6 +35,8 @@
 
 ## Для стримеров
 
+Скажи «Связь, Джейк, как настроение?», чтобы обратиться к персонажу CommRelay. [Совместная настройка приложений](docs/COMM_RELAY.md)
+
 Панель OBS показывает уровень микрофона, состояние голосового канала и журнал команд. Из неё можно приостановить выполнение приказов на время разговора с чатом. Панель видна только стримеру. Чтобы показать голосовые команды зрителям, добавь отдельный оверлей на сцену. [Настройка панели и оверлея OBS](docs/dev/OBS.md)
 
 ## Разработчикам
@@ -182,7 +184,7 @@ cargo test --test sherpa_stt_integration --features sherpa -- --ignored
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y pkg-config libssl-dev libasound2-dev
+sudo apt-get install -y pkg-config libssl-dev libasound2-dev libdbus-1-dev
 ```
 
 Без `libasound2-dev`/`pkg-config` сборка падает на `alsa-sys` (`Package alsa was not found`).

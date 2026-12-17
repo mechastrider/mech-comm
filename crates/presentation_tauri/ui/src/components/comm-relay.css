@@ -1,0 +1,57 @@
+.relay-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sidebar-action.integrations-btn {
+  border-color: var(--rb-steel);
+  text-transform: uppercase;
+}
+.relay-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.relay-status .light {
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.relay-status span {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-dialogue {
+  color: var(--text-primary);
+}
+.relay-card {
+  display: grid;
+  gap: 12px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.relay-card h3,
+.log-dialogue b,
+.relay-card b {
+  color: var(--amber);
+}
+.relay-card [role="alert"] {
+  color: var(--red-bright);
+}
+.relay-card input:not([type="checkbox"]),
+.relay-card select {
+  display: block;
+  margin-top: 5px;
+  padding: 8px;
+  width: 100%;
+  border: 1px solid var(--border-glow);
+  background: var(--panel-bg);
+  color: var(--text-primary);
+}
+.relay-actions button:disabled {
+  opacity: 0.6;
+}

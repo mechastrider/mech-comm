@@ -209,6 +209,16 @@
       ? "Pipeline idle — start comms"
       : "Pipeline " + view.label.toLowerCase() + " — stop comms";
 
+    const relay = document.getElementById("btn-relay");
+    relay.hidden = !snap.relay;
+    if (snap.relay) {
+      const ru = snap.relay.language === "ru";
+      const status = snap.relay.ready ? (ru ? "Готов" : "Ready")
+        : snap.relay.connected ? (ru ? "ИИ не готов" : "AI unavailable") : (ru ? "Нет связи" : "Offline");
+      relay.textContent = "CommRelay · " + status + " · " + (snap.relay.muted
+        ? (ru ? "На паузе" : "Muted") : (ru ? "Остановить отправку" : "Mute dialogue"));
+      relay.disabled = snap.relay.muted || samplePreview;
+    }
     const armed = snap.voice_input_enabled;
     btnVoice.className =
       "btn-physical compound-control voice-control " + (armed ? "armed" : "muted");
@@ -533,6 +543,10 @@
     if (!snapshot) return;
     setControlsPending(true);
     sendControl(snapshot.status === "Idle" ? "start_listening" : "stop_listening");
+  });
+
+  document.getElementById("btn-relay").addEventListener("click", function () {
+    if (!samplePreview) sendControl("mute_dialogue");
   });
 
   btnVoice.addEventListener("click", function () {

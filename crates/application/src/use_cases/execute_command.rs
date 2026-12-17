@@ -14,6 +14,7 @@ use crate::ports::{
 };
 
 pub struct ExecuteCommandUseCase {
+    pub dialogue: Option<crate::dialogue::Dialogue>,
     keyboard: Arc<dyn KeyboardController>,
     analyzer: Arc<dyn CommandAnalyzer>,
     event_sink: Arc<dyn EventSink>,
@@ -58,6 +59,7 @@ impl ExecuteCommandUseCase {
         system_effects: Arc<dyn SystemCommandEffects>,
     ) -> Self {
         Self {
+            dialogue: None,
             keyboard,
             analyzer,
             event_sink,
@@ -78,8 +80,26 @@ impl ExecuteCommandUseCase {
         self
     }
 
+    pub fn with_dialogue(
+        mut self,
+        store: Arc<dyn crate::dialogue::Connection>,
+        matcher: Box<dyn crate::dialogue::CharacterNameMatcher>,
+    ) -> Self {
+        self.dialogue = Some(crate::dialogue::Dialogue::start(
+            store,
+            self.voice_input_enabled.clone(),
+            matcher,
+        ));
+        self
+    }
+    pub fn cancel_dialogue(&self) {
+        if let Some(d) = &self.dialogue {
+            d.cancel();
+        }
+    }
     pub fn pause_for_profile(&self) {
         self.profile_suspended.store(true, Ordering::SeqCst);
+        self.cancel_dialogue();
     }
 
     pub fn finish_profile_load(&self, ready: bool) {
@@ -96,6 +116,7 @@ impl ExecuteCommandUseCase {
             .profile_access
             .write()
             .unwrap_or_else(|e| e.into_inner());
+        self.cancel_dialogue();
         if self.preview_only.swap(enabled, Ordering::SeqCst) && !enabled {
             *self
                 .accept_finals_after
@@ -128,6 +149,16 @@ impl ExecuteCommandUseCase {
         text: &str,
         utterance_id: Option<u64>,
         final_enqueued_at: Option<Instant>,
+    ) -> AppResult<Vec<CommandExecution>> {
+        self.execute_final(text, utterance_id, final_enqueued_at, None)
+    }
+
+    pub fn execute_final(
+        &self,
+        text: &str,
+        utterance_id: Option<u64>,
+        final_enqueued_at: Option<Instant>,
+        source_event_id: Option<u64>,
     ) -> AppResult<Vec<CommandExecution>> {
         if self.profile_suspended.load(Ordering::SeqCst) {
             return Ok(Vec::new());
@@ -167,6 +198,49 @@ impl ExecuteCommandUseCase {
             })
             .collect();
         let flat_us = flat_started.elapsed().as_micros() as u64;
+
+        if let Some(d) = &self.dialogue {
+            let game = |remaining: usize| {
+                if remaining == 0 || remaining >= words.len() {
+                    return false;
+                }
+                let threshold = self.min_confidence.max(0.85);
+                let mut covered = vec![false; words.len()];
+                for (span, confident) in compounds
+                    .iter()
+                    .map(|c| {
+                        (
+                            Some(c.word_span),
+                            c.matched_leaves.iter().all(|r| r.confidence >= threshold),
+                        )
+                    })
+                    .chain(
+                        flat_filtered
+                            .iter()
+                            .map(|r| (r.word_span, r.confidence >= threshold)),
+                    )
+                {
+                    let Some((start, end)) = span else {
+                        return false;
+                    };
+                    if !confident || start >= end || end > words.len() {
+                        return false;
+                    }
+                    covered[start..end].fill(true);
+                }
+                covered[words.len() - remaining..].iter().all(|b| *b)
+            };
+            if d.consume(
+                text,
+                (utterance_id, source_event_id),
+                final_enqueued_at,
+                self.preview_only.load(Ordering::SeqCst),
+                self.voice_input_enabled.load(Ordering::SeqCst),
+                game,
+            ) {
+                return Ok(Vec::new());
+            }
+        }
 
         #[derive(Clone)]
         enum RunKind {
@@ -377,6 +451,12 @@ impl ExecuteCommandUseCase {
             }
             CommandAction::Combo { keys } => self.keyboard.combo(keys).is_ok(),
             CommandAction::SystemAction { name } => {
+                if matches!(
+                    name.as_str(),
+                    "mute_comms" | "disable_microphone" | "unmute_comms"
+                ) {
+                    self.cancel_dialogue();
+                }
                 let ok = self.system_effects.dispatch(name);
                 if ok {
                     info!(action = %name, "system action dispatched");

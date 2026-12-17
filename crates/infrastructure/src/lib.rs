@@ -12,3 +12,4 @@ pub mod vad;
 
 #[cfg(test)]
 mod tests {}
+pub mod dialogue;

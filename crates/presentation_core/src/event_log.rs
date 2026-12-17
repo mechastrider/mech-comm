@@ -6,6 +6,7 @@ use crate::i18n;
 /// One pipeline event with display metadata precomputed at push time (TD-GUI-006).
 #[derive(Debug, Clone)]
 pub struct LoggedPipelineEvent {
+    pub private: bool,
     pub id: u64,
     pub logged_at_unix_ms: u64,
     pub event: PipelineEvent,
@@ -18,6 +19,7 @@ impl LoggedPipelineEvent {
         let category = EventCategory::from(&event);
         let formatted = format_pipeline_event(&event, lang);
         Self {
+            private: false,
             id,
             logged_at_unix_ms: now_ms(),
             event,

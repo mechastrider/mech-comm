@@ -5,6 +5,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 
 [dependencies]
+uuid = { version = "1", features = ["v4"] }
 mech-comm-domain = { path = "../domain" }
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"

@@ -1,3 +1,4 @@
+import { useRelay } from "./CommRelay";
 import {
   useEffect,
   useRef,
@@ -59,6 +60,7 @@ function matches(filter: EventFilter, cat: EventCategory): boolean {
 /// stick-to-bottom log. Mirrors egui `central_panel_events`.
 export function EventLog({ snap }: { snap: UiSnapshot }) {
   const { t } = useI18n();
+  const { entries, label, reason } = useRelay();
   const bodyRef = useRef<HTMLDivElement>(null);
   const waveformDragRef = useRef<{
     pointerId: number;
@@ -85,10 +87,11 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
     ? snap.events[snap.events.length - 1].id
     : -1;
 
+  const lastDialogueState = entries.get(lastEventId)?.state;
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lastEventId, snap.events.length]);
+  }, [lastEventId, lastDialogueState, snap.events.length]);
 
   const toggle = (key: keyof EventFilter) => {
     persistEventLogFilter({ ...filter, [key]: !filter[key] });
@@ -242,8 +245,9 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
       </section>
       <div className="console-body" ref={bodyRef} tabIndex={0}>
         {snap.events
-          .filter((e) => matches(filter, e.category))
+          .filter((e) => matches(filter, entries.has(e.id) ? "Command" : e.category))
           .map((e) => {
+            const dialogue = entries.get(e.id);
             const reported = reportedIds.has(e.id);
             const canReport =
               !reported &&
@@ -252,7 +256,7 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
             return (
               <div
                 key={e.id}
-                className={`log-line ${logLineClass(e.category, e.event.type)} ${
+                className={`log-line ${dialogue ? "log-dialogue" : logLineClass(e.category, e.event.type)} ${
                   reported ? "stt-reported" : canReport ? "stt-reportable" : ""
                 }`}
                 onClick={canReport ? () => markSttIssue(e.id) : undefined}
@@ -284,7 +288,21 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
                     {reported ? "✓" : "!"}
                   </span>
                 )}
-                {e.formatted}
+                {dialogue ? (
+                  <>
+                    <b>🎙 {dialogue.name || "CommRelay"}</b>{" "}
+                    {dialogue.heard_name && (
+                      <span className="log-event">
+                        {t.relay.heardName.replace("{name}", () => dialogue.heard_name!)} ·{" "}
+                      </span>
+                    )}
+                    {dialogue.text}
+                    <span className={dialogue.error ? "log-error" : dialogue.state === "accepted" ? "log-cmd" : "log-event"}>
+                      {" · "}{label(dialogue.state)}
+                      {dialogue.error && " · " + reason(dialogue.error)}
+                    </span>
+                  </>
+                ) : e.formatted}
               </div>
             );
           })}

@@ -1,3 +1,4 @@
+import { RelayStatus } from "./CommRelay";
 import { useRef } from "react";
 
 import { useI18n } from "../i18n";
@@ -24,6 +25,7 @@ export function StatusBar({ snap }: { snap: UiSnapshot }) {
     <footer className="status-bar" aria-label={t.sb_aria}>
       <span className="tag">MC/{VERSION}</span>
       <span className="spacer" />
+      <RelayStatus />
       <span className="status-readout"><b>{t.sb_up}</b> {uptime(started.current)}</span>
       <span className="status-readout"><b>{t.sb_rate}</b> {audio.sample_rate ? `${audio.sample_rate} Hz` : "—"}</span>
       <span className="status-readout"><b>{t.sb_frame}</b> {audio.frame_ms ? `${audio.frame_ms} ms` : "—"}</span>
