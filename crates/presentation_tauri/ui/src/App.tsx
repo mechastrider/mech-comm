@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cancelAdvancedSettings } from "./api";
 import { AdvancedSettingsModal } from "./components/AdvancedSettingsModal";
+import { RelayProvider } from "./components/CommRelay";
 import { EventLog } from "./components/EventLog";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { FirstRunModal } from "./components/FirstRunModal";
@@ -116,7 +117,7 @@ function AppContent({ snap }: { snap: UiSnapshot | null }) {
       <a className="skip-link" href={referenceOpen ? "#command-reference" : "#main-console"}>{t.app_skip_link}</a>
       <Titlebar />
       {snap ? (
-        <>
+        <RelayProvider>
           {snap.last_error && <ErrorBanner message={snap.last_error} />}
           <div className="console-view" hidden={referenceOpen}>
             <TopControls snap={snap} />
@@ -146,7 +147,7 @@ function AppContent({ snap }: { snap: UiSnapshot | null }) {
           {tourOpen && !firstRunOpen && (
             <OnboardingTour onDone={closeTour} />
           )}
-        </>
+        </RelayProvider>
       ) : (
         <div className="boot-splash">{t.app_boot}</div>
       )}

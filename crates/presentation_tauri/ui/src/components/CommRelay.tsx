@@ -1,4 +1,12 @@
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
 import { Modal } from "./Modal";
@@ -22,7 +30,7 @@ type Relay = {
   error: Failure | null;
   characters: { id: string; name: string; voice_names: string[] }[];
   entries: {
-    id: string;
+    source_event_id: number | null;
     state: string;
     name: string;
     text: string;
@@ -30,17 +38,12 @@ type Relay = {
   }[];
 };
 
-export function CommRelay() {
+function useRelayState() {
   const {
     t: { relay: t },
     lang,
   } = useI18n();
   const [view, setView] = useState<Relay | null>(null);
-  const [draft, setDraft] = useState<Settings | null>(null);
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Failure | null>(null);
-
   useEffect(() => {
     let active = true;
     let timer: number;
@@ -50,7 +53,7 @@ export function CommRelay() {
         if (active) setView(next);
         if (!next) return;
       } catch {
-        if (active) setError({ code: "unavailable" });
+        if (active) setView(null);
       }
       if (active) timer = window.setTimeout(poll, 500);
     }
@@ -61,7 +64,10 @@ export function CommRelay() {
     };
   }, []);
 
-  if (!view) return null;
+  const entries = useMemo(
+    () => new Map(view?.entries.map((entry) => [entry.source_event_id, entry])),
+    [view],
+  );
   const label = (code: string) =>
     Object.prototype.hasOwnProperty.call(t, code)
       ? t[code as keyof typeof t]
@@ -71,15 +77,60 @@ export function CommRelay() {
     (e.retry_after_ms
       ? ` · ${Math.ceil(e.retry_after_ms / 1000)} ${t.seconds}`
       : "");
-  const enabled = view.settings.enabled;
+  const enabled = view?.settings.enabled;
   const status = (() => {
-    if (!enabled) return t.off;
+    if (!view || !enabled) return t.off;
     if (view.muted) return t.muted;
     if (view.checking) return t.checking;
     if (view.ready) return t.ready;
     if (view.state) return label(view.state);
     return view.error ? reason(view.error) : t.checking;
   })();
+  return { view, setView, label, reason, enabled, status, entries, lang };
+}
+
+const RelayContext = createContext<ReturnType<typeof useRelayState> | null>(
+  null,
+);
+
+export function RelayProvider({ children }: { children: ReactNode }) {
+  const value = useRelayState();
+  return (
+    <RelayContext.Provider value={value}>{children}</RelayContext.Provider>
+  );
+}
+
+export function useRelay() {
+  const relay = useContext(RelayContext);
+  if (!relay) throw new Error("Missing RelayProvider");
+  return relay;
+}
+
+export function RelayStatus() {
+  const { view, enabled, status } = useRelay();
+  if (!enabled || !view) return null;
+  const light =
+    view.muted || view.checking ? "yellow" : view.ready ? "green" : "red";
+  return (
+    <span className="relay-status" role="status" title={status}>
+      <i className={`light light-${light}`} aria-hidden="true" />
+      CommRelay <span>{status}</span>
+    </span>
+  );
+}
+
+export function CommRelay() {
+  const {
+    t: { relay: t },
+  } = useI18n();
+  const { view, setView, enabled, status, label, reason, lang } = useRelay();
+  const opener = useRef<HTMLButtonElement>(null);
+  const [draft, setDraft] = useState<Settings | null>(null);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Failure | null>(null);
+
+  if (!view) return null;
   const run = async (action: string) => {
     setBusy(true);
     setError(null);
@@ -97,33 +148,27 @@ export function CommRelay() {
       setBusy(false);
     }
   };
-  const last = view.entries[view.entries.length - 1];
   const dirty =
     token !== "" || JSON.stringify(draft) !== JSON.stringify(view.settings);
 
   return (
     <>
-      <div className="relay-strip">
-        <button
-          type="button"
-          className="filter-toggle"
-          onClick={() => setDraft(view.settings)}
-        >
-          {t.title} · CommRelay · {status}
-        </button>
-        {last && (
-          <span role="status">
-            🎙 <b>{last.name}</b> {last.text} · {label(last.state)}
-            {last.error && " · " + reason(last.error)}
-          </span>
-        )}
-      </div>
+      <button
+        ref={opener}
+        type="button"
+        className="btn-physical sidebar-action integrations-btn"
+        onClick={() => setDraft(view.settings)}
+      >
+        <span>{t.title}</span>
+        <small>CommRelay</small>
+      </button>
       {draft && (
         <Modal
           title={t.title}
           subtitle="CommRelay"
           onClose={() => {
             setDraft(null);
+            queueMicrotask(() => opener.current?.focus());
             setToken("");
             setError(null);
           }}
@@ -245,16 +290,6 @@ export function CommRelay() {
                 <b>{c.name}</b> · {c.voice_names.join(", ")}
               </p>
             ))}
-            {view.entries
-              .slice()
-              .reverse()
-              .map((e) => (
-                <article key={e.id}>
-                  🎙 <b>{e.name}</b> · {label(e.state)}{" "}
-                  {e.error && reason(e.error)}
-                  <p>{e.text}</p>
-                </article>
-              ))}
           </section>
         </Modal>
       )}

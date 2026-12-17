@@ -87,6 +87,7 @@ pub trait Connection: Send + Sync {
 
 #[derive(Clone, Serialize)]
 pub struct Entry {
+    pub source_event_id: Option<u64>,
     pub id: String,
     pub name: String,
     pub text: String,
@@ -233,7 +234,7 @@ impl Dialogue {
     pub(crate) fn consume(
         &self,
         text: &str,
-        id: Option<u64>,
+        (id, source_event_id): (Option<u64>, Option<u64>),
         queued: Option<Instant>,
         preview: bool,
         voice: bool,
@@ -281,6 +282,7 @@ impl Dialogue {
             text: target.question.into(),
         };
         let entry = Entry {
+            source_event_id,
             id: address.request_id.clone(),
             name: person.map_or_else(String::new, |p| p.name.clone()),
             text: address.text.clone(),

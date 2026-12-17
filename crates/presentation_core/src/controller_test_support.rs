@@ -293,6 +293,10 @@ fn dialogue_consumes_one_final_and_keeps_stt_private_even_after_disable() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert_eq!(d.snapshot().entries.len(), 1);
+    assert_eq!(
+        d.snapshot().entries[0].source_event_id,
+        Some(view.read().unwrap().events[1].id)
+    );
     d.configure(Settings::default(), String::new()).unwrap();
     assert!(controller.obs_dock_snapshot().events.is_empty());
 }

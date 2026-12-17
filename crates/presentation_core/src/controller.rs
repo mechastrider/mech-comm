@@ -1140,6 +1140,7 @@ pub fn spawn_event_processor_with_diagnostics(
                     let blocked_cue = batch
                         .iter()
                         .any(|ev| matches!(ev.event, PipelineEvent::CommandBlocked { .. }));
+                    let mut texts = Vec::new();
                     for queued in &batch {
                         s.push_event(queued.event.clone());
                         if matches!(
@@ -1154,19 +1155,18 @@ pub fn spawn_event_processor_with_diagnostics(
                                 entry.private = true;
                             }
                         }
+                        if let PipelineEvent::FinalText { text, .. } = &queued.event {
+                            if queued.session.as_ref().is_none_or(EventSession::is_current) {
+                                texts.push((
+                                    text.clone(),
+                                    queued.utterance_id,
+                                    queued.enqueued_at,
+                                    s.events.last().map(|e| e.id),
+                                ));
+                            }
+                        }
                         apply_event_to_stages(&mut s, &queued.event);
                     }
-                    let texts: Vec<(String, Option<u64>, Instant)> = batch
-                        .iter()
-                        .filter_map(|queued| match &queued.event {
-                            PipelineEvent::FinalText { text, .. }
-                                if queued.session.as_ref().is_none_or(EventSession::is_current) =>
-                            {
-                                Some((text.clone(), queued.utterance_id, queued.enqueued_at))
-                            }
-                            _ => None,
-                        })
-                        .collect();
                     (texts, blocked_cue)
                 };
 
@@ -1174,10 +1174,13 @@ pub fn spawn_event_processor_with_diagnostics(
                     muted_command_cue::play();
                 }
 
-                for (text, utterance_id, final_enqueued_at) in texts {
-                    if let Err(e) =
-                        execute_uc.execute_traced(&text, utterance_id, Some(final_enqueued_at))
-                    {
+                for (text, utterance_id, final_enqueued_at, event_id) in texts {
+                    if let Err(e) = execute_uc.execute_final(
+                        &text,
+                        utterance_id,
+                        Some(final_enqueued_at),
+                        event_id,
+                    ) {
                         tracing::error!(error = %e, "execute command failed");
                         let mut s = view_state.write().unwrap_or_else(|e| e.into_inner());
                         report_recoverable_error(

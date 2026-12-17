@@ -1,3 +1,4 @@
+import { CommRelay } from "./CommRelay";
 import { useRef, useState } from "react";
 
 import {
@@ -128,6 +129,7 @@ export function SidePanel({ snap, onOpenReference }: {
             <span>{t.side_obs}</span>
             <small>{t.side_obs_sub}</small>
           </button>
+          <CommRelay />
           <button
             className="btn-physical sidebar-action about-btn"
             ref={aboutButtonRef}

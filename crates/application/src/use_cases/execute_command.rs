@@ -145,6 +145,16 @@ impl ExecuteCommandUseCase {
         utterance_id: Option<u64>,
         final_enqueued_at: Option<Instant>,
     ) -> AppResult<Vec<CommandExecution>> {
+        self.execute_final(text, utterance_id, final_enqueued_at, None)
+    }
+
+    pub fn execute_final(
+        &self,
+        text: &str,
+        utterance_id: Option<u64>,
+        final_enqueued_at: Option<Instant>,
+        source_event_id: Option<u64>,
+    ) -> AppResult<Vec<CommandExecution>> {
         if self.profile_suspended.load(Ordering::SeqCst) {
             return Ok(Vec::new());
         }
@@ -217,7 +227,7 @@ impl ExecuteCommandUseCase {
             };
             if d.consume(
                 text,
-                utterance_id,
+                (utterance_id, source_event_id),
                 final_enqueued_at,
                 self.preview_only.load(Ordering::SeqCst),
                 self.voice_input_enabled.load(Ordering::SeqCst),
