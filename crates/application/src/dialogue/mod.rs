@@ -10,12 +10,25 @@ use std::sync::{
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+pub use routing::{name_words, CharacterNameMatcher, NameMatch};
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NameAccuracy {
+    Strict,
+    #[default]
+    Balanced,
+    Soft,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Settings {
     pub enabled: bool,
     pub server: String,
     pub keyword: String,
     pub by_name: bool,
+    #[serde(default)]
+    pub name_accuracy: NameAccuracy,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -24,6 +37,7 @@ impl Default for Settings {
             server: "http://127.0.0.1:17877".into(),
             keyword: "Связь".into(),
             by_name: false,
+            name_accuracy: NameAccuracy::default(),
         }
     }
 }
@@ -87,6 +101,7 @@ pub trait Connection: Send + Sync {
 
 #[derive(Clone, Serialize)]
 pub struct Entry {
+    pub heard_name: Option<String>,
     pub source_event_id: Option<u64>,
     pub id: String,
     pub name: String,
@@ -113,6 +128,7 @@ struct Pending {
     epoch: u64,
 }
 struct State {
+    matcher: Box<dyn CharacterNameMatcher>,
     view: Snapshot,
     revision: Option<String>,
     limits: Limits,
@@ -155,9 +171,14 @@ pub struct Dialogue {
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 impl Dialogue {
-    pub fn start(store: Arc<dyn Connection>, voice: Arc<AtomicBool>) -> Self {
+    pub fn start(
+        store: Arc<dyn Connection>,
+        voice: Arc<AtomicBool>,
+        matcher: Box<dyn CharacterNameMatcher>,
+    ) -> Self {
         let settings = store.load();
         let state = Arc::new(Mutex::new(State {
+            matcher,
             check: settings.enabled,
             view: Snapshot {
                 settings,
@@ -224,6 +245,7 @@ impl Dialogue {
             muted,
             ..Default::default()
         };
+        s.matcher.prepare(&[]);
         s.revision = None;
         s.check = true;
         let _ = self.wake.try_send(());
@@ -253,7 +275,12 @@ impl Dialogue {
             }
             s.last_id = id;
         }
-        let Some(target) = routing::identify(&s.view.settings, &s.view.characters, text) else {
+        let Some(target) = routing::identify(
+            &s.view.settings,
+            &s.view.characters,
+            s.matcher.as_ref(),
+            text,
+        ) else {
             return false;
         };
         if !target.explicit && !target.ambiguous && game(target.question.split_whitespace().count())
@@ -282,6 +309,7 @@ impl Dialogue {
             text: target.question.into(),
         };
         let entry = Entry {
+            heard_name: target.heard_name.map(str::to_owned),
             source_event_id,
             id: address.request_id.clone(),
             name: person.map_or_else(String::new, |p| p.name.clone()),

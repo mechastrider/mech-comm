@@ -1,3 +1,6 @@
+mod names;
+pub use names::VoiceNameMatcher;
+
 use mech_comm_application::dialogue::*;
 use serde::Deserialize;
 use std::{error::Error, fs, io::Read, net::SocketAddr, path::PathBuf, time::Duration};

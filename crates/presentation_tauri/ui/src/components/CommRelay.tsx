@@ -17,6 +17,7 @@ type Settings = {
   server: string;
   keyword: string;
   by_name: boolean;
+  name_accuracy: "strict" | "balanced" | "soft";
 };
 type Failure = { code: string; retry_after_ms?: number };
 type Relay = {
@@ -30,6 +31,7 @@ type Relay = {
   error: Failure | null;
   characters: { id: string; name: string; voice_names: string[] }[];
   entries: {
+    heard_name: string | null;
     source_event_id: number | null;
     state: string;
     name: string;
@@ -235,6 +237,24 @@ export function CommRelay() {
                 }
               />
             </label>
+            <label>
+              {t.accuracy}
+              <select
+                aria-describedby="relay-accuracy-hint"
+                value={draft.name_accuracy}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    name_accuracy: e.target.value as Settings["name_accuracy"],
+                  })
+                }
+              >
+                <option value="strict">{t.strict}</option>
+                <option value="balanced">{t.balanced}</option>
+                <option value="soft">{t.soft}</option>
+              </select>
+            </label>
+            <p id="relay-accuracy-hint">{t[`${draft.name_accuracy}Hint`]}</p>
             <div className="relay-actions">
               <button
                 type="button"

@@ -151,7 +151,10 @@ fn run_with_fake(
             voice_input_enabled.clone(),
             system_effects,
         )
-        .with_dialogue(relay)
+        .with_dialogue(
+            relay,
+            Box::<mech_comm_infrastructure::dialogue::VoiceNameMatcher>::default(),
+        )
         .with_diagnostics(diagnostics.clone()),
     );
 
@@ -279,7 +282,10 @@ fn run_with_real(
             voice_input_enabled.clone(),
             system_effects,
         )
-        .with_dialogue(relay)
+        .with_dialogue(
+            relay,
+            Box::<mech_comm_infrastructure::dialogue::VoiceNameMatcher>::default(),
+        )
         .with_diagnostics(diagnostics.clone()),
     );
 

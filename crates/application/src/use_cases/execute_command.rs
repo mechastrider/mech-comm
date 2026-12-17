@@ -80,10 +80,15 @@ impl ExecuteCommandUseCase {
         self
     }
 
-    pub fn with_dialogue(mut self, store: Arc<dyn crate::dialogue::Connection>) -> Self {
+    pub fn with_dialogue(
+        mut self,
+        store: Arc<dyn crate::dialogue::Connection>,
+        matcher: Box<dyn crate::dialogue::CharacterNameMatcher>,
+    ) -> Self {
         self.dialogue = Some(crate::dialogue::Dialogue::start(
             store,
             self.voice_input_enabled.clone(),
+            matcher,
         ));
         self
     }

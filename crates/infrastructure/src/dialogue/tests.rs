@@ -108,7 +108,7 @@ fn executor(url: String, voice: Arc<AtomicBool>) -> ExecuteCommandUseCase {
         voice,
         Arc::new(NoopSystemCommandEffects),
     )
-    .with_dialogue(Arc::new(Fixture(url)))
+    .with_dialogue(Arc::new(Fixture(url)), Box::<VoiceNameMatcher>::default())
 }
 
 const STATUS: &str = r#"{"api_version":1,"application":"comm-relay","ready":true,"state":"ready","capabilities":["character_dialogue"],"characters_revision":"opaque-A","limits":{"input_max_chars":300,"cooldown_seconds":3,"requests_per_hour":60}}"#;
@@ -447,4 +447,96 @@ fn redirect_does_not_forward_bearer_even_to_another_loopback_port() {
         destination.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[test]
+fn corrected_name_preserves_question_and_game_priority() {
+    let cast = CAST
+        .replace("Джейк", "Фахад")
+        .replace("Jake Black", "Мастер Фахад");
+    let (url, rx) = server(vec![(200, STATUS), (200, &cast), (202, ACK)]);
+    let uc = executor(url, Arc::new(AtomicBool::new(true)));
+    let d = uc.dialogue.as_ref().unwrap();
+    wait(d, |v| v.ready);
+    assert_eq!(uc.execute("Фахат огонь").unwrap().len(), 1);
+    uc.execute("Свясь Фахат привет").unwrap();
+    assert!(d.snapshot().entries.is_empty());
+    assert!(uc
+        .execute("Связь, Мастер ФАХАТ — Как там огонь?!")
+        .unwrap()
+        .is_empty());
+    let v = wait(d, |v| {
+        v.entries.last().is_some_and(|e| e.state == "accepted")
+    });
+    assert_eq!(v.entries[0].heard_name.as_deref(), Some("Мастер ФАХАТ"));
+    assert_eq!(v.entries[0].name, "Фахад");
+    let payload: serde_json::Value =
+        serde_json::from_str(&rx.try_iter().last().unwrap().1).unwrap();
+    assert_eq!(payload["character_id"], "jake");
+    assert_eq!(payload["text"], "Как там огонь?!");
+    assert_eq!(payload.as_object().unwrap().len(), 3);
+}
+
+#[test]
+fn strict_keyword_reserves_ambiguous_or_unmatched_names_even_in_soft_mode() {
+    let cast = CAST
+        .replace("Джейк", "Фахад")
+        .replace("Other", "Фахан")
+        .replace("[\"Doc\"]", "[\"Фахан\"]");
+    let (url, rx) = server(vec![
+        (200, STATUS),
+        (200, &cast),
+        (200, STATUS),
+        (200, &cast),
+        (200, STATUS),
+        (200, &cast),
+    ]);
+    let uc = executor(url, Arc::new(AtomicBool::new(true)));
+    let d = uc.dialogue.as_ref().unwrap();
+    let mut settings = wait(d, |v| v.ready).settings;
+    settings.by_name = false;
+    settings.name_accuracy = NameAccuracy::Strict;
+    d.configure(settings.clone(), String::new()).unwrap();
+    wait(d, |v| v.ready);
+    assert!(uc.execute("Связь Фахат огонь").unwrap().is_empty());
+    assert_eq!(
+        d.snapshot().entries[0].error.as_ref().unwrap().code,
+        "unknown"
+    );
+    settings.name_accuracy = NameAccuracy::Soft;
+    d.configure(settings, String::new()).unwrap();
+    wait(d, |v| v.ready);
+    uc.execute("Свясь Фахад вопрос").unwrap();
+    uc.execute("Фахат вопрос").unwrap();
+    assert!(d.snapshot().entries.is_empty());
+    assert!(uc.execute("Связь Фахар огонь").unwrap().is_empty());
+    assert_eq!(
+        d.snapshot().entries[0].error.as_ref().unwrap().code,
+        "ambiguous"
+    );
+    assert!(rx.try_iter().all(|(line, _)| line.starts_with("GET ")));
+}
+
+#[test]
+fn previous_settings_default_to_balanced_and_all_modes_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalConnection(dir.path().join("comm-relay.json"));
+    fs::write(
+        &store.0,
+        r#"{"enabled":true,"server":"http://127.0.0.1:17877","keyword":"Эфир","by_name":true}"#,
+    )
+    .unwrap();
+    let mut settings = store.load();
+    assert_eq!(settings.name_accuracy, NameAccuracy::Balanced);
+    assert!(settings.enabled && settings.by_name);
+    assert_eq!(settings.keyword, "Эфир");
+    for mode in [
+        NameAccuracy::Strict,
+        NameAccuracy::Soft,
+        NameAccuracy::Balanced,
+    ] {
+        settings.name_accuracy = mode;
+        store.save(&settings, "").unwrap();
+        assert_eq!(store.load(), settings);
+    }
 }

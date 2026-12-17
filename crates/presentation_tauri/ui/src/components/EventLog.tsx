@@ -290,7 +290,13 @@ export function EventLog({ snap }: { snap: UiSnapshot }) {
                 )}
                 {dialogue ? (
                   <>
-                    <b>🎙 {dialogue.name || "CommRelay"}</b> {dialogue.text}
+                    <b>🎙 {dialogue.name || "CommRelay"}</b>{" "}
+                    {dialogue.heard_name && (
+                      <span className="log-event">
+                        {t.relay.heardName.replace("{name}", () => dialogue.heard_name!)} ·{" "}
+                      </span>
+                    )}
+                    {dialogue.text}
                     <span className={dialogue.error ? "log-error" : dialogue.state === "accepted" ? "log-cmd" : "log-event"}>
                       {" · "}{label(dialogue.state)}
                       {dialogue.error && " · " + reason(dialogue.error)}

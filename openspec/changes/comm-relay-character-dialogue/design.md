@@ -6,3 +6,6 @@ A single worker owns bounded HTTP calls behind an application port. Poll every 1
 Pin numeric loopback, disable proxies and redirects. Send only stable ID, UUID and text. Separate catalogue and admission operations leave room for a future game_command_reaction operation.
 ## Risks / Rollback
 Speakers can trigger fresh speech. Default to Связь and enforce cooldown. Disable to restore the previous route.
+
+## Name recognition
+Inject a CharacterNameMatcher port into dialogue routing. Prepare alias tokens when the catalogue changes. Reuse V3 encoders and normalized Levenshtein in infrastructure with dialogue-only final devoicing. Compare like scripts per word and use the weakest word for multiword names. Keep the question as an original string slice. Do not edit command indices, V3 weights, STT or game profiles.

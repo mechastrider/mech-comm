@@ -251,6 +251,12 @@ fn dialogue_consumes_one_final_and_keeps_stt_private_even_after_disable() {
     use crate::controller::{spawn_event_processor, ChannelEventSink};
     use mech_comm_application::{dialogue::*, dto::PipelineEvent};
     struct Offline;
+    impl CharacterNameMatcher for Offline {
+        fn prepare(&mut self, _: &[Character]) {}
+        fn find(&self, _: &str, _: NameAccuracy) -> Option<NameMatch> {
+            None
+        }
+    }
     impl Connection for Offline {
         fn load(&self) -> Settings {
             Settings {
@@ -271,6 +277,7 @@ fn dialogue_consumes_one_final_and_keeps_stt_private_even_after_disable() {
     Arc::get_mut(execute).unwrap().dialogue = Some(Dialogue::start(
         Arc::new(Offline),
         Arc::new(AtomicBool::new(true)),
+        Box::new(Offline),
     ));
     execute.finish_profile_load(true);
     let (rx, tx) = ChannelEventSink::create();

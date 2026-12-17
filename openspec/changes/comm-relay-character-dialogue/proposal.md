@@ -3,7 +3,7 @@ Streamers need to address an existing CommRelay persona while controlling their 
 ## Users and Supported Platforms
 Windows 11 x64 portable preview, Linux and macOS development.
 ## What Changes
-Add opt-in local dialogue, catalogue sync, delivery feedback and an independent dock mute.
+Add opt-in local dialogue, catalogue sync, delivery feedback and an independent dock mute. Support configurable tolerance for STT errors in character names.
 ## Capabilities
 ### New Capabilities
 - `character-dialogue` routes final speech to the local admission API.

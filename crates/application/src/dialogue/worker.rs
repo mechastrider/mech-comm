@@ -125,6 +125,7 @@ fn apply_status(s: &mut State, status: Status, catalogue: Option<Catalogue>) {
             .into_iter()
             .filter(|p| p.capabilities.iter().any(|v| v == "dialogue"))
             .collect();
+        s.matcher.prepare(&s.view.characters);
         s.view.synced = Some(
             std::time::UNIX_EPOCH
                 .elapsed()
